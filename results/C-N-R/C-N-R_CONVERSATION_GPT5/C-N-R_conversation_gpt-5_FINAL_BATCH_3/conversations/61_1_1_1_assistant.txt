@@ -1,0 +1,1524 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hello! My name is [Assistant], and I’m here to help with school scheduling for the San Francisco Unified School District. 
+
+Let me introduce myself: I’m a school psychologist at Balboa High School, and I’m working to help shape our bell schedules across the district for next year. We’re looking at all 10 district schools, with the aim of standardizing to **seven possible start times:** 7:50 AM, 8:40 AM, or 9:30 AM. 
+
+Here’s a list of the 10 schools, their current start times, grade levels, and enrollments:
+
+| School Name                              | Grade Level | Total Enrollment | Current Start      |
+|------------------------------------------|-------------|------------------|--------------------|
+| Muir (John) PK                           | PK          | 242              | 9:30 AM            |
+| Ortega (Jose) PK                         | PK          | 399              | 9:20 AM            |
+| McCoppin (Frank) PK                      | PK          | 225              | 9:20 AM            |
+| Transition Training Center (Access)      | HS          | 5                | 8:00 AM            |
+| Balboa HS                                | HS          | 1226             | 8:15 AM            |
+| Galileo HS                               | HS          | 1851             | 8:00 AM            |
+| Everett MS                               | MS          | 709              | 8:00 AM            |
+| Lick (James) MS                          | MS          | 466              | 8:30 AM            |
+| Cobb (Dr William L) ES                   | ES          | 136              | 8:40 AM            |
+| Lawton K-8 (K-5)                         | K8          | 598              | 9:30 AM            |
+
+As I understand it, we’re aiming to balance two goals:
+- Keep transportation costs manageable (by limiting how many students have to be bussed at the same start time),
+- Minimize disruption to schools by making sure the *average* time change, from their current starting time to the proposed change, is not too large.
+
+I want to help make the model as accurate and useful as possible for everyone involved. I’d like your help in building a robust set of options to evaluate. Could you let me know how you’d like to proceed from here, and if you need more detail on the district or these two scheduling concerns?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Great context—thank you. I suggest we proceed in two tracks: confirm constraints and data, then generate a small, well-defined set of candidate schedules you can take to stakeholders.
+
+What I need to confirm or collect
+1) Allowed bell times and legal constraints
+- You mentioned “seven possible start times” but listed three (7:50, 8:40, 9:30). Can you confirm the full allowed set?
+- Should we enforce California SB 328 (no earlier than 8:00 for MS and 8:30 for HS)? If yes, 7:50 can only be used by ES/PK (and some K-8 elementary grades). Any exceptions (e.g., Transition Training Center)?
+
+2) Transportation realities
+- Which of these schools use yellow buses, and how many riders per school (AM)? Total riders by school is the most important driver for tier balancing. If exact counts aren’t handy, estimates or last year’s counts work.
+- Fleet/tier constraints: number of buses, typical route cycle time (garage-to-school, unload, deadhead), minimum tier spacing needed, and a target/maximum rider load per tier.
+- Any specific routing pairings (e.g., certain schools share buses or must be in different tiers)?
+
+3) “Disruption” policy
+- How should we measure disruption? Commonly: enrollment-weighted average absolute change in minutes. Do you also want to limit maximum change per school (e.g., no school moves more than 45 or 60 minutes)?
+- Any schools that must be “anchored” (no change or max ±10 min)?
+- Any equity priorities to weight (e.g., FRPM, SPED, multilingual learners)?
+
+4) School-specific constraints
+- Lawton K-8: confirm whether we’re scheduling only K-5 here (as listed), or does 6–8 exist with a different bell?
+- Transition Training Center: treat as HS for legal start-time constraints, or exempt?
+- Program/provider constraints (breakfast, after-school, Muni coordination) that restrict earliest/latest feasible starts for specific sites.
+
+A quick baseline using only the three times you listed (7:50, 8:40, 9:30)
+- Applying SB 328 (so MS/HS can only be 8:40 or 9:30), the “closest-time” assignment is:
+  - 9:30: Muir PK (no change), Ortega PK (+10), McCoppin PK (+10), Lawton K-8 K-5 (no change)
+  - 8:40: TTC HS (+40), Balboa HS (+25), Galileo HS (+40), Everett MS (+40), Lick MS (+10), Cobb ES (no change)
+  - 7:50: none (since MS/HS can’t use 7:50)
+- Metrics (weighted by total enrollment):
+  - Average change ≈ 25 minutes; median change ≈ 25 minutes
+  - About 44% of students see >30 minutes of change; virtually none see >60 minutes
+  - Tier distribution by total enrollment: 7:50 = 0%, 8:40 ≈ 75%, 9:30 ≈ 25%
+- Implication: This minimizes disruption but heavily loads the 8:40 tier. That might be fine if most HS/MS students aren’t on yellow buses (e.g., ride Muni), but we need rider counts to tell.
+
+How I’ll build options once we have the above
+- Model: assign each school to an allowed start time (respecting legal and site constraints) to:
+  - Minimize enrollment-weighted average change, and
+  - Keep tier loads under target caps (ideally using bus rider counts, not total enrollment).
+- I’ll produce a small set of scenarios for you to review:
+  1) Minimal-disruption baseline (like above)
+  2) Balanced tiers under a cap (e.g., no more than X% of bus riders in any tier)
+  3) HS-later emphasis (move one large HS to 9:30, if acceptable)
+  4) Elementary-first tier (shift select ES/PK to 7:50 to free capacity at 8:40)
+  5) “No big moves” (cap any single school move to ≤45 minutes)
+- For each scenario: show tier loads, average/median change, number and share of students moving by >30 and >60 minutes, and any schools with larger moves.
+
+If you can send:
+- The definitive list of allowed start times,
+- Rider counts by school (or best estimates),
+- Any caps/targets for riders per tier,
+- Any must-not-move or max-move guidelines,
+
+I can turn around 3–5 concrete, defensible schedules with metrics and trade-offs for stakeholder discussion.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: enrollments = {
+"Muir PK":242,
+"Ortega PK":399,
+"McCoppin PK":225,
+"TTC HS":5,
+"Balboa HS":1226,
+"Galileo HS":1851,
+"Everett MS":709,
+"Lick MS":466,
+"Cobb ES":136,
+"Lawton K-8":598,
+}
+print(sum(enrollments.values()))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from datetime import datetime, timedelta
+
+schools = [
+    {"name":"Muir PK","grade":"PK","enrollment":242,"current":"9:30"},
+    {"name":"Ortega PK","grade":"PK","enrollment":399,"current":"9:20"},
+    {"name":"McCoppin PK","grade":"PK","enrollment":225,"current":"9:20"},
+    {"name":"TTC HS","grade":"HS","enrollment":5,"current":"8:00"},
+    {"name":"Balboa HS","grade":"HS","enrollment":1226,"current":"8:15"},
+    {"name":"Galileo HS","grade":"HS","enrollment":1851,"current":"8:00"},
+    {"name":"Everett MS","grade":"MS","enrollment":709,"current":"8:00"},
+    {"name":"Lick MS","grade":"MS","enrollment":466,"current":"8:30"},
+    {"name":"Cobb ES","grade":"ES","enrollment":136,"current":"8:40"},
+    {"name":"Lawton K-5","grade":"ES","enrollment":598,"current":"9:30"},
+]
+
+# helper to convert HH:MM to minutes
+
+def to_min(s):
+    h,m = map(int, s.split(":"))
+    return h*60+m
+
+def diff(a,b):
+    return abs(to_min(a)-to_min(b))
+
+allowed = ["7:50","8:40","9:30"]
+
+# legality per grade per CA SB 328 (MS >=8:00, HS >=8:30). PK/ES no constraint for this purpose.
+
+def legal_options(grade):
+    if grade == "HS":
+        return [t for t in allowed if to_min(t) >= to_min("8:30")]  # 8:40 or 9:30
+    if grade == "MS":
+        return [t for t in allowed if to_min(t) >= to_min("8:00")]  # 8:40 or 9:30
+    else:
+        return allowed
+
+assignments = []
+for s in schools:
+    opts = legal_options(s["grade"])
+    # choose closest to current
+    best = min(opts, key=lambda t: diff(s["current"], t))
+    assignments.append({**s, "assigned":best, "change_min": diff(s["current"], best)})
+
+# summarize
+from collections import defaultdict
+by_time = defaultdict(int)
+for a in assignments:
+    by_time[a["assigned"]] += a["enrollment"]
+
+avg_change = sum(a["change_min"]*a["enrollment"] for a in assignments)/sum(s["enrollment"] for s in schools)
+
+assignments, dict(by_time), avg_change
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Rerun properly
+schools = [
+    {"name":"Muir PK","grade":"PK","enrollment":242,"current":"9:30"},
+    {"name":"Ortega PK","grade":"PK","enrollment":399,"current":"9:20"},
+    {"name":"McCoppin PK","grade":"PK","enrollment":225,"current":"9:20"},
+    {"name":"TTC HS","grade":"HS","enrollment":5,"current":"8:00"},
+    {"name":"Balboa HS","grade":"HS","enrollment":1226,"current":"8:15"},
+    {"name":"Galileo HS","grade":"HS","enrollment":1851,"current":"8:00"},
+    {"name":"Everett MS","grade":"MS","enrollment":709,"current":"8:00"},
+    {"name":"Lick MS","grade":"MS","enrollment":466,"current":"8:30"},
+    {"name":"Cobb ES","grade":"ES","enrollment":136,"current":"8:40"},
+    {"name":"Lawton K-8","grade":"K8","enrollment":598,"current":"9:30"},
+]
+
+def to_min(s):
+    h,m = map(int, s.split(":"))
+    return h*60+m
+
+def diff(a,b):
+    return abs(to_min(a)-to_min(b))
+
+allowed = ["7:50","8:40","9:30"]
+
+def legal_options(grade):
+    if grade == "HS":
+        return [t for t in allowed if to_min(t) >= to_min("8:30")]  # 8:40 or 9:30
+    if grade in ("MS","K8"):
+        return [t for t in allowed if to_min(t) >= to_min("8:00")]  # 8:40 or 9:30
+    else:
+        return allowed
+
+assignments = []
+for s in schools:
+    opts = legal_options(s["grade"])
+    best = min(opts, key=lambda t: diff(s["current"], t))
+    assignments.append({**s, "assigned":best, "change_min": diff(s["current"], best)})
+
+from collections import defaultdict
+by_time = defaultdict(int)
+for a in assignments:
+    by_time[a["assigned"]] += a["enrollment"]
+
+avg_change = sum(a["change_min"]*a["enrollment"] for a in assignments)/sum(s["enrollment"] for s in schools)
+print(assignments)
+print(dict(by_time))
+print(round(avg_change,2))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # start a clean cell
+schools = [
+    {"name":"Muir PK","grade":"PK","enrollment":242,"current":"9:30"},
+    {"name":"Ortega PK","grade":"PK","enrollment":399,"current":"9:20"},
+    {"name":"McCoppin PK","grade":"PK","enrollment":225,"current":"9:20"},
+    {"name":"TTC HS","grade":"HS","enrollment":5,"current":"8:00"},
+    {"name":"Balboa HS","grade":"HS","enrollment":1226,"current":"8:15"},
+    {"name":"Galileo HS","grade":"HS","enrollment":1851,"current":"8:00"},
+    {"name":"Everett MS","grade":"MS","enrollment":709,"current":"8:00"},
+    {"name":"Lick MS","grade":"MS","enrollment":466,"current":"8:30"},
+    {"name":"Cobb ES","grade":"ES","enrollment":136,"current":"8:40"},
+    {"name":"Lawton K-8","grade":"K8","enrollment":598,"current":"9:30"},
+]
+
+def to_min(s):
+    h,m = map(int, s.split(":"))
+    return h*60+m
+
+def diff(a,b):
+    return abs(to_min(a)-to_min(b))
+
+ALLOWED = ["7:50","8:40","9:30"]
+
+
+def legal_options(grade):
+    if grade == "HS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:30")]  # 8:40 or 9:30
+    if grade in ("MS","K8"):
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:00")]  # 8:40 or 9:30
+    else:
+        return ALLOWED
+
+assignments = []
+for s in schools:
+    opts = legal_options(s["grade"])
+    best = min(opts, key=lambda t: diff(s["current"], t))
+    assignments.append({**s, "assigned":best, "change_min": diff(s["current"], best)})
+
+from collections import defaultdict
+by_time = defaultdict(int)
+for a in assignments:
+    by_time[a["assigned"]] += a["enrollment"]
+
+avg_change = sum(a["change_min"]*a["enrollment"] for a in assignments)/sum(s["enrollment"] for s in schools)
+
+print(assignments)
+print(dict(by_time))
+print(round(avg_change,2))
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thank you for your detailed and organized message. Here’s what I can answer right now, as well as a few clarifications and open questions where info is missing:
+
+**1) Allowed Bell Times and Legal Constraints**
+- My apologies, I misspoke: there are only three allowed bell times for this exercise—**7:50 AM, 8:40 AM, and 9:30 AM** (not seven). 
+- I do want to comply with SB 328, so **no middle/high schools before 8:00 AM, unless there’s a specific, exceptional reason.**
+    - Please treat Transition Training Center as *exempt* and able to use 7:50 AM if necessary (program is nontraditional and extremely small).
+    
+**2) Transportation Realities**
+- I don’t have specific yellow bus ridership by school, so for now, please use **total enrollment as a proxy for tier loads**. We might need to revisit and refine after sharing results with transportation.
+- Re: number of buses, tier timing, or route structure—unfortunately, I don’t have solid info on minimum spacing or pairing constraints, so can’t provide guidance here. For now, there are no known routing pairings we must enforce.
+- For modeling, I’m most concerned with the *maximum number of students* in a given tier as an approximation for transportation impact.
+
+**3) Disruption Policy**
+- Please measure disruption as **the enrollment-weighted district average absolute change from each school’s current time**.
+- At this time, I am *not* imposing a hard cap on the maximum per-school change, though please flag if any one school moves by more than an hour.
+- No schools have to be “anchored” at this time. No explicit additional equity priorities to weight, other than minimizing large disruptions at the largest schools if possible.
+
+**4) School-Specific Constraints**
+- Lawton K-8: Schedule only K-5 at Lawton for now (as per table).
+- Transition Training Center: treat as an *exempt* site as noted above.
+- I have no further early/late restrictions for specific programs, and for now, am not prioritizing coordination with Muni or meal service on timing. These can be examined later if needed.
+
+**Next Steps**
+Would you please prepare candidate schedules per your suggestions above, using:
+- Only the three allowed start times (7:50 AM, 8:40 AM, 9:30 AM),
+- SB 328 applied for MS/HS (except for TTC as an allowed exception at 7:50),
+- Total enrollment as the stand-in for bus rider estimation for tier balancing.
+
+Please include a table for each scenario so they’re easy to review. For school-by-school results, I do want to see Balboa HS’s time called out specifically. Thank you!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Excellent—thanks for the clear constraints. Below are five candidate schedules using:
+- Allowed start times: 7:50, 8:40, 9:30
+- SB 328 applied (MS/HS at 8:40 or 9:30), with Transition Training Center (TTC) exempt and allowed at 7:50
+- Total enrollment used as a proxy for transportation tier load
+
+For each scenario, I list a school-by-school table, then district metrics. Balboa HS is called out explicitly after each table.
+
+Scenario 1: Minimal disruption (closest legal)
+- Concept: Pick the closest allowed time to each school’s current start, with SB 328 + TTC exemption.
+- Balances disruption best, but heavily loads the 8:40 tier.
+
+School | Grade | Enroll | Current | Proposed | Change (min)
+- Transition Training Center (Access) | HS (exempt) | 5 | 8:00 | 7:50 | 10
+- Balboa HS | HS | 1226 | 8:15 | 8:40 | 25
+- Galileo HS | HS | 1851 | 8:00 | 8:40 | 40
+- Everett MS | MS | 709 | 8:00 | 8:40 | 40
+- Lick (James) MS | MS | 466 | 8:30 | 8:40 | 10
+- Cobb (Dr William L) ES | ES | 136 | 8:40 | 8:40 | 0
+- Muir (John) PK | PK | 242 | 9:30 | 9:30 | 0
+- Ortega (Jose) PK | PK | 399 | 9:20 | 9:30 | 10
+- McCoppin (Frank) PK | PK | 225 | 9:20 | 9:30 | 10
+- Lawton K-8 (K-5) | ES | 598 | 9:30 | 9:30 | 0
+
+Tier loads (enrollment): 7:50=5 (0.1%), 8:40=4,388 (74.9%), 9:30=1,464 (25.0%)
+Average change: 24.6 min; weighted median: 25 min
+>30 min change: 2,560 students; >60 min: 0
+Flags: none >60
+Balboa HS: 8:40 AM (+25)
+
+Scenario 2: Balance tiers (keep moves ≤60 min)
+- Concept: Relieve the 8:40 peak modestly by shifting one MS later and one ES earlier.
+- Moves: Lick MS to 9:30 (+60); Cobb ES to 7:50 (+50).
+
+School | Grade | Enroll | Current | Proposed | Change (min)
+- Transition Training Center (Access) | HS (exempt) | 5 | 8:00 | 7:50 | 10
+- Cobb (Dr William L) ES | ES | 136 | 8:40 | 7:50 | 50
+- Balboa HS | HS | 1226 | 8:15 | 8:40 | 25
+- Galileo HS | HS | 1851 | 8:00 | 8:40 | 40
+- Everett MS | MS | 709 | 8:00 | 8:40 | 40
+- Muir (John) PK | PK | 242 | 9:30 | 9:30 | 0
+- Ortega (Jose) PK | PK | 399 | 9:20 | 9:30 | 10
+- McCoppin (Frank) PK | PK | 225 | 9:20 | 9:30 | 10
+- Lawton K-8 (K-5) | ES | 598 | 9:30 | 9:30 | 0
+- Lick (James) MS | MS | 466 | 8:30 | 9:30 | 60
+
+Tier loads (enrollment): 7:50=141 (2.4%), 8:40=3,786 (64.7%), 9:30=1,930 (33.0%)
+Average change: 29.7 min; weighted median: 40 min
+>30 min change: 3,162 students; >60 min: 0
+Flags: none >60
+Balboa HS: 8:40 AM (+25)
+
+Scenario 3: HS later emphasis (move Balboa to 9:30)
+- Concept: Improve tier balance by moving one large HS later (Balboa).
+- Strong balance; larger disruption at Balboa.
+
+School | Grade | Enroll | Current | Proposed | Change (min)
+- Transition Training Center (Access) | HS (exempt) | 5 | 8:00 | 7:50 | 10
+- Balboa HS | HS | 1226 | 8:15 | 9:30 | 75
+- Galileo HS | HS | 1851 | 8:00 | 8:40 | 40
+- Everett MS | MS | 709 | 8:00 | 8:40 | 40
+- Lick (James) MS | MS | 466 | 8:30 | 8:40 | 10
+- Cobb (Dr William L) ES | ES | 136 | 8:40 | 8:40 | 0
+- Muir (John) PK | PK | 242 | 9:30 | 9:30 | 0
+- Ortega (Jose) PK | PK | 399 | 9:20 | 9:30 | 10
+- McCoppin (Frank) PK | PK | 225 | 9:20 | 9:30 | 10
+- Lawton K-8 (K-5) | ES | 598 | 9:30 | 9:30 | 0
+
+Tier loads (enrollment): 7:50=5 (0.1%), 8:40=3,162 (54.0%), 9:30=2,690 (46.0%)
+Average change: 35.1 min; weighted median: 40 min
+>30 min change: 3,786 students; >60 min: 1,226
+Flags: Balboa moves >60 (75 min)
+Balboa HS: 9:30 AM (+75)
+
+Scenario 4: HS later strong (move Galileo to 9:30)
+- Concept: Move the largest HS later to flip the balance across 8:40/9:30.
+- Very balanced tiers; biggest single-school disruption (Galileo).
+
+School | Grade | Enroll | Current | Proposed | Change (min)
+- Transition Training Center (Access) | HS (exempt) | 5 | 8:00 | 7:50 | 10
+- Balboa HS | HS | 1226 | 8:15 | 8:40 | 25
+- Everett MS | MS | 709 | 8:00 | 8:40 | 40
+- Lick (James) MS | MS | 466 | 8:30 | 8:40 | 10
+- Cobb (Dr William L) ES | ES | 136 | 8:40 | 8:40 | 0
+- Muir (John) PK | PK | 242 | 9:30 | 9:30 | 0
+- Ortega (Jose) PK | PK | 399 | 9:20 | 9:30 | 10
+- McCoppin (Frank) PK | PK | 225 | 9:20 | 9:30 | 10
+- Lawton K-8 (K-5) | ES | 598 | 9:30 | 9:30 | 0
+- Galileo HS | HS | 1851 | 8:00 | 9:30 | 90
+
+Tier loads (enrollment): 7:50=5 (0.1%), 8:40=2,537 (43.3%), 9:30=3,315 (56.6%)
+Average change: 40.4 min; weighted median: 25 min
+>30 min change: 2,560 students; >60 min: 1,851
+Flags: Galileo moves >60 (90 min)
+Balboa HS: 8:40 AM (+25)
+
+Scenario 5: Elementary-first early tier (aggressive)
+- Concept: Build a meaningful early tier by moving both ES sites earlier.
+- Good 7:50 utilization; moderate balance; notable ES disruption.
+
+School | Grade | Enroll | Current | Proposed | Change (min)
+- Transition Training Center (Access) | HS (exempt) | 5 | 8:00 | 7:50 | 10
+- Cobb (Dr William L) ES | ES | 136 | 8:40 | 7:50 | 50
+- Lawton K-8 (K-5) | ES | 598 | 9:30 | 7:50 | 100
+- Balboa HS | HS | 1226 | 8:15 | 8:40 | 25
+- Galileo HS | HS | 1851 | 8:00 | 8:40 | 40
+- Everett MS | MS | 709 | 8:00 | 8:40 | 40
+- Lick (James) MS | MS | 466 | 8:30 | 8:40 | 10
+- Muir (John) PK | PK | 242 | 9:30 | 9:30 | 0
+- Ortega (Jose) PK | PK | 399 | 9:20 | 9:30 | 10
+- McCoppin (Frank) PK | PK | 225 | 9:20 | 9:30 | 10
+
+Tier loads (enrollment): 7:50=739 (12.6%), 8:40=4,252 (72.7%), 9:30=866 (14.8%)
+Average change: 36.0 min; weighted median: 40 min
+>30 min change: 3,294 students; >60 min: 598
+Flags: Lawton moves >60 (100 min)
+Balboa HS: 8:40 AM (+25)
+
+What this suggests
+- If your top priority is minimal disruption, Scenario 1 is the baseline, but it concentrates ~75% of students at 8:40.
+- If you want to keep any single tier to ≈55% or less of students (as a proxy for bus capacity), Scenario 3 (Balboa to 9:30) hits ~54% at 8:40 with a single big move; Scenario 4 flips the balance and is even more balanced but causes the largest single-school disruption (Galileo +90).
+- If you want a lighter rebalancing with ≤60-minute moves, Scenario 2 brings 8:40 down to ~65% by shifting Lick and Cobb.
+- If building a real early tier is valuable, Scenario 5 does that, but it moves Lawton by 100 minutes.
+
+Questions/next steps
+- Do you have a preferred soft cap for “maximum share in any tier” (e.g., 55% or 60%)? I can optimize to that cap while minimizing average change.
+- Would you like a “no school >45 minutes” scenario? I can generate that variant and show how it affects tier loads.
+- When you’re ready, sharing even rough AM rider counts per school will let us replace enrollment with actual bus demand and refine these options.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Define data
+schools = [
+    {"name":"Muir (John) PK","grade":"PK","enrollment":242,"current":"9:30"},
+    {"name":"Ortega (Jose) PK","grade":"PK","enrollment":399,"current":"9:20"},
+    {"name":"McCoppin (Frank) PK","grade":"PK","enrollment":225,"current":"9:20"},
+    {"name":"Transition Training Center (Access)","grade":"HS_EXEMPT","enrollment":5,"current":"8:00"},
+    {"name":"Balboa HS","grade":"HS","enrollment":1226,"current":"8:15"},
+    {"name":"Galileo HS","grade":"HS","enrollment":1851,"current":"8:00"},
+    {"name":"Everett MS","grade":"MS","enrollment":709,"current":"8:00"},
+    {"name":"Lick (James) MS","grade":"MS","enrollment":466,"current":"8:30"},
+    {"name":"Cobb (Dr William L) ES","grade":"ES","enrollment":136,"current":"8:40"},
+    {"name":"Lawton K-8 (K-5)","grade":"ES","enrollment":598,"current":"9:30"},
+]
+
+ALLOWED = ["7:50","8:40","9:30"]
+
+# Helpers
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+def diff(a,b):
+    return abs(to_min(a) - to_min(b))
+
+# Legal options per grade
+
+def legal_options(grade):
+    if grade == "HS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:30")]  # 8:40 or 9:30
+    if grade == "MS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:00")]  # 8:40 or 9:30
+    if grade == "HS_EXEMPT":
+        return ALLOWED  # TTC can use 7:50
+    return ALLOWED  # ES/PK
+
+# Scenario builders
+
+def assign_closest(slist):
+    out = []
+    for s in slist:
+        opts = legal_options(s["grade"])
+        best = min(opts, key=lambda t: diff(s["current"], t))
+        out.append({**s, "assigned": best, "change": diff(s["current"], best)})
+    return out
+
+# Utility to compute metrics
+from collections import defaultdict
+
+def summarize(assignments):
+    total_enroll = sum(s["enrollment"] for s in assignments)
+    tier_loads = defaultdict(int)
+    for s in assignments:
+        tier_loads[s["assigned"]] += s["enrollment"]
+    avg_change = sum(s["change"] * s["enrollment"] for s in assignments)/total_enroll
+    over60 = sum(s["enrollment"] for s in assignments if s["change"] > 60)
+    over30 = sum(s["enrollment"] for s in assignments if s["change"] > 30)
+    median_change = sorted([s["change"] for s in assignments for _ in range(s["enrollment"])])
+    # For efficiency, approximate median weighted by school using enrollment weights (not student-level exact)
+    # We'll compute weighted median at school granularity
+    pairs = sorted([(s["change"], s["enrollment"]) for s in assignments])
+    cum = 0
+    half = total_enroll/2
+    wmed = None
+    for ch,en in pairs:
+        cum += en
+        if cum >= half:
+            wmed = ch
+            break
+    return {
+        "tier_loads": dict(tier_loads),
+        "avg_change": avg_change,
+        "weighted_median_change": wmed,
+        "over30_enrollment": over30,
+        "over60_enrollment": over60,
+        "total_enrollment": total_enroll,
+    }
+
+# Scenario 1: Minimal-disruption baseline (closest legal), TTC exempt allowed at 7:50
+sc1 = assign_closest(schools)
+summary1 = summarize(sc1)
+
+# Scenario 2: Balance tiers under soft cap with <=60 min school move
+# Start from baseline; move Lick MS to 9:30 (change 60), move Cobb ES to 7:50 (change 50), keep TTC at 7:50.
+sc2 = [dict(s) for s in sc1]
+for s in sc2:
+    if s["name"] == "Lick (James) MS":
+        s["assigned"] = "9:30"; s["change"] = diff(s["current"], s["assigned"])  # 60
+    if s["name"] == "Cobb (Dr William L) ES":
+        s["assigned"] = "7:50"; s["change"] = diff(s["current"], s["assigned"])  # 50
+summary2 = summarize(sc2)
+
+# Scenario 3: HS-later emphasis (move Balboa HS to 9:30)
+sc3 = [dict(s) for s in sc1]
+for s in sc3:
+    if s["name"] == "Balboa HS":
+        s["assigned"] = "9:30"; s["change"] = diff(s["current"], s["assigned"])  # 75
+summary3 = summarize(sc3)
+
+# Scenario 4: HS-later strong (move Galileo HS to 9:30)
+sc4 = [dict(s) for s in sc1]
+for s in sc4:
+    if s["name"] == "Galileo HS":
+        s["assigned"] = "9:30"; s["change"] = diff(s["current"], s["assigned"])  # 90
+summary4 = summarize(sc4)
+
+# Scenario 5: Elementary-first early tier (aggressive): move Lawton ES and Cobb ES to 7:50; keep PK at 9:30.
+sc5 = [dict(s) for s in sc1]
+for s in sc5:
+    if s["name"] in ("Lawton K-8 (K-5)", "Cobb (Dr William L) ES"):
+        s["assigned"] = "7:50"; s["change"] = diff(s["current"], s["assigned"])  # 100 or 50
+summary5 = summarize(sc5)
+
+# Print summaries for quick inspection
+print("Scenario 1 tier loads:", summary1["tier_loads"], "avg change:", round(summary1["avg_change"],2))
+print("Scenario 2 tier loads:", summary2["tier_loads"], "avg change:", round(summary2["avg_change"],2))
+print("Scenario 3 tier loads:", summary3["tier_loads"], "avg change:", round(summary3["avg_change"],2))
+print("Scenario 4 tier loads:", summary4["tier_loads"], "avg change:", round(summary4["avg_change"],2))
+print("Scenario 5 tier loads:", summary5["tier_loads"], "avg change:", round(summary5["avg_change"],2))
+
+# Also prepare per-scenario details for output
+scenarios = [("Minimal disruption (baseline)", sc1, summary1),
+             ("Balanced tiers (<=60 min moves)", sc2, summary2),
+             ("HS later: Balboa to 9:30", sc3, summary3),
+             ("HS later: Galileo to 9:30", sc4, summary4),
+             ("Elementary-first early tier (aggressive)", sc5, summary5)]
+
+# Build simple text tables per scenario
+
+def make_table(assignments):
+    # columns: School, Grade, Enroll, Current, Proposed, Change
+    rows = []
+    for s in assignments:
+        rows.append([s["name"], s["grade"], s["enrollment"], s["current"], s["assigned"], s["change"]])
+    # sort by proposed time then school
+    order = {"7:50":0, "8:40":1, "9:30":2}
+    rows.sort(key=lambda r: (order[r[4]], r[0]))
+    # format
+    header = ["School","Grade","Enroll","Current","Proposed","Change (min)"]
+    # compute column widths
+    cols = list(zip(header, *rows))
+    widths = [max(len(str(x)) for x in col) for col in cols]
+    def fmt_row(r):
+        return " | ".join(str(x).ljust(w) for x,w in zip(r, widths))
+    lines = [fmt_row(header), "-+-".join("-"*w for w in widths)]
+    for r in rows:
+        lines.append(fmt_row(r))
+    return "\n".join(lines)
+
+for title, assgn, summ in scenarios:
+    print("\n== "+title+" ==")
+    print(make_table(assgn))
+    tl = summ["tier_loads"]
+    print(f"Tier loads (enrollment): 7:50={tl.get('7:50',0)}, 8:40={tl.get('8:40',0)}, 9:30={tl.get('9:30',0)}")
+    print(f"Avg change (min): {round(summ['avg_change'],1)}; Weighted median (min): {summ['weighted_median_change']}")
+    print(f">30 min change: {summ['over30_enrollment']} students; >60 min change: {summ['over60_enrollment']} students")
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Rerun cell cleanly
+schools = [
+    {"name":"Muir (John) PK","grade":"PK","enrollment":242,"current":"9:30"},
+    {"name":"Ortega (Jose) PK","grade":"PK","enrollment":399,"current":"9:20"},
+    {"name":"McCoppin (Frank) PK","grade":"PK","enrollment":225,"current":"9:20"},
+    {"name":"Transition Training Center (Access)","grade":"HS_EXEMPT","enrollment":5,"current":"8:00"},
+    {"name":"Balboa HS","grade":"HS","enrollment":1226,"current":"8:15"},
+    {"name":"Galileo HS","grade":"HS","enrollment":1851,"current":"8:00"},
+    {"name":"Everett MS","grade":"MS","enrollment":709,"current":"8:00"},
+    {"name":"Lick (James) MS","grade":"MS","enrollment":466,"current":"8:30"},
+    {"name":"Cobb (Dr William L) ES","grade":"ES","enrollment":136,"current":"8:40"},
+    {"name":"Lawton K-8 (K-5)","grade":"ES","enrollment":598,"current":"9:30"},
+]
+
+ALLOWED = ["7:50","8:40","9:30"]
+
+# Helpers
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+def diff(a,b):
+    return abs(to_min(a) - to_min(b))
+
+# Legal options per grade
+
+def legal_options(grade):
+    if grade == "HS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:30")]  # 8:40 or 9:30
+    if grade == "MS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:00")]  # 8:40 or 9:30
+    if grade == "HS_EXEMPT":
+        return ALLOWED  # TTC can use 7:50
+    return ALLOWED  # ES/PK
+
+# Scenario builders
+
+def assign_closest(slist):
+    out = []
+    for s in slist:
+        opts = legal_options(s["grade"])
+        best = min(opts, key=lambda t: diff(s["current"], t))
+        out.append({**s, "assigned": best, "change": diff(s["current"], best)})
+    return out
+
+# Utility to compute metrics
+from collections import defaultdict
+
+def summarize(assignments):
+    total_enroll = sum(s["enrollment"] for s in assignments)
+    tier_loads = defaultdict(int)
+    for s in assignments:
+        tier_loads[s["assigned"]] += s["enrollment"]
+    avg_change = sum(s["change"] * s["enrollment"] for s in assignments)/total_enroll
+    over60 = sum(s["enrollment"] for s in assignments if s["change"] > 60)
+    over30 = sum(s["enrollment"] for s in assignments if s["change"] > 30)
+    # weighted median at school granularity
+    pairs = sorted([(s["change"], s["enrollment"]) for s in assignments])
+    cum = 0
+    half = total_enroll/2
+    wmed = None
+    for ch,en in pairs:
+        cum += en
+        if cum >= half:
+            wmed = ch
+            break
+    return {
+        "tier_loads": dict(tier_loads),
+        "avg_change": avg_change,
+        "weighted_median_change": wmed,
+        "over30_enrollment": over30,
+        "over60_enrollment": over60,
+        "total_enrollment": total_enroll,
+    }
+
+# Scenario 1: Minimal-disruption baseline (closest legal), TTC exempt allowed at 7:50
+sc1 = assign_closest(schools)
+summary1 = summarize(sc1)
+
+# Scenario 2: Balanced tiers under soft cap with <=60 min school move
+sc2 = [dict(s) for s in sc1]
+for s in sc2:
+    if s["name"] == "Lick (James) MS":
+        s["assigned"] = "9:30"; s["change"] = diff(s["current"], s["assigned"])  # 60
+    if s["name"] == "Cobb (Dr William L) ES":
+        s["assigned"] = "7:50"; s["change"] = diff(s["current"], s["assigned"])  # 50
+summary2 = summarize(sc2)
+
+# Scenario 3: HS-later emphasis (move Balboa HS to 9:30)
+sc3 = [dict(s) for s in sc1]
+for s in sc3:
+    if s["name"] == "Balboa HS":
+        s["assigned"] = "9:30"; s["change"] = diff(s["current"], s["assigned"])  # 75
+summary3 = summarize(sc3)
+
+# Scenario 4: HS-later strong (move Galileo HS to 9:30)
+sc4 = [dict(s) for s in sc1]
+for s in sc4:
+    if s["name"] == "Galileo HS":
+        s["assigned"] = "9:30"; s["change"] = diff(s["current"], s["assigned"])  # 90
+summary4 = summarize(sc4)
+
+# Scenario 5: Elementary-first early tier (aggressive)
+sc5 = [dict(s) for s in sc1]
+for s in sc5:
+    if s["name"] in ("Lawton K-8 (K-5)", "Cobb (Dr William L) ES"):
+        s["assigned"] = "7:50"; s["change"] = diff(s["current"], s["assigned"])  # 100 or 50
+summary5 = summarize(sc5)
+
+# Prepare textual tables
+
+def make_table(assignments):
+    rows = []
+    for s in assignments:
+        rows.append([s["name"], s["grade"], s["enrollment"], s["current"], s["assigned"], s["change"]])
+    order = {"7:50":0, "8:40":1, "9:30":2}
+    rows.sort(key=lambda r: (order[r[4]], r[0]))
+    header = ["School","Grade","Enroll","Current","Proposed","Change (min)"]
+    cols = list(zip(header, *rows))
+    widths = [max(len(str(x)) for x in col) for col in cols]
+    def fmt_row(r):
+        return " | ".join(str(x).ljust(w) for x,w in zip(r, widths))
+    lines = [fmt_row(header), "-+-".join("-"*w for w in widths)]
+    for r in rows:
+        lines.append(fmt_row(r))
+    return "\n".join(lines)
+
+for i,(title, assgn, summ) in enumerate([
+    ("Minimal disruption (baseline)", sc1, summary1),
+    ("Balanced tiers (<=60 min moves)", sc2, summary2),
+    ("HS later: Balboa to 9:30", sc3, summary3),
+    ("HS later: Galileo to 9:30", sc4, summary4),
+    ("Elementary-first early tier (aggressive)", sc5, summary5)
+]):
+    print(f"\n== Scenario {i+1}: {title} ==")
+    print(make_table(assgn))
+    tl = summ["tier_loads"]
+    print(f"Tier loads (enrollment): 7:50={tl.get('7:50',0)}, 8:40={tl.get('8:40',0)}, 9:30={tl.get('9:30',0)}")
+    print(f"Avg change (min): {round(summ['avg_change'],1)}; Weighted median (min): {summ['weighted_median_change']}")
+    print(f">30 min change: {summ['over30_enrollment']} students; >60 min change: {summ['over60_enrollment']} students")
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Thank you for putting together these scenarios so thoroughly, and for highlighting both the quantitative results and the specific impact on Balboa.
+
+Looking over Scenario 1 (the minimal disruption plan), I see that Balboa would start at 8:40 AM—which would be a change of 25 minutes from our current time. The average schedule change and distribution make sense in terms of disruption, but the enrollment in the 8:40 tier is very high at nearly 4,400 students.
+
+Is it possible to show a full schedule for *any scenario* where Balboa High School could start at 9:30 AM and the largest number of students in any tier is under 2,300? I’m specifically interested in seeing what a schedule like that would look like for all schools, even if some individual changes end up being pretty large.
+
+If you need to move another school fairly drastically to achieve that balance, that is ok for exploring the limits here. I’d appreciate seeing the full details with Balboa called out. Thank you!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Short answer: Under the constraints you set (SB 328 for MS/HS with only TTC exempt), there is no way to place Balboa at 9:30 and keep the largest tier under 2,300. The minimum achievable “largest tier” is 2,317 students. Reason: with Balboa fixed at 9:30, Galileo (1,851) must be at 8:40 (it cannot go to 7:50, and 9:30 with Balboa would exceed the cap). That leaves Everett (709) and Lick (466). To keep 8:40 as small as possible, you add the smaller of the two (Lick) to 8:40: 1,851 + 466 = 2,317. The remaining (Everett) goes to 9:30 with Balboa. You cannot go lower without violating SB 328 or splitting a school.
+
+Below is that best-possible, SB 328–compliant schedule with Balboa at 9:30 (maximum tier = 2,317).
+
+Scenario: Balboa at 9:30 with minimal possible max tier (SB 328 compliant)
+School | Grade | Enroll | Current | Proposed | Change (min)
+- Transition Training Center (Access) | HS (exempt) | 5 | 8:00 | 7:50 | 10
+- Cobb (Dr William L) ES | ES | 136 | 8:40 | 7:50 | 50
+- Lawton K-8 (K-5) | ES | 598 | 9:30 | 7:50 | 100
+- McCoppin (Frank) PK | PK | 225 | 9:20 | 7:50 | 90
+- Muir (John) PK | PK | 242 | 9:30 | 7:50 | 100
+- Ortega (Jose) PK | PK | 399 | 9:20 | 7:50 | 90
+- Galileo HS | HS | 1851 | 8:00 | 8:40 | 40
+- Lick (James) MS | MS | 466 | 8:30 | 8:40 | 10
+- Balboa HS | HS | 1226 | 8:15 | 9:30 | 75
+- Everett MS | MS | 709 | 8:00 | 9:30 | 90
+
+Tier loads (enrollment)
+- 7:50 = 1,605
+- 8:40 = 2,317  (largest)
+- 9:30 = 1,935
+Shares: 7:50 = 27.4%, 8:40 = 39.6%, 9:30 = 33.0% of 5,857 total
+
+Disruption metrics
+- Average change ≈ 65.1 minutes; weighted median ≈ 75 minutes
+- >30 min change: 5,386 students; >60 min change: 3,399 students
+- Flags (>60 min change): Balboa (+75), Everett (+90), Ortega (+90), McCoppin (+90), Muir (+100), Lawton (+100)
+
+Balboa HS: 9:30 AM (+75)
+
+If you want to strictly keep the largest tier under 2,300 while keeping Balboa at 9:30, we’d need to relax one of the two constraints:
+- Allow one additional SB 328 exception (for example, moving Lick MS to 7:50 would bring the largest tier to 1,851 at 8:40, 1,935 at 9:30, 2,071 at 7:50), or
+- Raise the cap slightly (to ~2,320), which this schedule nearly meets.
+
+Let me know which lever you’d like to try next, and I can produce the corresponding full schedule and metrics.
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+Thank you for sharing this version and explaining the constraints behind it. I appreciate you getting as close as possible on the largest tier, but looking at these numbers, I’m concerned by how large the average change is district-wide—especially with so many schools moving by over an hour. Many of our younger students and families would really struggle with 90- or 100-minute changes, and that's not ideal.
+
+I understand the balancing issue—setting Balboa at 9:30 is pushing all the remaining large HS and MS into the middle tier, and the rest in the early slot, so some disruption is just unavoidable here.
+
+Given these trade-offs, I'd actually like to return to the scenario where no school in any tier is over 2,300, even if that means Balboa doesn’t start as late as possible. If you can show me the full schedule and statistics for the scenario from earlier where the largest tier (using total enrollment) is strictly under 2,300, that would help. I’m looking for as late a start for Balboa as possible—ideally 8:40—but only if the tier loads stay under that threshold.
+
+Could you provide that full table for review?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+Thanks—short answer: with SB 328 in place (only TTC exempt) and just the three bell times, there is no way to keep the largest tier strictly under 2,300. Quick proof: the four secondary schools that must start at 8:40 or 9:30 are 1,851 (Galileo), 1,226 (Balboa), 709 (Everett), and 466 (Lick). Any legal partition of these into two tiers has a minimum possible “largest tier” of 2,317 = 1,851 + 466 (Galileo + Lick) versus 1,226 + 709 (Balboa + Everett = 1,935). Because no middle/high can go to 7:50, you can’t get the largest tier below 2,300.
+
+Given that, here are the two “closest” full schedules for your review, with Balboa called out:
+
+A) Closest to the <2,300 cap (max = 2,317), SB 328–compliant; Balboa at 9:30
+- Tiers by enrollment: 7:50 = 1,605; 8:40 = 2,317; 9:30 = 1,935
+- Balboa HS: 9:30 AM (+75)
+
+School | Grade | Enroll | Current | Proposed | Change (min)
+- Transition Training Center (Access) | HS (exempt) | 5 | 8:00 | 7:50 | 10
+- Cobb (Dr William L) ES | ES | 136 | 8:40 | 7:50 | 50
+- Lawton K-8 (K-5) | ES | 598 | 9:30 | 7:50 | 100
+- McCoppin (Frank) PK | PK | 225 | 9:20 | 7:50 | 90
+- Muir (John) PK | PK | 242 | 9:30 | 7:50 | 100
+- Ortega (Jose) PK | PK | 399 | 9:20 | 7:50 | 90
+- Galileo HS | HS | 1851 | 8:00 | 8:40 | 40
+- Lick (James) MS | MS | 466 | 8:30 | 8:40 | 10
+- Balboa HS | HS | 1226 | 8:15 | 9:30 | 75
+- Everett MS | MS | 709 | 8:00 | 9:30 | 90
+
+Metrics
+- Average change ≈ 65.1 minutes; weighted median ≈ 75 minutes
+- >30 min change: 5,386 students; >60 min change: 3,399 students
+
+B) Balboa as late as possible at 8:40 (minimal max with Balboa at 8:40), SB 328–compliant; max = 2,401
+- Tiers by enrollment: 7:50 = 1,206; 8:40 = 2,401; 9:30 = 2,250
+- Balboa HS: 8:40 AM (+25)
+
+School | Grade | Enroll | Current | Proposed | Change (min)
+- Transition Training Center (Access) | HS (exempt) | 5 | 8:00 | 7:50 | 10
+- Lawton K-8 (K-5) | ES | 598 | 9:30 | 7:50 | 100
+- Muir (John) PK | PK | 242 | 9:30 | 7:50 | 100
+- McCoppin (Frank) PK | PK | 225 | 9:20 | 7:50 | 90
+- Cobb (Dr William L) ES | ES | 136 | 8:40 | 7:50 | 50
+- Galileo HS | HS | 1851 | 8:00 | 9:30 | 90
+- Ortega (Jose) PK | PK | 399 | 9:20 | 9:30 | 10
+- Balboa HS | HS | 1226 | 8:15 | 8:40 | 25
+- Everett MS | MS | 709 | 8:00 | 8:40 | 40
+- Lick (James) MS | MS | 466 | 8:30 | 8:40 | 10
+
+Metrics
+- Average change ≈ 59.0 minutes; weighted median ≈ 50 minutes
+- >30 min change: 3,761 students; >60 min change: 2,916 students
+
+How to hit the <2,300 cap if desired
+- Allow one additional SB 328 exception (e.g., Lick MS at 7:50). Then you can keep Balboa at 8:40, assign Galileo to 9:30, and place ES/PK to 7:50/9:30 such that all tiers are under 2,300. I can produce that full table if you want to explore that option.
+
+Let me know which direction you’d like next:
+- Slightly relax the cap (e.g., to 2,320) and keep SB 328 strict,
+- Keep the 2,300 cap and allow one MS exception,
+- Or target a different compromise (for example, cap any single school move at ≤45 minutes and accept a larger middle tier).
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+Thanks for sharing the detailed proof—it's very helpful to understand why the middle tier cannot feasibly dip below 2,300 with the legal requirements we've set. Having the full tables side-by-side is also helpful.
+
+For scenario A—with Balboa at 9:30—my main sticking point is just how drastic the changes are for many schools (75 to 100 minutes). I don't think I could support a recommendation that created such substantial disruption district-wide, given the extent of those shifts. The impact on younger students, families' morning routines, and staff at those severely affected schools would be extraordinarily tough.
+
+Scenario B is somewhat better for Balboa, but doesn't get start times for us any later than 8:40 AM, and still carries major schedule changes for several schools. It sounds like relaxing the SB 328 constraint for just one additional middle school might be the only meaningful way to actually hit that student cap per tier while keeping at least our high school students from moving earlier.
+
+Could I please see a version proposed where Balboa stays at 8:40 AM and only Lick (James) MS receives a special exception to start at 7:50 AM? Please specify the new tier loads, the average schedule deviation, and—if possible—highlight any other significant disruptions. I'd like as many details as possible in the full schedule. Thank you!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 5):
+----------------------------------------
+Great—here’s a full schedule that meets your request:
+- Balboa HS fixed at 8:40 AM
+- One SB 328 exception for Lick (James) MS at 7:50 AM
+- Largest tier strictly under 2,300 (max = 2,296)
+- Three allowed bell times only
+
+Full schedule (sorted by proposed time)
+School | Grade | Enroll | Current | Proposed | Change (min)
+- Lick (James) MS | MS (exception) | 466 | 8:30 | 7:50 | 40
+- Lawton K-8 (K-5) | ES | 598 | 9:30 | 7:50 | 100
+- Ortega (Jose) PK | PK | 399 | 9:20 | 7:50 | 90
+- Transition Training Center (Access) | HS (exempt) | 5 | 8:00 | 7:50 | 10
+- Balboa HS | HS | 1226 | 8:15 | 8:40 | 25
+- Everett MS | MS | 709 | 8:00 | 8:40 | 40
+- Cobb (Dr William L) ES | ES | 136 | 8:40 | 8:40 | 0
+- McCoppin (Frank) PK | PK | 225 | 9:20 | 8:40 | 40
+- Galileo HS | HS | 1851 | 8:00 | 9:30 | 90
+- Muir (John) PK | PK | 242 | 9:30 | 9:30 | 0
+
+Tier loads (enrollment and share)
+- 7:50 = 1,468 (25.1%)
+- 8:40 = 2,296 (39.2%)
+- 9:30 = 2,093 (35.7%)
+Largest tier: 2,296 (< 2,300)
+
+District disruption metrics
+- Enrollment-weighted average absolute change: ≈ 59.6 minutes
+- Weighted median change: 40 minutes
+- Students with >30-minute change: 4,248
+- Students with >60-minute change: 2,848
+
+Significant disruptions (flags)
+- Lawton K-8 (K-5): 100 minutes earlier (to 7:50)
+- Galileo HS: 90 minutes later (to 9:30)
+- Ortega (Jose) PK: 90 minutes earlier (to 7:50)
+
+Balboa HS
+- Proposed: 8:40 AM (change +25 minutes)
+
+Why this configuration
+- With Balboa fixed at 8:40 and Lick allowed at 7:50, placing Galileo at 9:30 and Everett at 8:40 keeps the middle tier under the 2,300 cap (Balboa 1,226 + Everett 709 = 1,935 before ES/PK).
+- We then fit ES/PK as close to current as possible without breaking caps: Muir stays at 9:30 (0 change), McCoppin and Cobb fit at 8:40 (≤ 2,296), and Lawton must go to 7:50 since it can’t fit at 8:40 or 9:30 under the cap.
+
+If you’d like, I can also:
+- Optimize to minimize average change subject to a different cap (e.g., 2,250 or 2,350),
+- Explore swapping which ES/PK are in 7:50 vs 9:30 to trade off which sites see larger moves,
+- Add a soft constraint to limit any single school’s move to ≤45 or ≤60 minutes and report the resulting tier loads.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Data setup
+schools = [
+    {"name":"Muir (John) PK","grade":"PK","enrollment":242,"current":"9:30"},
+    {"name":"Ortega (Jose) PK","grade":"PK","enrollment":399,"current":"9:20"},
+    {"name":"McCoppin (Frank) PK","grade":"PK","enrollment":225,"current":"9:20"},
+    {"name":"Transition Training Center (Access)","grade":"HS_EXEMPT","enrollment":5,"current":"8:00"},
+    {"name":"Balboa HS","grade":"HS","enrollment":1226,"current":"8:15"},
+    {"name":"Galileo HS","grade":"HS","enrollment":1851,"current":"8:00"},
+    {"name":"Everett MS","grade":"MS","enrollment":709,"current":"8:00"},
+    {"name":"Lick (James) MS","grade":"MS","enrollment":466,"current":"8:30"},
+    {"name":"Cobb (Dr William L) ES","grade":"ES","enrollment":136,"current":"8:40"},
+    {"name":"Lawton K-8 (K-5)","grade":"ES","enrollment":598,"current":"9:30"},
+]
+
+ALLOWED = ["7:50","8:40","9:30"]
+
+def to_min(t):
+    h,m = map(int,t.split(":"))
+    return h*60+m
+
+def diff(a,b):
+    return abs(to_min(a)-to_min(b))
+
+# Constraints: SB328 for HS/MS except Lick allowed at 7:50. TTC exempt.
+
+def legal_options(s):
+    if s["name"] == "Lick (James) MS":
+        return ALLOWED  # allow 7:50 exception
+    if s["grade"] == "HS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:30")]  # 8:40 or 9:30
+    if s["grade"] == "MS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:00")]  # 8:40 or 9:30
+    if s["grade"] == "HS_EXEMPT":
+        return ALLOWED
+    return ALLOWED
+
+# We will search manually guided: fix Balboa at 8:40, Lick at 7:50.
+from itertools import product
+
+fixed = {"Balboa HS":"8:40", "Lick (James) MS":"7:50"}
+
+# We'll try to minimize max tier under 2300, and among those minimize avg change.
+
+best = None
+
+names = [s["name"] for s in schools]
+name_to_school = {s["name"]:s for s in schools}
+
+# Build option sets per school considering fixed
+options = {}
+for s in schools:
+    if s["name"] in fixed:
+        options[s["name"]] = [fixed[s["name"]]]
+    else:
+        options[s["name"]] = legal_options(s)
+
+# Enumerate combinations (3^8 ~ 6561 manageable)
+keys = list(options.keys())
+opts_lists = [options[k] for k in keys]
+
+solutions = []
+for choices in product(*opts_lists):
+    assignment = dict(zip(keys, choices))
+    # compute tier loads
+    loads = {"7:50":0, "8:40":0, "9:30":0}
+    for nm, t in assignment.items():
+        loads[t] += name_to_school[nm]["enrollment"]
+    max_load = max(loads.values())
+    if max_load >= 2300:
+        continue  # need strictly under 2300
+    # compute average change
+    total_enroll = sum(s["enrollment"] for s in schools)
+    avg_change = sum(diff(name_to_school[nm]["current"], t)*name_to_school[nm]["enrollment"] for nm,t in assignment.items())/total_enroll
+    solutions.append((max_load, avg_change, assignment, loads))
+
+len(solutions), sorted(solutions, key=lambda x: (x[0], x[1]))[:3]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Rerun cleanly
+schools = [
+    {"name":"Muir (John) PK","grade":"PK","enrollment":242,"current":"9:30"},
+    {"name":"Ortega (Jose) PK","grade":"PK","enrollment":399,"current":"9:20"},
+    {"name":"McCoppin (Frank) PK","grade":"PK","enrollment":225,"current":"9:20"},
+    {"name":"Transition Training Center (Access)","grade":"HS_EXEMPT","enrollment":5,"current":"8:00"},
+    {"name":"Balboa HS","grade":"HS","enrollment":1226,"current":"8:15"},
+    {"name":"Galileo HS","grade":"HS","enrollment":1851,"current":"8:00"},
+    {"name":"Everett MS","grade":"MS","enrollment":709,"current":"8:00"},
+    {"name":"Lick (James) MS","grade":"MS","enrollment":466,"current":"8:30"},
+    {"name":"Cobb (Dr William L) ES","grade":"ES","enrollment":136,"current":"8:40"},
+    {"name":"Lawton K-8 (K-5)","grade":"ES","enrollment":598,"current":"9:30"},
+]
+
+ALLOWED = ["7:50","8:40","9:30"]
+
+def to_min(t):
+    h,m = map(int,t.split(":"))
+    return h*60+m
+
+def diff(a,b):
+    return abs(to_min(a)-to_min(b))
+
+# Constraints with exception for Lick MS and TTC
+
+def legal_options(s):
+    if s["name"] == "Lick (James) MS":
+        return ALLOWED
+    if s["grade"] == "HS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:30")]  # 8:40 or 9:30
+    if s["grade"] == "MS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:00")]  # 8:40 or 9:30
+    if s["grade"] == "HS_EXEMPT":
+        return ALLOWED
+    return ALLOWED
+
+from itertools import product
+
+fixed = {"Balboa HS":"8:40", "Lick (James) MS":"7:50"}
+
+names = [s["name"] for s in schools]
+name_to_school = {s["name"]:s for s in schools}
+
+options = {}
+for s in schools:
+    if s["name"] in fixed:
+        options[s["name"]] = [fixed[s["name"]]]
+    else:
+        options[s["name"]] = legal_options(s)
+
+keys = list(options.keys())
+opts_lists = [options[k] for k in keys]
+
+solutions = []
+for choices in product(*opts_lists):
+    assignment = dict(zip(keys, choices))
+    loads = {"7:50":0, "8:40":0, "9:30":0}
+    for nm, t in assignment.items():
+        loads[t] += name_to_school[nm]["enrollment"]
+    max_load = max(loads.values())
+    if max_load >= 2300:
+        continue
+    total_enroll = sum(s["enrollment"] for s in schools)
+    avg_change = sum(diff(name_to_school[nm]["current"], t)*name_to_school[nm]["enrollment"] for nm,t in assignment.items())/total_enroll
+    solutions.append((max_load, avg_change, assignment, loads))
+
+print(len(solutions))
+# Show the best by smallest max tier, then lowest avg change
+solutions_sorted = sorted(solutions, key=lambda x: (x[0], x[1]))
+print(solutions_sorted[0][0], round(solutions_sorted[0][1],1))
+solutions_sorted[0][2], solutions_sorted[0][3]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # One more time, ensuring ALLOWED is in scope and no redefinition issues
+ALLOWED = ["7:50","8:40","9:30"]
+
+schools = [
+    {"name":"Muir (John) PK","grade":"PK","enrollment":242,"current":"9:30"},
+    {"name":"Ortega (Jose) PK","grade":"PK","enrollment":399,"current":"9:20"},
+    {"name":"McCoppin (Frank) PK","grade":"PK","enrollment":225,"current":"9:20"},
+    {"name":"Transition Training Center (Access)","grade":"HS_EXEMPT","enrollment":5,"current":"8:00"},
+    {"name":"Balboa HS","grade":"HS","enrollment":1226,"current":"8:15"},
+    {"name":"Galileo HS","grade":"HS","enrollment":1851,"current":"8:00"},
+    {"name":"Everett MS","grade":"MS","enrollment":709,"current":"8:00"},
+    {"name":"Lick (James) MS","grade":"MS","enrollment":466,"current":"8:30"},
+    {"name":"Cobb (Dr William L) ES","grade":"ES","enrollment":136,"current":"8:40"},
+    {"name":"Lawton K-8 (K-5)","grade":"ES","enrollment":598,"current":"9:30"},
+]
+
+from itertools import product
+
+def to_min(t):
+    h,m = map(int,t.split(":"))
+    return h*60+m
+
+def diff(a,b):
+    return abs(to_min(a)-to_min(b))
+
+# with exception for Lick and TTC
+
+def legal_options(s):
+    if s["name"] == "Lick (James) MS":
+        return ALLOWED
+    if s["grade"] == "HS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:30")]  # 8:40 or 9:30
+    if s["grade"] == "MS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:00")]  # 8:40 or 9:30
+    if s["grade"] == "HS_EXEMPT":
+        return ALLOWED
+    return ALLOWED
+
+fixed = {"Balboa HS":"8:40", "Lick (James) MS":"7:50"}
+
+name_to_school = {s["name"]:s for s in schools}
+
+options = {}
+for s in schools:
+    if s["name"] in fixed:
+        options[s["name"]] = [fixed[s["name"]]]
+    else:
+        options[s["name"]] = legal_options(s)
+
+keys = list(options.keys())
+opts_lists = [options[k] for k in keys]
+
+solutions = []
+for choices in product(*opts_lists):
+    assignment = dict(zip(keys, choices))
+    loads = {"7:50":0, "8:40":0, "9:30":0}
+    for nm, t in assignment.items():
+        loads[t] += name_to_school[nm]["enrollment"]
+    max_load = max(loads.values())
+    if max_load >= 2300:
+        continue
+    total_enroll = sum(s["enrollment"] for s in schools)
+    avg_change = sum(diff(name_to_school[nm]["current"], t)*name_to_school[nm]["enrollment"] for nm,t in assignment.items())/total_enroll
+    solutions.append((max_load, avg_change, assignment, loads))
+
+print(len(solutions))
+solutions_sorted = sorted(solutions, key=lambda x: (x[0], x[1]))
+print(solutions_sorted[0][0], round(solutions_sorted[0][1],1))
+solutions_sorted[0][2], solutions_sorted[0][3]
+
+----------------------------------------
+DECISION AGENT (Turn 6):
+----------------------------------------
+Thank you for producing this schedule with the student cap met. I’ll be honest—seeing the numbers for change, especially for several elementary and pre-K programs and the Lawton K-5 site, is still a worry for me. There are a number of schools facing changes of an hour or more, and the average isn’t much improved.
+
+Just to be completely thorough, is it possible to generate a plan with Balboa at 9:30 AM—even if that means relaxing the student load maximum a little above 2,300? For completeness, I’d like look at both ends of the range with all the details, so I can compare them directly.
+
+Please list out the tier counts, overall disruption metrics, and let me see the entire schedule. Thank you for your patience going through all these possibilities.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 6):
+----------------------------------------
+Absolutely—here are two “ends of the range” with Balboa fixed at 9:30 AM, so you can compare directly:
+
+A) Minimal-disruption end (closest legal times for everyone else)
+- Concept: Keep every school at the legally closest allowed time; Balboa set to 9:30.
+- Tier loads (enrollment): 7:50=5 (0.1%), 8:40=3,162 (54.0%), 9:30=2,690 (45.9%)
+- Disruption metrics:
+  - Avg change ≈ 35.1 minutes; weighted median ≈ 40 minutes
+  - >30 min change: 3,786 students; >60 min change: 1,226 (Balboa)
+- Balboa HS: 9:30 AM (+75)
+
+School | Grade | Enroll | Current | Proposed | Change (min)
+- Transition Training Center (Access) | HS (exempt) | 5 | 8:00 | 7:50 | 10
+- Galileo HS | HS | 1851 | 8:00 | 8:40 | 40
+- Everett MS | MS | 709 | 8:00 | 8:40 | 40
+- Lick (James) MS | MS | 466 | 8:30 | 8:40 | 10
+- Cobb (Dr William L) ES | ES | 136 | 8:40 | 8:40 | 0
+- Muir (John) PK | PK | 242 | 9:30 | 9:30 | 0
+- Ortega (Jose) PK | PK | 399 | 9:20 | 9:30 | 10
+- McCoppin (Frank) PK | PK | 225 | 9:20 | 9:30 | 10
+- Lawton K-8 (K-5) | ES | 598 | 9:30 | 9:30 | 0
+- Balboa HS | HS | 1226 | 8:15 | 9:30 | 75
+
+Significant disruptions:
+- Balboa HS: +75 min (only >60 min move in this scenario)
+
+B) Minimal-largest-tier end (smallest possible “max tier” with Balboa at 9:30)
+- Concept: Arrange schools to minimize the largest tier size; results in more disruption.
+- Tier loads (enrollment): 7:50=1,605 (27.4%), 8:40=2,317 (39.6%), 9:30=1,935 (33.0%)
+  - Largest tier: 2,317 (the theoretical minimum given SB 328 with Balboa at 9:30)
+- Disruption metrics:
+  - Avg change ≈ 65.1 minutes; weighted median ≈ 75 minutes
+  - >30 min change: 5,386 students; >60 min change: 3,399
+- Balboa HS: 9:30 AM (+75)
+
+School | Grade | Enroll | Current | Proposed | Change (min)
+- Transition Training Center (Access) | HS (exempt) | 5 | 8:00 | 7:50 | 10
+- Cobb (Dr William L) ES | ES | 136 | 8:40 | 7:50 | 50
+- Lawton K-8 (K-5) | ES | 598 | 9:30 | 7:50 | 100
+- McCoppin (Frank) PK | PK | 225 | 9:20 | 7:50 | 90
+- Muir (John) PK | PK | 242 | 9:30 | 7:50 | 100
+- Ortega (Jose) PK | PK | 399 | 9:20 | 7:50 | 90
+- Galileo HS | HS | 1851 | 8:00 | 8:40 | 40
+- Lick (James) MS | MS | 466 | 8:30 | 8:40 | 10
+- Balboa HS | HS | 1226 | 8:15 | 9:30 | 75
+- Everett MS | MS | 709 | 8:00 | 9:30 | 90
+
+Significant disruptions:
+- Lawton K-8 (K-5): +100 min earlier
+- Muir PK: +100 min earlier
+- Ortega PK: +90 min earlier
+- McCoppin PK: +90 min earlier
+- Everett MS: +90 min later
+- Balboa HS: +75 min later
+
+How to use these
+- Scenario A shows the least disruption with Balboa at 9:30, but the 8:40 tier is very large (3,162).
+- Scenario B keeps the largest tier as small as mathematically possible with Balboa at 9:30 (2,317), but at a high disruption cost.
+
+If you’d like, I can search for a middle-ground variant with Balboa at 9:30 that:
+- Caps the largest tier at a target you choose (e.g., 2,450 or 2,600), and
+- Minimizes the average change under that cap,
+so you can see a smoother trade-off curve between disruption and tier balance.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Data
+schools = [
+    {"name":"Muir (John) PK","grade":"PK","enrollment":242,"current":"9:30"},
+    {"name":"Ortega (Jose) PK","grade":"PK","enrollment":399,"current":"9:20"},
+    {"name":"McCoppin (Frank) PK","grade":"PK","enrollment":225,"current":"9:20"},
+    {"name":"Transition Training Center (Access)","grade":"HS_EXEMPT","enrollment":5,"current":"8:00"},
+    {"name":"Balboa HS","grade":"HS","enrollment":1226,"current":"8:15"},
+    {"name":"Galileo HS","grade":"HS","enrollment":1851,"current":"8:00"},
+    {"name":"Everett MS","grade":"MS","enrollment":709,"current":"8:00"},
+    {"name":"Lick (James) MS","grade":"MS","enrollment":466,"current":"8:30"},
+    {"name":"Cobb (Dr William L) ES","grade":"ES","enrollment":136,"current":"8:40"},
+    {"name":"Lawton K-8 (K-5)","grade":"ES","enrollment":598,"current":"9:30"},
+]
+
+ALLOWED = ["7:50","8:40","9:30"]
+
+from itertools import product
+
+def to_min(t):
+    h,m = map(int, t.split(":"))
+    return h*60 + m
+
+def diff(a,b):
+    return abs(to_min(a) - to_min(b))
+
+# SB328 constraints (HS/MS >= thresholds), TTC exempt; ES/PK unrestricted among allowed
+
+def legal_options(s):
+    if s["name"] == "Balboa HS":
+        return ["9:30"]  # fix Balboa at 9:30 for this search
+    if s["grade"] == "HS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:30")]  # 8:40 or 9:30
+    if s["grade"] == "MS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:00")]  # 8:40 or 9:30
+    if s["grade"] == "HS_EXEMPT":
+        return ALLOWED
+    return ALLOWED
+
+name_to_school = {s["name"]: s for s in schools}
+
+# Enumerate all assignments with Balboa fixed at 9:30
+opts = {s["name"]: legal_options(s) for s in schools}
+keys = list(opts.keys())
+opt_lists = [opts[k] for k in keys]
+
+solutions = []
+for choice in product(*opt_lists):
+    assign = dict(zip(keys, choice))
+    # compute loads
+    loads = {"7:50":0, "8:40":0, "9:30":0}
+    for nm, t in assign.items():
+        loads[t] += name_to_school[nm]["enrollment"]
+    max_load = max(loads.values())
+    # compute average change
+    total = sum(s["enrollment"] for s in schools)
+    avg_change = sum(diff(name_to_school[nm]["current"], t)*name_to_school[nm]["enrollment"] for nm,t in assign.items())/total
+    solutions.append((max_load, avg_change, assign, loads))
+
+# Scenario 1: minimize max load; tie-break by lower avg change
+sol1 = sorted(solutions, key=lambda x: (x[0], x[1]))[0]
+sol1[:2], sol1[3]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Re-run cleanly
+schools = [
+    {"name":"Muir (John) PK","grade":"PK","enrollment":242,"current":"9:30"},
+    {"name":"Ortega (Jose) PK","grade":"PK","enrollment":399,"current":"9:20"},
+    {"name":"McCoppin (Frank) PK","grade":"PK","enrollment":225,"current":"9:20"},
+    {"name":"Transition Training Center (Access)","grade":"HS_EXEMPT","enrollment":5,"current":"8:00"},
+    {"name":"Balboa HS","grade":"HS","enrollment":1226,"current":"8:15"},
+    {"name":"Galileo HS","grade":"HS","enrollment":1851,"current":"8:00"},
+    {"name":"Everett MS","grade":"MS","enrollment":709,"current":"8:00"},
+    {"name":"Lick (James) MS","grade":"MS","enrollment":466,"current":"8:30"},
+    {"name":"Cobb (Dr William L) ES","grade":"ES","enrollment":136,"current":"8:40"},
+    {"name":"Lawton K-8 (K-5)","grade":"ES","enrollment":598,"current":"9:30"},
+]
+
+ALLOWED = ["7:50","8:40","9:30"]
+
+from itertools import product
+
+def to_min(t):
+    h,m = map(int, t.split(":"))
+    return h*60 + m
+
+def diff(a,b):
+    return abs(to_min(a) - to_min(b))
+
+# Legal options with Balboa fixed at 9:30
+
+def legal_options(s):
+    if s["name"] == "Balboa HS":
+        return ["9:30"]
+    if s["grade"] == "HS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:30")]  # 8:40 or 9:30
+    if s["grade"] == "MS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:00")]  # 8:40 or 9:30
+    if s["grade"] == "HS_EXEMPT":
+        return ALLOWED
+    return ALLOWED
+
+name_to_school = {s["name"]: s for s in schools}
+opts = {s["name"]: legal_options(s) for s in schools}
+keys = list(opts.keys())
+opt_lists = [opts[k] for k in keys]
+
+solutions = []
+for choice in product(*opt_lists):
+    assign = dict(zip(keys, choice))
+    loads = {"7:50":0, "8:40":0, "9:30":0}
+    for nm, t in assign.items():
+        loads[t] += name_to_school[nm]["enrollment"]
+    max_load = max(loads.values())
+    total = sum(s["enrollment"] for s in schools)
+    avg_change = sum(diff(name_to_school[nm]["current"], t)*name_to_school[nm]["enrollment"] for nm,t in assign.items())/total
+    solutions.append((max_load, avg_change, assign, loads))
+
+solutions_sorted = sorted(solutions, key=lambda x: (x[0], x[1]))
+sol1 = solutions_sorted[0]
+print("Best by min max tier then avg change:", sol1[0], round(sol1[1],1))
+print("Loads:", sol1[3])
+sol1[2]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Start cleanly and define everything in one cell
+from itertools import product
+
+schools = [
+    {"name":"Muir (John) PK","grade":"PK","enrollment":242,"current":"9:30"},
+    {"name":"Ortega (Jose) PK","grade":"PK","enrollment":399,"current":"9:20"},
+    {"name":"McCoppin (Frank) PK","grade":"PK","enrollment":225,"current":"9:20"},
+    {"name":"Transition Training Center (Access)","grade":"HS_EXEMPT","enrollment":5,"current":"8:00"},
+    {"name":"Balboa HS","grade":"HS","enrollment":1226,"current":"8:15"},
+    {"name":"Galileo HS","grade":"HS","enrollment":1851,"current":"8:00"},
+    {"name":"Everett MS","grade":"MS","enrollment":709,"current":"8:00"},
+    {"name":"Lick (James) MS","grade":"MS","enrollment":466,"current":"8:30"},
+    {"name":"Cobb (Dr William L) ES","grade":"ES","enrollment":136,"current":"8:40"},
+    {"name":"Lawton K-8 (K-5)","grade":"ES","enrollment":598,"current":"9:30"},
+]
+
+ALLOWED = ["7:50","8:40","9:30"]
+
+def to_min(t):
+    h,m = map(int, t.split(":"))
+    return h*60 + m
+
+def diff(a,b):
+    return abs(to_min(a)-to_min(b))
+
+# Legal options enforcing SB328 (HS>=8:30, MS>=8:00) with TTC exempt; Balboa fixed at 9:30
+
+def legal_options(s):
+    if s["name"] == "Balboa HS":
+        return ["9:30"]
+    if s["grade"] == "HS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:30")]  # 8:40 or 9:30
+    if s["grade"] == "MS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:00")]  # 8:40 or 9:30
+    if s["grade"] == "HS_EXEMPT":
+        return ALLOWED
+    return ALLOWED
+
+name_to_school = {s["name"]: s for s in schools}
+opts = {s["name"]: legal_options(s) for s in schools}
+keys = list(opts.keys())
+opt_lists = [opts[k] for k in keys]
+
+solutions = []
+for choice in product(*opt_lists):
+    assign = dict(zip(keys, choice))
+    loads = {"7:50":0, "8:40":0, "9:30":0}
+    for nm, t in assign.items():
+        loads[t] += name_to_school[nm]["enrollment"]
+    max_load = max(loads.values())
+    total = sum(s["enrollment"] for s in schools)
+    avg_change = sum(diff(name_to_school[nm]["current"], t)*name_to_school[nm]["enrollment"] for nm,t in assign.items())/total
+    solutions.append((max_load, avg_change, assign, loads))
+
+# best by min max tier then avg change
+solutions_sorted = sorted(solutions, key=lambda x: (x[0], x[1]))
+sol = solutions_sorted[0]
+sol[0], round(sol[1],1), sol[3]
+
+----------------------------------------
+DECISION AGENT (Turn 7):
+----------------------------------------
+Reviewing these two "ends of the range," Scenario A—where Balboa is shifted to 9:30 but most other sites shift the minimum possible—does actually look promising in terms of keeping overall disruption contained. The only school with a move exceeding an hour is ours (Balboa), at +75 minutes. Importantly, the average is much more manageable, and only one school has a very large shift.
+
+From a school support and communication standpoint, Scenario A would be substantially preferable to the high-disruption, smaller-tier version—large single-school changes across elementaries would be a real issue for families and staff.
+
+Just to double-check: in scenario A, can you confirm the middle (8:40) tier, at 3,162 students, includes Balboa students if their late start at 9:30 is the goal? Or is Balboa in the 9:30 tier?
+
+This kind of schedule is getting quite close to what I’d like to bring forward—it balances disruption about as well as possible given the law—so any advice or variants that would bring the largest tier down to *just under* 2,300 without undoing the reasonable average change, would be appreciated. If nothing works, this "minimal disruption" solution is still likely what I'd go with for now.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 7):
+----------------------------------------
+Thanks for the careful read.
+
+- Confirmation: In Scenario A (Balboa at 9:30, “closest legal” for everyone else), Balboa is in the 9:30 tier. The 8:40 tier count of 3,162 students does not include Balboa. It is made up of Galileo (1,851) + Everett (709) + Lick (466) + Cobb (136) = 3,162. The 9:30 tier is Balboa (1,226) + Muir (242) + Ortega (399) + McCoppin (225) + Lawton (598) = 2,690.
+
+On getting the largest tier just under 2,300 while keeping disruption “reasonable”
+- With Balboa fixed at 9:30 and SB 328 in place (no MS/HS at 7:50), the smallest mathematically possible middle tier is 2,317 (Galileo + Lick at 8:40), which is still above your cap. To get below 2,300, you must move at least one secondary school out of 8:40 in a way that SB 328 otherwise disallows, or accept very large moves among other schools to rebalance.
+- The only single-exception path that drops the 8:40 tier under 2,300 is to:
+  - Give Lick MS an exception to 7:50, and
+  - Move Everett MS to 9:30 (both legal), then
+  - Shift multiple ES/PK from 9:30 to 7:50 to keep the 9:30 tier under the cap.
+  This achieves tier loads of roughly 7:50 ≈ 1,935; 8:40 ≈ 1,987; 9:30 ≈ 1,935, but it drives the enrollment-weighted average change to about 66 minutes and creates several >60-minute moves (Balboa +75, Everett +90, and multiple ES/PK at +90 to +100). In other words, it undoes the “reasonable average change” you want to preserve.
+
+Recommendation
+- If your priority is minimizing disruption and keeping only one school over an hour, Scenario A (Balboa 9:30, middle tier 3,162) remains the strongest option under the current rules.
+- If you must bring the largest tier under ~2,300, the gentlest way is to allow one MS exception but keep Balboa at 8:40 (the earlier variant with Lick at 7:50 achieved a largest tier of 2,296). That said, even that option meaningfully raises the district average change versus Scenario A.
+- Best next step to find a more balanced solution without large disruption: replace “enrollment” with actual AM bus ridership per school for tier caps. It’s common for HS/MS to have lower yellow-bus usage than ES/PK, so the 8:40 “load” in riders may be far lower than 3,162, potentially meeting your transportation intent without moving clocks as much.
+
+If you’d like, I can:
+- Produce the full, explicit schedule/table for the “Balboa 9:30 + Lick exception + Everett 9:30” variant so you can see precisely where the disruption shows up, or
+- Run a smooth trade-off search with Balboa at 9:30, targeting a largest tier of, say, 2,450 or 2,600, and minimizing average change under that cap to show a gentler middle ground.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Optimize variant: Balboa fixed at 9:30; allow one MS exception (Lick) to use 7:50; cap largest tier <2300; minimize avg change
+from itertools import product
+
+schools = [
+    {"name":"Muir (John) PK","grade":"PK","enrollment":242,"current":"9:30"},
+    {"name":"Ortega (Jose) PK","grade":"PK","enrollment":399,"current":"9:20"},
+    {"name":"McCoppin (Frank) PK","grade":"PK","enrollment":225,"current":"9:20"},
+    {"name":"Transition Training Center (Access)","grade":"HS_EXEMPT","enrollment":5,"current":"8:00"},
+    {"name":"Balboa HS","grade":"HS","enrollment":1226,"current":"8:15"},
+    {"name":"Galileo HS","grade":"HS","enrollment":1851,"current":"8:00"},
+    {"name":"Everett MS","grade":"MS","enrollment":709,"current":"8:00"},
+    {"name":"Lick (James) MS","grade":"MS","enrollment":466,"current":"8:30"},
+    {"name":"Cobb (Dr William L) ES","grade":"ES","enrollment":136,"current":"8:40"},
+    {"name":"Lawton K-8 (K-5)","grade":"ES","enrollment":598,"current":"9:30"},
+]
+
+ALLOWED = ["7:50","8:40","9:30"]
+
+# helpers
+
+def to_min(t):
+    h,m = map(int,t.split(":"))
+    return h*60+m
+
+def diff(a,b):
+    return abs(to_min(a)-to_min(b))
+
+# legal options: SB328 for MS/HS, TTC exempt; plus allow Lick exception to 7:50; Balboa fixed 9:30
+
+def legal_options(s):
+    if s["name"] == "Balboa HS":
+        return ["9:30"]
+    if s["name"] == "Lick (James) MS":
+        return ALLOWED  # exception permitted
+    if s["grade"] == "HS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:30")]
+    if s["grade"] == "MS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:00")]
+    if s["grade"] == "HS_EXEMPT":
+        return ALLOWED
+    return ALLOWED
+
+name_to = {s["name"]: s for s in schools}
+opts = {s["name"]: legal_options(s) for s in schools}
+keys = list(opts.keys())
+opt_lists = [opts[k] for k in keys]
+
+solutions = []
+for choice in product(*opt_lists):
+    assign = dict(zip(keys, choice))
+    loads = {"7:50":0, "8:40":0, "9:30":0}
+    for nm,t in assign.items():
+        loads[t] += name_to[nm]["enrollment"]
+    max_load = max(loads.values())
+    if max_load >= 2300:
+        continue
+    total = sum(s["enrollment"] for s in schools)
+    avg_change = sum(diff(name_to[nm]["current"], t)*name_to[nm]["enrollment"] for nm,t in assign.items())/total
+    over60 = sum(name_to[nm]["enrollment"] for nm,t in assign.items() if diff(name_to[nm]["current"], t) > 60)
+    over30 = sum(name_to[nm]["enrollment"] for nm,t in assign.items() if diff(name_to[nm]["current"], t) > 30)
+    solutions.append((max_load, avg_change, over30, over60, assign, loads))
+
+len(solutions)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Rerun cell cleanly
+from itertools import product
+
+schools = [
+    {"name":"Muir (John) PK","grade":"PK","enrollment":242,"current":"9:30"},
+    {"name":"Ortega (Jose) PK","grade":"PK","enrollment":399,"current":"9:20"},
+    {"name":"McCoppin (Frank) PK","grade":"PK","enrollment":225,"current":"9:20"},
+    {"name":"Transition Training Center (Access)","grade":"HS_EXEMPT","enrollment":5,"current":"8:00"},
+    {"name":"Balboa HS","grade":"HS","enrollment":1226,"current":"8:15"},
+    {"name":"Galileo HS","grade":"HS","enrollment":1851,"current":"8:00"},
+    {"name":"Everett MS","grade":"MS","enrollment":709,"current":"8:00"},
+    {"name":"Lick (James) MS","grade":"MS","enrollment":466,"current":"8:30"},
+    {"name":"Cobb (Dr William L) ES","grade":"ES","enrollment":136,"current":"8:40"},
+    {"name":"Lawton K-8 (K-5)","grade":"ES","enrollment":598,"current":"9:30"},
+]
+
+ALLOWED = ["7:50","8:40","9:30"]
+
+def to_min(t):
+    h,m = map(int,t.split(":"))
+    return h*60+m
+
+def diff(a,b):
+    return abs(to_min(a)-to_min(b))
+
+# legal options now
+
+def legal_options(s):
+    if s["name"] == "Balboa HS":
+        return ["9:30"]
+    if s["name"] == "Lick (James) MS":
+        return ALLOWED
+    if s["grade"] == "HS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:30")]
+    if s["grade"] == "MS":
+        return [t for t in ALLOWED if to_min(t) >= to_min("8:00")]
+    if s["grade"] == "HS_EXEMPT":
+        return ALLOWED
+    return ALLOWED
+
+name_to = {s["name"]: s for s in schools}
+opts = {s["name"]: legal_options(s) for s in schools}
+keys = list(opts.keys())
+opt_lists = [opts[k] for k in keys]
+
+solutions = []
+for choice in product(*opt_lists):
+    assign = dict(zip(keys, choice))
+    loads = {"7:50":0, "8:40":0, "9:30":0}
+    for nm,t in assign.items():
+        loads[t] += name_to[nm]["enrollment"]
+    max_load = max(loads.values())
+    if max_load >= 2300:
+        continue
+    total = sum(s["enrollment"] for s in schools)
+    avg_change = sum(diff(name_to[nm]["current"], t)*name_to[nm]["enrollment"] for nm,t in assign.items())/total
+    over60 = sum(name_to[nm]["enrollment"] for nm,t in assign.items() if diff(name_to[nm]["current"], t) > 60)
+    over30 = sum(name_to[nm]["enrollment"] for nm,t in assign.items() if diff(name_to[nm]["current"], t) > 30)
+    solutions.append((max_load, avg_change, over30, over60, assign, loads))
+
+len(solutions), sorted(solutions, key=lambda x: (x[0], x[1]))[0][:4]

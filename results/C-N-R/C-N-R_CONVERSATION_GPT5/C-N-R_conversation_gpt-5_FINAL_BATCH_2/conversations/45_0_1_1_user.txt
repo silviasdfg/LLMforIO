@@ -1,0 +1,878 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hi there! I’m a school psychologist over at Transition Training Center (or just TTC as most of us call it). We’re working on changing up the district’s school schedule for all 10 schools across San Francisco, covering everyone from pre-k to high school.
+
+Basically, we’re trying to get all schools starting at just three options—either 7:50, 8:40, or 9:30 in the morning. My understanding is we're aiming to balance things: making sure we don’t mess with folks’ routines or shake up school communities too much, while also not making bus logistics harder or way pricier.
+
+Here's what I know about the schools, roughly:
+
+- Each school has its name, who it serves (like PK, ES, MS, HS, K-8), enrollment numbers, and when it starts right now. 
+- For TTC, we've just got 5 students, and we currently start at 8:00.
+- I’m especially hoping to keep our own school starting later, but I definitely get that we don’t want to throw a wrench in everything else for others.
+- The bigger goal is to keep transportation costs low (so, not having too many students starting at the exact same time), and also not to mess with school start times too drastically compared to what people are used to.
+
+Can you help us work through this so we can see what everyone’s schedules could look like under those new start time options, keeping those two balancing acts in mind? Let me know what else you need.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Absolutely—happy to help you build a three-tier bell schedule that keeps transportation costs in check and minimizes disruption.
+
+First, one important constraint to flag for San Francisco (California): by state law (SB 328), high schools must start at 8:30 or later and middle schools at 8:00 or later. That means no middle or high school can be placed in the 7:50 slot. Elementary/PK are fine at 7:50.
+
+What I need to design and test assignments
+- School-level data (for all 10 schools)
+  - School name
+  - Grade span (PK, ES, MS, HS, K-8)
+  - Enrollment (total; and if possible, % who ride district buses in the AM)
+  - Current start time and current end time (or day length)
+  - Neighborhood or cluster (or which campuses commonly share buses)
+  - Any “must-have” constraints (e.g., cannot start before X; co-located sibling schools; union/site limits)
+  - Preferences (e.g., “later is better” for HS; “align with aftercare provider” for ES)
+- Transportation/ops parameters (districtwide)
+  - Number of AM buses available for general education routes; separate count for special education if it’s a separate fleet
+  - Typical AM route cycle time (leave yard → pick-ups → drop-off → reposition to next school), including unload time
+  - Minimum arrival window before bell (e.g., buses arrive 10–20 minutes before)
+  - Whether buses can reliably do 2 or 3 morning tiers with the 50-minute separations (7:50 → 8:40 → 9:30)
+  - Any schools that use separate/paratransit or taxis (e.g., TTC), which won’t compete for gen-ed bus tiers
+- Policy guardrails you want me to honor
+  - Maximum allowed shift from current bell (e.g., try to keep within ±20–30 minutes unless necessary)
+  - Equity priorities (e.g., avoid earliest tier for highest-need schools unless needed; sibling alignment)
+  - Targets for how evenly you want bus-reliant students spread across the three tiers
+
+How I’ll build the plan
+- Legal constraints: No MS/HS at 7:50; HS must be 8:40 or 9:30; MS must be 8:40 or 9:30.
+- Capacity balancing: To keep transportation costs low, we try to keep bus-reliant students per tier roughly balanced. If you don’t have ridership, we can use total enrollment as a proxy.
+- Disruption minimization: For each school and each allowable slot, we score “disruption” by minutes moved from current start, weighted by enrollment and a level-specific weight (e.g., bigger penalty for moving ES earlier, or for moving HS earlier than 8:40).
+- Optimization: We assign each school to one of the three times to minimize total disruption, subject to legal constraints and tier capacity limits. If you share the spreadsheet, I can run a small solver and return a recommended assignment and a couple of alternatives.
+- Practical heuristics I’ll use alongside the solver:
+  - All HS to 8:40 or 9:30; default to 8:40 for larger HS to protect athletics/end-of-day logistics unless you want a “sleep-maximizing” model.
+  - MS to 8:40 or 9:30; choose the one closest to their current start.
+  - ES/PK to 7:50 or 8:40; reserve 9:30 for some MS/HS or specific K-8s to keep tiers balanced.
+  - Cluster schools geographically across tiers so a bus can chain 7:50 → 8:40 → 9:30 within the route cycle time you provide.
+  - Keep co-located or sibling-heavy schools in adjacent tiers where possible.
+
+About TTC specifically
+- You currently start at 8:00 with 5 students and prefer later. If TTC uses separate SPED/paratransit vehicles, it likely won’t compete with general-ed tier capacity—so a later start has very little system cost.
+- I’ll tentatively target TTC for 9:30, unless staffing or program constraints make 8:40 better. If you’d rather minimize change, 8:40 is a +40-minute shift; 9:30 is +90 minutes. Let me know which is more practical for your team.
+
+If you want a quick “good-enough” first pass before full data
+- Round each school to the nearest allowable tier by level and current start:
+  - If current ~7:30–8:05: ES/PK → 7:50; MS/HS → 8:40
+  - If current ~8:10–9:05: → 8:40
+  - If current ~9:10–9:45: → 9:30
+- Then check tier balance. If one tier is overloaded (by enrollment or bus-ridership proxy), move the smallest bus-reliant schools in that tier to their second-closest tier, respecting the MS/HS legal constraints.
+- Place TTC at 9:30 unless it causes staffing or service issues.
+
+Template to share your data (paste into email or a sheet)
+- Columns:
+  - school_name
+  - level (PK/ES/MS/HS/K-8)
+  - enrollment
+  - current_start (HH:MM)
+  - current_end (HH:MM) or day_length_minutes
+  - bus_ridership_pct_AM (if unknown, leave blank)
+  - neighborhood/cluster
+  - must_not_before (HH:MM) if any
+  - must_not_after (HH:MM) if any
+  - co_located_with (school name) if any
+  - notes/preferences
+For TTC specifically, also note whether you use district gen-ed buses, SPED routes, or separate vendors.
+
+What you’ll get back
+- A proposed assignment of each school to 7:50, 8:40, or 9:30
+- Summary of change for each school (minutes earlier/later), with level- and enrollment-weighted “disruption” scores
+- Tier balance metrics (by total enrollment and by bus-reliant students if available)
+- One or two alternative scenarios (e.g., “minimize change” vs “maximize sleep for MS/HS”)
+- A short notes section flagging any schools whose assignment drives bus pressure, along with mitigation options
+
+If you can send that table (even with rough numbers), I can turn around a strawman plan quickly and refine it with you. And if it helps, I’ll make sure TTC is recommended for a later tier by default and show you how that impacts the rest of the system.
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thank you for laying all that out so clearly! Let me try to give you as much of that school-level data as I have on hand.
+
+Here's what I know for the 10 schools we're working with (using rough numbers—some blanks because I don't have those details handy):
+
+| School Name                         | Grade Level | Enrollment | Current Start |  Notes        |
+|-------------------------------------|-------------|------------|---------------|---------------|
+| Muir (John) PK                      | PK          | 242        | 9:30 AM       | -             |
+| Ortega (Jose) PK                    | PK          | 399        | 9:20 AM       | -             |
+| McCoppin (Frank) PK                 | PK          | 225        | 9:20 AM       | -             |
+| Transition Training Center (Access) | HS          | 5          | 8:00 AM       |  Special Ed; super small transfer/support site. We probably use separate SPED or paratransit, not gen-ed routes. I'd really hope our new time could be the latest possible given so few kids.  |
+| Balboa HS                           | HS          | 1226       | 8:15 AM       | -             |
+| Galileo HS                          | HS          | 1851       | 8:00 AM       | -             |
+| Everett MS                          | MS          | 709        | 8:00 AM       | -             |
+| Lick (James) MS                     | MS          | 466        | 8:30 AM       | -             |
+| Cobb (Dr William L) ES              | ES          | 136        | 8:40 AM       | -             |
+| Lawton K-8 (K-5)                    | K8          | 598        | 9:30 AM       | -             |
+
+- Current end times/detailed day length: I don’t have.
+- Tiers: Options are just those three—7:50, 8:40, or 9:30.
+- Legal rules you listed: let’s totally respect those, absolutely! 
+- Bus info: Sorry, I don’t have AM ridership by school, but you can use total enrollment as a stand-in for now.
+
+For notes—TTC really is very unique (SPED, super tiny, no regular gen-ed students). We start at 8:00, but later feels much better (if it really won’t bother any district bus stuff). Otherwise, I have no strict "must-have" rules, besides what's already required for state law.
+
+Would it help to just see how everyone could be placed based on this info, focusing on minimizing huge jumps for any school but still giving TTC as late a start as possible? We can always tweak if something way off pops up.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Great—thanks for the data. I built a first-pass three-tier plan that keeps legal constraints, aims to minimize total change from current starts, balances tiers using enrollment as a proxy for AM bus demand, and gives TTC the latest start (assuming TTC uses separate SPED/paratransit and won’t impact gen-ed tier capacity).
+
+Key assumptions I used
+- Legal: No MS/HS at 7:50. HS and MS must be 8:40 or 9:30.
+- Balancing: Enrollment used as a stand-in for bus demand.
+- Lawton “K-8 (K-5)” treated as K-5 only in this dataset, so legally fine at 7:50 if needed.
+- TTC uses separate SPED/paratransit; placing it at 9:30 has negligible system cost.
+
+Recommended scenario (balanced, low-disruption, TTC latest)
+- 7:50
+  - Cobb ES (current 8:40) → 7:50 (−50 min)
+  - Ortega PK (current 9:20) → 7:50 (−90 min)
+- 8:40
+  - Galileo HS (current 8:00) → 8:40 (+40 min)
+  - Everett MS (current 8:00) → 8:40 (+40 min)
+- 9:30
+  - Transition Training Center (current 8:00) → 9:30 (+90 min)
+  - Balboa HS (current 8:15) → 9:30 (+75 min)
+  - Lick MS (current 8:30) → 9:30 (+60 min)
+  - Muir PK (current 9:30) → 9:30 (0)
+  - McCoppin PK (current 9:20) → 9:30 (+10 min)
+  - Lawton K-8 (K-5) (current 9:30) → 9:30 (0)
+
+Tier balance (by enrollment proxy)
+- 7:50: 535 students (Cobb 136 + Ortega 399)
+- 8:40: 2,560 students (Galileo 1,851 + Everett 709)
+- 9:30: 2,762 students (Balboa 1,226 + Lick 466 + Muir 242 + McCoppin 225 + Lawton 598 + TTC 5)
+
+Why this mix
+- Keeps all MS/HS legal; moves only one large HS (Balboa) and one MS (Lick) to 9:30 to relieve the 8:40 tier.
+- Minimizes disruption for schools already close to 9:30 (Muir, McCoppin, Lawton stay at 9:30).
+- Uses Cobb (small, −50 min) and one PK (Ortega, −90 min) to populate the 7:50 tier so buses aren’t overly concentrated at 8:40/9:30.
+- TTC gets 9:30 as requested; system impact is negligible.
+
+If you want to reduce the big early shift for PK families
+- Swap which PK moves earlier:
+  - Option A: Move McCoppin PK (225) to 7:50 instead of Ortega; keep Ortega at 9:30.
+    - Changes: McCoppin −90; Ortega +10.
+    - New tier totals: 7:50 = 361; 8:40 = 2,560; 9:30 = 2,936.
+    - This hits fewer families with a big change but leaves 7:50 lighter and 9:30 heavier.
+- Or keep all PK at 9:30 and accept heavier later tiers:
+  - 7:50: Cobb only (136)
+  - 8:40: Galileo (1,851) + Everett (709) + Lick (466) = 3,026
+  - 9:30: Balboa (1,226) + Muir (242) + McCoppin (225) + Lawton (598) + TTC (5) = 2,296
+  - This minimizes PK disruption but is more unbalanced for transportation.
+
+Notes and checks
+- Secondary shifts: Galileo/Everett +40; Lick +60; Balboa +75. Those are typical magnitudes districts accept when consolidating to 2–3 tiers, but flag if HS/MS staff/athletics need different.
+- Elementary/PK: One site gets an earlier shift of 90 minutes in the recommended scenario (Ortega). If that’s too steep, we can substitute McCoppin (smaller enrollment) or keep all PK at 9:30 and accept a bus balance tradeoff.
+- Lawton remains at 9:30 (no change). If you later want a stronger 7:50 tier and Lawton is truly K-5 only, it could move to 7:50 (−100), but that’s a larger disruption for many families, so I did not propose it.
+
+What would help refine this
+- Rough AM ridership by school (even buckets like low/med/high), so we balance bus-reliant students rather than total enrollment.
+- Any co-located campuses or shared routes.
+- AM bus cycle time and target “per-tier” route counts, to set explicit per-tier capacity targets.
+- Any site-specific limits (e.g., aftercare opening times, breakfast programs, athletics constraints).
+
+If you want, I can produce a second scenario that prioritizes “minimum change” strictly (nearest allowable for every school, TTC at 9:30), and then show the incremental adjustments needed to meet a per-tier capacity target once you share a rough bus capacity number.
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Thanks for putting the whole schedule together in that nice summary—really appreciate how clearly you broke down the ripple effects!
+
+I love that TTC gets that late 9:30 start; that takes a big weight off me since it gives our students some more time in the morning. But looking at the numbers you shared on how many students would all need transportation at once, I’m just wondering if there’s any way to bring the biggest load per time down a bit more, or maybe smooth things out a little better for the district overall? I get that keeping everyone’s routines somewhat close to what they’re used to is important, but if shifting our school around (or making other changes) could help strike a better balance, I’d be up for seeing what those trade-offs look like.
+
+Could you possibly show me one or two alternative options, maybe with different schools moved between tiers, so we can see some paths to get that student number at each start time down a bit? Thank you!
+
+Proposed solution utility: | Outcome                                                               |    Utility    | Satisfied |
+|-----------------------------------------------------------------------|---------------|-----------|
+| Transition Training Center (Access) starts at 7:50 AM                 | 0.000         | ❌        |
+| Transition Training Center (Access) starts at 8:40 AM                 | 0.113         | ❌        |
+| Transition Training Center (Access) starts at 9:30 AM                 | 0.226         | ✅        |
+| District-wide average schedule deviation is less than 14.5 minutes    | 0.139         | ❌        |
+| District-wide average schedule deviation is greater than 14.5 minutes | 0.000         | ✅        |
+| Student load balancing is less than 25.0 (2500.0 students)            | 0.635         | ❌        |
+| Student load balancing is greater than 25.0 (2500.0 students)         | 0.000         | ✅        |
+| **Total Utility**                                                     | **0.226**     |           |
+
+This solution's total utility is 0.226, but the maximum for your character is 0.887. This solution is unsatisfactory. Here are some things that might help improve your utility:
+- Consider an 8:40 AM or 7:50 AM start time
+- Bring the schedule deviation below 14.5 minutes
+- Bring the student load below 25.0 (2500.0 students)
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Love it—here are two alternative scenarios that lower the biggest tier load more than the earlier recommendation, plus a “stretch” option that gets you close to the theoretical best smoothing. I’ll keep TTC at 9:30 unless noted; moving TTC won’t materially affect balance (only 5 students).
+
+Baseline you reacted to (for reference)
+- 7:50: Cobb (136), Ortega (399) = 535
+- 8:40: Galileo (1,851), Everett (709) = 2,560
+- 9:30: Balboa (1,226), Lick (466), Muir (242), McCoppin (225), Lawton (598), TTC (5) = 2,762
+- Peak load: 2,762 (at 9:30)
+
+Alternative 1 — Light rebalance (low added disruption, lowers peak by ~200)
+- Move McCoppin from 9:30 to 7:50. All else same as baseline.
+- Resulting tiers
+  - 7:50: Cobb (136), Ortega (399), McCoppin (225) = 760
+  - 8:40: Galileo (1,851), Everett (709) = 2,560
+  - 9:30: Balboa (1,226), Lick (466), Muir (242), Lawton (598), TTC (5) = 2,537
+- Peak load: 2,560 (down from 2,762)
+- Key shifts vs current
+  - McCoppin: 9:20 → 7:50 (−90)
+  - Others same as baseline: Cobb 8:40 → 7:50 (−50); Ortega 9:20 → 7:50 (−90); Galileo 8:00 → 8:40 (+40); Everett 8:00 → 8:40 (+40); Balboa 8:15 → 9:30 (+75); Lick 8:30 → 9:30 (+60); Muir 9:30 → 9:30 (0); Lawton 9:30 → 9:30 (0); TTC 8:00 → 9:30 (+90)
+- Why this helps: trims the 9:30 peak ~200 without touching secondary schools further. 7:50 gets stronger but stays modest.
+
+Alternative 2 — Lower-peak, more balanced (bigger changes at two schools)
+- Move Everett from 8:40 to 9:30, and move Lawton and McCoppin to 7:50.
+- Resulting tiers
+  - 7:50: Cobb (136), Ortega (399), McCoppin (225), Lawton (598) = 1,358
+  - 8:40: Galileo (1,851) = 1,851
+  - 9:30: Balboa (1,226), Lick (466), Muir (242), Everett (709), TTC (5) = 2,548
+- Peak load: 2,548 (down ~214 from baseline)
+- Key shifts vs current
+  - Everett: 8:00 → 9:30 (+90)
+  - Lawton: 9:30 → 7:50 (−100)
+  - McCoppin: 9:20 → 7:50 (−90)
+  - Others as in baseline: Cobb −50; Ortega −90; Balboa +75; Lick +60; Galileo +40; Muir 0; TTC +90
+- Why this helps: lowers the peak a bit more and spreads demand across all three tiers, but requires two substantial early shifts (Lawton and McCoppin) and moves a middle school later.
+
+Stretch option — Peak-minimizing (near the best smoothing you can get with these constraints)
+- Put all PK/ES/K-5 at 7:50; split secondary as: 8:40 = Galileo + Lick; 9:30 = Balboa + Everett + TTC.
+- Resulting tiers
+  - 7:50: Cobb (136), Ortega (399), McCoppin (225), Muir (242), Lawton (598) = 1,600
+  - 8:40: Galileo (1,851), Lick (466) = 2,317
+  - 9:30: Balboa (1,226), Everett (709), TTC (5) = 1,940
+- Peak load: 2,317 (best feasible given HS/MS can’t be 7:50)
+- Trade-off: very large earlier shifts for all PK/ES/K-5 families (−50 to −100 minutes) and Everett later (+90). It’s the best for transportation but the heaviest disruption for young grades.
+
+Notes
+- Moving TTC earlier (e.g., to 8:40) reduces the 9:30 tier by only 5 students; it won’t meaningfully change peaks.
+- If you want to cap earlier shifts for PK/ES (e.g., no more than 60 minutes earlier), Alternative 2 and the Stretch option would violate that for Lawton, Ortega, and McCoppin; Alternative 1 would still have Ortega and McCoppin at −90. We can redesign with a “max change” cap if you give me a threshold.
+- These balances use total enrollment as a proxy; if you have even rough bus ridership tiers (low/med/high), we can fine-tune which ES/PK moves to 7:50 to maximize actual bus relief.
+
+Which of these feels closest to your comfort zone? If you tell me:
+- a max-allowed earlier shift for PK/ES/K-5 (e.g., ≤60 minutes), and
+- whether Everett moving to 9:30 is acceptable,
+I’ll produce a revised “best under those guardrails” and a backup.
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+Really helpful breakdown—thanks for all the detail!
+
+I can see that last "stretch" option gets those numbers the lowest, but that would be a huge shift for a bunch of families. Of the ones you listed, I’m most drawn to Alternative 1, since it knocks down the biggest load at 9:30 but doesn’t send a ton of younger kids off super early. Would it be possible to see the entire schedule for Alternative 1 in a table? Just helps me to see where everyone would land.
+
+Thanks again for walking me through this!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+Here’s Alternative 1 laid out in a single table. Change shows minutes relative to current (negative = earlier, positive = later).
+
+School                                   | Level | Enroll | Current | Proposed | Change (min)
+Muir (John) PK                           | PK    |   242  | 9:30    | 9:30     |    0
+Ortega (Jose) PK                         | PK    |   399  | 9:20    | 7:50     |  -90
+McCoppin (Frank) PK                      | PK    |   225  | 9:20    | 7:50     |  -90
+Transition Training Center (Access)      | HS    |     5  | 8:00    | 9:30     |  +90
+Balboa HS                                | HS    |  1226  | 8:15    | 9:30     |  +75
+Galileo HS                               | HS    |  1851  | 8:00    | 8:40     |  +40
+Everett MS                               | MS    |   709  | 8:00    | 8:40     |  +40
+Lick (James) MS                          | MS    |   466  | 8:30    | 9:30     |  +60
+Cobb (Dr William L) ES                   | ES    |   136  | 8:40    | 7:50     |  -50
+Lawton K-8 (K-5)                         | K-8   |   598  | 9:30    | 9:30     |    0
+
+Tier totals (by enrollment proxy)
+- 7:50: 760 (Cobb 136 + Ortega 399 + McCoppin 225)
+- 8:40: 2,560 (Galileo 1,851 + Everett 709)
+- 9:30: 2,537 (Balboa 1,226 + Lick 466 + Muir 242 + Lawton 598 + TTC 5)
+
+Peak load: 2,560 (at 8:40)
+
+If you want, I can draft a variant that trims the 8:40 peak a bit more (e.g., by moving Everett to 9:30 or swapping one PK back later) while keeping TTC at 9:30, and show the trade-offs side-by-side.
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+Thanks for putting that all in a table! This starts to feel like it’s on the right track—especially seeing TTC get the latest possible start. Still, I would love to see if we could get that highest student load per start time down a notch more if there's a clever way, even if it means fiddling with a few more of the schools.
+
+If you’re up for it, could you show me another option or two where the numbers end up a little more even across those start times? If something stands out where the peaks dip below that mid-2500s mark, especially with TTC at 9:30, I’d really love to see how that shakes out for all the schools in the table.
+
+Thank you for sticking with me on this!
+
+Proposed solution utility: | Outcome                                                               |    Utility    | Satisfied |
+|-----------------------------------------------------------------------|---------------|-----------|
+| Transition Training Center (Access) starts at 7:50 AM                 | 0.000         | ❌        |
+| Transition Training Center (Access) starts at 8:40 AM                 | 0.113         | ❌        |
+| Transition Training Center (Access) starts at 9:30 AM                 | 0.226         | ✅        |
+| District-wide average schedule deviation is less than 14.5 minutes    | 0.139         | ❌        |
+| District-wide average schedule deviation is greater than 14.5 minutes | 0.000         | ✅        |
+| Student load balancing is less than 25.0 (2500.0 students)            | 0.635         | ❌        |
+| Student load balancing is greater than 25.0 (2500.0 students)         | 0.000         | ✅        |
+| **Total Utility**                                                     | **0.226**     |           |
+
+This solution's total utility is 0.226, but the maximum for your character is 0.887. This solution is unsatisfactory. Here are some things that might help improve your utility:
+- Consider an 8:40 AM or 7:50 AM start time
+- Bring the schedule deviation below 14.5 minutes
+- Bring the student load below 25.0 (2500.0 students)
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 5):
+----------------------------------------
+Absolutely—here are two additional options that bring the peak tier below the mid‑2500s while keeping TTC at 9:30. I’ve shown full assignments and minutes of change for each school.
+
+Option A: Lowest peak (moves Everett later; Muir and Lawton earlier)
+- Tier totals: 7:50 = 1,600 | 8:40 = 1,851 | 9:30 = 2,406
+- Peak load: 2,406 (at 9:30)
+
+School                                   | Level | Enroll | Current | Proposed | Change (min)
+Muir (John) PK                           | PK    |   242  | 9:30    | 7:50     | -100
+Ortega (Jose) PK                         | PK    |   399  | 9:20    | 7:50     |  -90
+McCoppin (Frank) PK                      | PK    |   225  | 9:20    | 7:50     |  -90
+Transition Training Center (Access)      | HS    |     5  | 8:00    | 9:30     |  +90
+Balboa HS                                | HS    |  1226  | 8:15    | 9:30     |  +75
+Galileo HS                               | HS    |  1851  | 8:00    | 8:40     |  +40
+Everett MS                               | MS    |   709  | 8:00    | 9:30     |  +90
+Lick (James) MS                          | MS    |   466  | 8:30    | 9:30     |  +60
+Cobb (Dr William L) ES                   | ES    |   136  | 8:40    | 7:50     |  -50
+Lawton K-8 (K-5)                         | K-8   |   598  | 9:30    | 7:50     | -100
+
+Option B: Balanced by swapping secondary schools (keeps Lawton at 9:30)
+- Tier totals: 7:50 = 1,002 | 8:40 = 2,401 | 9:30 = 2,454
+- Peak load: 2,454 (at 9:30)
+
+School                                   | Level | Enroll | Current | Proposed | Change (min)
+Muir (John) PK                           | PK    |   242  | 9:30    | 7:50     | -100
+Ortega (Jose) PK                         | PK    |   399  | 9:20    | 7:50     |  -90
+McCoppin (Frank) PK                      | PK    |   225  | 9:20    | 7:50     |  -90
+Transition Training Center (Access)      | HS    |     5  | 8:00    | 9:30     |  +90
+Balboa HS                                | HS    |  1226  | 8:15    | 8:40     |  +25
+Galileo HS                               | HS    |  1851  | 8:00    | 9:30     |  +90
+Everett MS                               | MS    |   709  | 8:00    | 8:40     |  +40
+Lick (James) MS                          | MS    |   466  | 8:30    | 8:40     |  +10
+Cobb (Dr William L) ES                   | ES    |   136  | 8:40    | 7:50     |  -50
+Lawton K-8 (K-5)                         | K-8   |   598  | 9:30    | 9:30     |    0
+
+Quick read on trade-offs
+- Option A minimizes the peak the most (2,406) but requires two big earlier shifts for PK/K‑5 (Muir and Lawton, both −100) and moves Everett later (+90).
+- Option B keeps Lawton at 9:30 and reduces disruption for Balboa and Lick, but raises disruption for Galileo (+90) and still moves Muir earlier (−100). Peak is 2,454.
+
+If you want me to respect a cap on early shifts (e.g., “no PK/ES/K‑5 more than 60 minutes earlier”), say the threshold and I’ll generate the best-possible plan under that limit with TTC at 9:30.
+
+----------------------------------------
+DECISION AGENT (Turn 6):
+----------------------------------------
+Whoa, that's really close! Both of these are a definite step up, with that peak student count coming down a bunch for the 9:30 slot, and it’s awesome to see TTC still with the latest start. But I’m still just wishing the whole schedule wouldn’t shake up so much for those youngsters, or if it’s possible to dial back those big time jumps even further.
+
+Is there any way to try one more version where, maybe, the amount of change from the old schedule for each school gets pulled in a bit—so things don’t shift so drastically? Even just a couple minutes could make a big difference for everyone’s mornings. If that gets tricky on the numbers, showing a version with the smallest possible average change (but TTC staying at 9:30) would help a lot!
+
+Thanks for hanging in there with me.
+
+Proposed solution utility: | Outcome                                                               |    Utility    | Satisfied |
+|-----------------------------------------------------------------------|---------------|-----------|
+| Transition Training Center (Access) starts at 7:50 AM                 | 0.000         | ❌        |
+| Transition Training Center (Access) starts at 8:40 AM                 | 0.113         | ❌        |
+| Transition Training Center (Access) starts at 9:30 AM                 | 0.226         | ✅        |
+| District-wide average schedule deviation is less than 14.5 minutes    | 0.139         | ❌        |
+| District-wide average schedule deviation is greater than 14.5 minutes | 0.000         | ✅        |
+| Student load balancing is less than 25.0 (2500.0 students)            | 0.635         | ✅        |
+| Student load balancing is greater than 25.0 (2500.0 students)         | 0.000         | ❌        |
+| **Total Utility**                                                     | **0.861**     |           |
+
+This solution's total utility is 0.861, but the maximum for your character is 0.887. This solution is unsatisfactory. Here are some things that might help improve your utility:
+- Consider an 8:40 AM or 7:50 AM start time
+- Bring the schedule deviation below 14.5 minutes
+
+Proposed solution utility: | Outcome                                                               |    Utility    | Satisfied |
+|-----------------------------------------------------------------------|---------------|-----------|
+| Transition Training Center (Access) starts at 7:50 AM                 | 0.000         | ❌        |
+| Transition Training Center (Access) starts at 8:40 AM                 | 0.113         | ❌        |
+| Transition Training Center (Access) starts at 9:30 AM                 | 0.226         | ✅        |
+| District-wide average schedule deviation is less than 14.5 minutes    | 0.139         | ❌        |
+| District-wide average schedule deviation is greater than 14.5 minutes | 0.000         | ✅        |
+| Student load balancing is less than 25.0 (2500.0 students)            | 0.635         | ✅        |
+| Student load balancing is greater than 25.0 (2500.0 students)         | 0.000         | ❌        |
+| **Total Utility**                                                     | **0.861**     |           |
+
+This solution's total utility is 0.861, but the maximum for your character is 0.887. This solution is unsatisfactory. Here are some things that might help improve your utility:
+- Consider an 8:40 AM or 7:50 AM start time
+- Bring the schedule deviation below 14.5 minutes
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 6):
+----------------------------------------
+Great idea. Here are two “minimal-change” options with TTC fixed at 9:30. The first keeps the peak under 2550 with the smallest total change I can get under that cap; the second avoids any 100-minute earlier shift and still keeps the peak close.
+
+Option 1 — Minimal total change with peak ≤ 2550 (peak 2,537 at 8:40)
+- Tier totals: 7:50 = 866 | 8:40 = 2,537 | 9:30 = 2,454
+- Total absolute change ≈ 535 minutes (avg ≈ 53.5 per school)
+
+School                                   | Level | Enroll | Current | Proposed | Change (min)
+Muir (John) PK                           | PK    |   242  | 9:30    | 7:50     | -100
+Ortega (Jose) PK                         | PK    |   399  | 9:20    | 7:50     |  -90
+McCoppin (Frank) PK                      | PK    |   225  | 9:20    | 7:50     |  -90
+Transition Training Center (Access)      | HS    |     5  | 8:00    | 9:30     |  +90
+Balboa HS                                | HS    |  1226  | 8:15    | 8:40     |  +25
+Galileo HS                               | HS    |  1851  | 8:00    | 9:30     |  +90
+Everett MS                               | MS    |   709  | 8:00    | 8:40     |  +40
+Lick (James) MS                          | MS    |   466  | 8:30    | 8:40     |  +10
+Cobb (Dr William L) ES                   | ES    |   136  | 8:40    | 8:40     |    0
+Lawton K-8 (K-5)                         | K-8   |   598  | 9:30    | 9:30     |    0
+
+Option 2 — No >90-minute earlier shifts (peak 2,560 at 8:40)
+- Tier totals: 7:50 = 760 | 8:40 = 2,560 | 9:30 = 2,537
+- Total absolute change ≈ 535 minutes (avg ≈ 53.5 per school)
+
+School                                   | Level | Enroll | Current | Proposed | Change (min)
+Muir (John) PK                           | PK    |   242  | 9:30    | 9:30     |    0
+Ortega (Jose) PK                         | PK    |   399  | 9:20    | 7:50     |  -90
+McCoppin (Frank) PK                      | PK    |   225  | 9:20    | 7:50     |  -90
+Transition Training Center (Access)      | HS    |     5  | 8:00    | 9:30     |  +90
+Balboa HS                                | HS    |  1226  | 8:15    | 9:30     |  +75
+Galileo HS                               | HS    |  1851  | 8:00    | 8:40     |  +40
+Everett MS                               | MS    |   709  | 8:00    | 8:40     |  +40
+Lick (James) MS                          | MS    |   466  | 8:30    | 9:30     |  +60
+Cobb (Dr William L) ES                   | ES    |   136  | 8:40    | 7:50     |  -50
+Lawton K-8 (K-5)                         | K-8   |   598  | 9:30    | 9:30     |    0
+
+How to choose between them
+- Option 1 gets the peak below 2,550 with the least total change possible under that cap, but it does require one 100-minute earlier shift (Muir).
+- Option 2 avoids any 100-minute earlier shifts, at the cost of a slightly higher peak (2,560), and moves more of the burden to the secondary schools.
+
+If you’d like, I can:
+- Set a hard cap on earlier shifts (e.g., ≤60 or ≤75 minutes) and return the best plan under that cap with TTC at 9:30, or
+- Target a specific peak threshold (e.g., ≤2,550) and find the lowest-change plan that meets it.
+
+----------------------------------------
+DECISION AGENT (Turn 7):
+----------------------------------------
+Thanks for putting those in front of me! They both land in a similar place for the biggest start-time numbers and still feel like a tough shift for our elementary and PK folks—with those 90–100 minute jumps.
+
+I noticed the average schedule change is still well over half an hour for a bunch of these options. Is there any other way we could tuck in the schedule changes even tighter, like a plan where the whole district stays within, say, 10–15 minutes of their current start? It’s totally fine if some of the tiers aren’t perfectly balanced (as long as nothing gets too wild for bus numbers), but seeing a few plans with much less jolting disruption would give me peace of mind about rolling this out to students and families.
+
+Let me know if that’s doable!
+
+Proposed solution utility: | Outcome                                                               |    Utility    | Satisfied |
+|-----------------------------------------------------------------------|---------------|-----------|
+| Transition Training Center (Access) starts at 7:50 AM                 | 0.000         | ❌        |
+| Transition Training Center (Access) starts at 8:40 AM                 | 0.113         | ❌        |
+| Transition Training Center (Access) starts at 9:30 AM                 | 0.226         | ✅        |
+| District-wide average schedule deviation is less than 14.5 minutes    | 0.139         | ❌        |
+| District-wide average schedule deviation is greater than 14.5 minutes | 0.000         | ✅        |
+| Student load balancing is less than 25.0 (2500.0 students)            | 0.635         | ❌        |
+| Student load balancing is greater than 25.0 (2500.0 students)         | 0.000         | ✅        |
+| **Total Utility**                                                     | **0.226**     |           |
+
+This solution's total utility is 0.226, but the maximum for your character is 0.887. This solution is unsatisfactory. Here are some things that might help improve your utility:
+- Consider an 8:40 AM or 7:50 AM start time
+- Bring the schedule deviation below 14.5 minutes
+- Bring the student load below 25.0 (2500.0 students)
+
+Proposed solution utility: | Outcome                                                               |    Utility    | Satisfied |
+|-----------------------------------------------------------------------|---------------|-----------|
+| Transition Training Center (Access) starts at 7:50 AM                 | 0.000         | ❌        |
+| Transition Training Center (Access) starts at 8:40 AM                 | 0.113         | ❌        |
+| Transition Training Center (Access) starts at 9:30 AM                 | 0.226         | ✅        |
+| District-wide average schedule deviation is less than 14.5 minutes    | 0.139         | ❌        |
+| District-wide average schedule deviation is greater than 14.5 minutes | 0.000         | ✅        |
+| Student load balancing is less than 25.0 (2500.0 students)            | 0.635         | ❌        |
+| Student load balancing is greater than 25.0 (2500.0 students)         | 0.000         | ✅        |
+| **Total Utility**                                                     | **0.226**     |           |
+
+This solution's total utility is 0.226, but the maximum for your character is 0.887. This solution is unsatisfactory. Here are some things that might help improve your utility:
+- Consider an 8:40 AM or 7:50 AM start time
+- Bring the schedule deviation below 14.5 minutes
+- Bring the student load below 25.0 (2500.0 students)
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 7):
+----------------------------------------
+You’ve got it. Because the new tiers are 50 minutes apart, the only way to keep every school within 10–15 minutes is to put most schools on the nearest tier (which clusters a lot at 8:40). Below are two “least‑disruptive” options with TTC fixed at 9:30, so you can see the trade‑offs:
+
+Plan MC-Min (smallest average change; most schools within 10–15)
+- What it does: Puts every school on the nearest allowed tier; only the three big secondary schools and TTC move >15.
+- Peak is high (very clustered at 8:40), but this is the absolute minimum-change plan.
+
+School | Level | Enroll | Current | Proposed | Change (min)
+- Muir (John) PK | PK | 242 | 9:30 | 9:30 | 0
+- Ortega (Jose) PK | PK | 399 | 9:20 | 9:30 | +10
+- McCoppin (Frank) PK | PK | 225 | 9:20 | 9:30 | +10
+- Transition Training Center (Access) | HS | 5 | 8:00 | 9:30 | +90
+- Balboa HS | HS | 1226 | 8:15 | 8:40 | +25
+- Galileo HS | HS | 1851 | 8:00 | 8:40 | +40
+- Everett MS | MS | 709 | 8:00 | 8:40 | +40
+- Lick (James) MS | MS | 466 | 8:30 | 8:40 | +10
+- Cobb (Dr William L) ES | ES | 136 | 8:40 | 8:40 | 0
+- Lawton K-8 (K-5) | K-8 | 598 | 9:30 | 9:30 | 0
+
+Tier totals (enrollment proxy)
+- 7:50: 0
+- 8:40: 4,252
+- 9:30: 1,469
+Total absolute change ≈ 225 minutes (avg ≈ 22.5 per school)
+
+Plan MC-Lite (still very low change, but eases the 8:40 peak a bit)
+- What it does: Same as MC-Min, but moves Balboa to 9:30 (the least-disruptive big shift that meaningfully relieves 8:40).
+- Most PK/ES/K-5 stay within 0–10 minutes; Lick stays within +10; Balboa is +75.
+
+School | Level | Enroll | Current | Proposed | Change (min)
+- Muir (John) PK | PK | 242 | 9:30 | 9:30 | 0
+- Ortega (Jose) PK | PK | 399 | 9:20 | 9:30 | +10
+- McCoppin (Frank) PK | PK | 225 | 9:20 | 9:30 | +10
+- Transition Training Center (Access) | HS | 5 | 8:00 | 9:30 | +90
+- Balboa HS | HS | 1226 | 8:15 | 9:30 | +75
+- Galileo HS | HS | 1851 | 8:00 | 8:40 | +40
+- Everett MS | MS | 709 | 8:00 | 8:40 | +40
+- Lick (James) MS | MS | 466 | 8:30 | 8:40 | +10
+- Cobb (Dr William L) ES | ES | 136 | 8:40 | 8:40 | 0
+- Lawton K-8 (K-5) | K-8 | 598 | 9:30 | 9:30 | 0
+
+Tier totals (enrollment proxy)
+- 7:50: 0
+- 8:40: 3,026
+- 9:30: 2,695
+Total absolute change ≈ 275 minutes (avg ≈ 27.5 per school)
+
+Why these are the “least jolt” options
+- The 50-minute step between tiers means only schools already close to a tier can stay within 10–15 minutes. In your set, all PK/ES/K‑5 except Cobb can stay within +0 to +10, and Lick MS is +10. The big unavoidable jumps are the HS/MS currently at 8:00–8:15 (they must move to 8:40 or 9:30 by law), and TTC (which you prefer at 9:30).
+- To keep bus peaks reasonable (under ~2,600), you have to use the 7:50 tier for some PK/ES/K‑5. That requires earlier shifts of 50–100 minutes for those schools, which is exactly what you’re trying to minimize. So there’s a hard trade-off.
+
+If you want the smallest-change plan that also keeps peaks under a target
+- Tell me the max acceptable peak (e.g., ≤2,550 or ≤2,600) and any grade-level caps on earlier shifts (e.g., “no PK/ES more than 60 minutes earlier”). I’ll return the optimal assignment under those guardrails, with TTC fixed at 9:30. 
+- As a starting point, the earlier “Alternative 1” (peak 2,560) is close to optimal under loose caps; we can tighten it by swapping which PK/ES move earlier to minimize disruption to the most families.
+
+Happy to generate another version with your exact caps (e.g., “keep all PK/ES within 15; allow at most one ES up to 50 earlier; minimize total change”), so you can compare a few minimal‑jolt plans side by side.
+
+----------------------------------------
+DECISION AGENT (Turn 8):
+----------------------------------------
+Thanks for laying both plans out like that. I can really see that they're gentle on the schedule changes, which is a relief—almost everyone’s within ten minutes of their old start! I am noticing, though, that the jump for Galileo, Everett, and TTC means we still can’t quite squeeze districtwide average change down into the really minimal range—feels like those student clusters at each tier might be just a tad too lopsided for what the district’s hoping to hit on transportation.
+
+Is there by any chance a way we could bring down the busiest start time a bit, or even better, sneak the average shift down under 15 minutes, without bumping too many schools into extreme changes? I wouldn’t want to go so far as to send a big chunk of younger kids off way earlier, but if you’ve got a version in mind that manages a soft landing on both those fronts—and sticks with TTC finishing late—I’d be all ears!
+
+Proposed solution utility: | Outcome                                                               |    Utility    | Satisfied |
+|-----------------------------------------------------------------------|---------------|-----------|
+| Transition Training Center (Access) starts at 7:50 AM                 | 0.000         | ❌        |
+| Transition Training Center (Access) starts at 8:40 AM                 | 0.113         | ❌        |
+| Transition Training Center (Access) starts at 9:30 AM                 | 0.226         | ✅        |
+| District-wide average schedule deviation is less than 14.5 minutes    | 0.139         | ❌        |
+| District-wide average schedule deviation is greater than 14.5 minutes | 0.000         | ✅        |
+| Student load balancing is less than 25.0 (2500.0 students)            | 0.635         | ❌        |
+| Student load balancing is greater than 25.0 (2500.0 students)         | 0.000         | ✅        |
+| **Total Utility**                                                     | **0.226**     |           |
+
+This solution's total utility is 0.226, but the maximum for your character is 0.887. This solution is unsatisfactory. Here are some things that might help improve your utility:
+- Consider an 8:40 AM or 7:50 AM start time
+- Bring the schedule deviation below 14.5 minutes
+- Bring the student load below 25.0 (2500.0 students)
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 8):
+----------------------------------------
+Short answer up front
+- With TTC fixed at 9:30 and state rules (no MS/HS at 7:50), it’s not mathematically possible to get the districtwide average change under 15 minutes. The absolute best you can do, even before balancing tiers, is about 22.5 minutes on average. That comes from the unavoidable shifts for Galileo (+40), Everett (+40), Balboa (+25 or +75), Lick (+10), and TTC (+90).
+- You can, however, get a “soft landing” that keeps almost all PK/ES within 0–10 minutes of current while bringing the peak tier down a lot compared to today’s nearest-tier plan. Below are two gentle options, both keeping TTC at 9:30.
+
+Option S-50: Very low disruption; modest peak relief
+- Moves only two schools: Balboa later and Cobb earlier; all other PK/ES stay within 0–10 minutes.
+- Tiers (enrollment proxy)
+  - 7:50: 136 (Cobb)
+  - 8:40: 3,026 (Galileo, Everett, Lick)
+  - 9:30: 2,695 (Balboa, Muir, Ortega, McCoppin, Lawton, TTC)
+- Peak: 3,026 (at 8:40)
+- Average absolute change ≈ 32.5 minutes
+- School-by-school
+  - Muir PK: 9:30 → 9:30 (0)
+  - Ortega PK: 9:20 → 9:30 (+10)
+  - McCoppin PK: 9:20 → 9:30 (+10)
+  - TTC: 8:00 → 9:30 (+90)
+  - Balboa HS: 8:15 → 9:30 (+75)
+  - Galileo HS: 8:00 → 8:40 (+40)
+  - Everett MS: 8:00 → 8:40 (+40)
+  - Lick MS: 8:30 → 8:40 (+10)
+  - Cobb ES: 8:40 → 7:50 (−50)
+  - Lawton K-8 (K-5): 9:30 → 9:30 (0)
+
+Option S-1PK: Keeps almost all PK/ES within 0–10; one PK earlier to pull peak under 2,800
+- Adds one earlier PK shift to 7:50 (Ortega) and keeps the rest of PK/ES at 9:30; reduces the busiest tier further.
+- Tiers (enrollment proxy)
+  - 7:50: 535 (Cobb, Ortega)
+  - 8:40: 2,560 (Galileo, Everett)
+  - 9:30: 2,762 (Balboa, Lick, Muir, McCoppin, Lawton, TTC)
+- Peak: 2,762 (at 9:30)
+- Average absolute change ≈ 45.5 minutes
+- School-by-school
+  - Muir PK: 9:30 → 9:30 (0)
+  - Ortega PK: 9:20 → 7:50 (−90)
+  - McCoppin PK: 9:20 → 9:30 (+10)
+  - TTC: 8:00 → 9:30 (+90)
+  - Balboa HS: 8:15 → 9:30 (+75)
+  - Galileo HS: 8:00 → 8:40 (+40)
+  - Everett MS: 8:00 → 8:40 (+40)
+  - Lick MS: 8:30 → 9:30 (+60)
+  - Cobb ES: 8:40 → 7:50 (−50)
+  - Lawton K-8 (K-5): 9:30 → 9:30 (0)
+
+What it takes to get the peak ≤ 2,600 with TTC at 9:30
+- The only way to keep the 8:40 tier ≤ 2,600 is to put just Galileo and Everett at 8:40 (they total 2,560). That forces Balboa and Lick to 9:30, which in turn forces two PK/ES to 7:50 to keep 9:30 under 2,600. That plan is essentially the “Alternative 1” you liked earlier (Cobb + Ortega + McCoppin at 7:50), with a peak of 2,560 and two PKs shifting −90.
+
+If you want the absolute smallest average change
+- The true minimum-change assignment (with TTC = 9:30) is the “nearest tier” plan: all PK/ES/K-5 stay 0–10 minutes from current; Lick +10; Galileo/Everett +40; Balboa +25; TTC +90. That yields:
+  - Tiers: 7:50 = 0 | 8:40 = 4,388 | 9:30 = 1,469
+  - Average absolute change ≈ 22.5 minutes
+  - But the 8:40 peak is very high.
+
+Putting it together: a practical path
+- If you want to minimize community jolt now and still move toward a tighter peak later, consider a two-step roll-out:
+  1) Year 1: Adopt Option S-50 (or S-1PK if you can accept one PK earlier). This keeps families close to current times and gives ops a year to watch bus loads.
+  2) Year 2: If needed, move one additional PK to 7:50 (ideally the lower-ridership site) to achieve the ≤2,600 peak target.
+
+If you can share even rough AM ridership tiers (low/med/high) for Cobb, Ortega, and McCoppin, I can swap which PK goes to 7:50 so the earlier shift lands where it relieves the most bus demand while affecting the fewest bus-reliant families.
+
+----------------------------------------
+DECISION AGENT (Turn 9):
+----------------------------------------
+Seeing all those scenarios, I totally appreciate how tricky it is to do any better on juggling small shifts when the time bands are so set. Makes sense about those bigger step changes for a couple schools—especially Galileo, Everett, Balboa, and TTC—that really can’t be avoided no matter how you slice it.
+
+So, if hitting that really low disruption target isn’t on the table right now, maybe the options with just one PK school moved earlier are the ones worth looking at next? If there’s a way to swap in the lowest-ridership PK site for that early move—so you help out the bus tier numbers, but it’s fewer families shaken up—I’d love to see that detail, just so we’re not spreading the ripples any more than needed.
+
+Appreciate you spelling this all out; it’s definitely helping folks like me get a real sense of what’s actually in play!
+
+Proposed solution utility: | Outcome                                                               |    Utility    | Satisfied |
+|-----------------------------------------------------------------------|---------------|-----------|
+| Transition Training Center (Access) starts at 7:50 AM                 | 0.000         | ❌        |
+| Transition Training Center (Access) starts at 8:40 AM                 | 0.113         | ❌        |
+| Transition Training Center (Access) starts at 9:30 AM                 | 0.226         | ✅        |
+| District-wide average schedule deviation is less than 14.5 minutes    | 0.139         | ❌        |
+| District-wide average schedule deviation is greater than 14.5 minutes | 0.000         | ✅        |
+| Student load balancing is less than 25.0 (2500.0 students)            | 0.635         | ❌        |
+| Student load balancing is greater than 25.0 (2500.0 students)         | 0.000         | ✅        |
+| **Total Utility**                                                     | **0.226**     |           |
+
+This solution's total utility is 0.226, but the maximum for your character is 0.887. This solution is unsatisfactory. Here are some things that might help improve your utility:
+- Consider an 8:40 AM or 7:50 AM start time
+- Bring the schedule deviation below 14.5 minutes
+- Bring the student load below 25.0 (2500.0 students)
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 9):
+----------------------------------------
+Great—here are “one-PK-earlier” options you can choose from once you know which PK has the lowest AM ridership. In each case, I keep TTC at 9:30 and use the secondary split that keeps 8:40 manageable (Galileo + Everett at 8:40; Balboa + Lick at 9:30). To further ease the 8:40 tier without touching another PK, I also move the small ES (Cobb) to 7:50 (-50). That keeps the number of earlier-moving schools small while helping bus balance.
+
+Option 1 — If McCoppin PK is the lowest ridership
+- Tiers (enrollment proxy)
+  - 7:50: Cobb 136 + McCoppin 225 = 361
+  - 8:40: Galileo 1,851 + Everett 709 = 2,560
+  - 9:30: Balboa 1,226 + Lick 466 + Muir 242 + Ortega 399 + Lawton 598 + TTC 5 = 2,936
+- Peak: 2,936 (at 9:30)
+- Changes (minutes; negative = earlier, positive = later)
+  - Muir PK: 9:30 → 9:30 (0)
+  - Ortega PK: 9:20 → 9:30 (+10)
+  - McCoppin PK: 9:20 → 7:50 (−90)
+  - TTC (Access): 8:00 → 9:30 (+90)
+  - Balboa HS: 8:15 → 9:30 (+75)
+  - Galileo HS: 8:00 → 8:40 (+40)
+  - Everett MS: 8:00 → 8:40 (+40)
+  - Lick MS: 8:30 → 9:30 (+60)
+  - Cobb ES: 8:40 → 7:50 (−50)
+  - Lawton K-8 (K-5): 9:30 → 9:30 (0)
+
+Option 2 — If Muir PK is the lowest ridership
+- Tiers
+  - 7:50: Cobb 136 + Muir 242 = 378
+  - 8:40: Galileo 1,851 + Everett 709 = 2,560
+  - 9:30: Balboa 1,226 + Lick 466 + Ortega 399 + McCoppin 225 + Lawton 598 + TTC 5 = 2,919
+- Peak: 2,919 (at 9:30)
+- Changes
+  - Muir PK: 9:30 → 7:50 (−100)
+  - Ortega PK: 9:20 → 9:30 (+10)
+  - McCoppin PK: 9:20 → 9:30 (+10)
+  - TTC (Access): 8:00 → 9:30 (+90)
+  - Balboa HS: 8:15 → 9:30 (+75)
+  - Galileo HS: 8:00 → 8:40 (+40)
+  - Everett MS: 8:00 → 8:40 (+40)
+  - Lick MS: 8:30 → 9:30 (+60)
+  - Cobb ES: 8:40 → 7:50 (−50)
+  - Lawton K-8 (K-5): 9:30 → 9:30 (0)
+
+Option 3 — If Ortega PK is the lowest ridership
+- Tiers
+  - 7:50: Cobb 136 + Ortega 399 = 535
+  - 8:40: Galileo 1,851 + Everett 709 = 2,560
+  - 9:30: Balboa 1,226 + Lick 466 + Muir 242 + McCoppin 225 + Lawton 598 + TTC 5 = 2,762
+- Peak: 2,762 (at 9:30)
+- Changes
+  - Muir PK: 9:30 → 9:30 (0)
+  - Ortega PK: 9:20 → 7:50 (−90)
+  - McCoppin PK: 9:20 → 9:30 (+10)
+  - TTC (Access): 8:00 → 9:30 (+90)
+  - Balboa HS: 8:15 → 9:30 (+75)
+  - Galileo HS: 8:00 → 8:40 (+40)
+  - Everett MS: 8:00 → 8:40 (+40)
+  - Lick MS: 8:30 → 9:30 (+60)
+  - Cobb ES: 8:40 → 7:50 (−50)
+  - Lawton K-8 (K-5): 9:30 → 9:30 (0)
+
+How to choose
+- If your goal is “fewest families disrupted” (one PK earlier) and you want the best bus relief among those, choose the PK with the lowest AM bus ridership. If ridership correlates with size, Option 1 (McCoppin) minimizes impact but leaves the highest peak; Option 3 (Ortega) gives the best relief (lowest peak) while still moving only one PK earlier.
+- If you’d prefer not to move Cobb earlier, remove that −50 shift; the 8:40 tier rises by 136 and 7:50 drops by 136. Peaks will be a bit higher; I can recalc quickly if that’s your preference.
+
+Next step
+- If you can share a quick “low/med/high” AM ridership label for each PK, I’ll lock in the best of these and also produce a backup where we move that same PK to 8:40 (only −40 or +10 change, depending on the site) as a gentler alternative in case the 7:50 move proves too hard locally.
+
+----------------------------------------
+DECISION AGENT (Turn 10):
+----------------------------------------
+These are super clear—thanks for laying out all three flavors depending on which PK is able to shift without too much disruption. Looking at how they're all set up, it still seems like both the biggest bus loads and that average change are running a little higher than I’d hoped for—so maybe there’s no perfect route with these schedules and the rules we’re working with.
+
+If you have any last tricks in your back pocket that would keep TTC starting at 9:30 while also dialing down both the average move and those tier peaks, I’d absolutely be game to see. But if what you’ve shared here is already as smooth as things can get (without sending more little ones off way earlier), that at least answers my big questions. Let me know if you spot any combos or clever swaps for a boost, or if this is about as good as San Francisco can hope for!
+
+Proposed solution utility: | Outcome                                                               |    Utility    | Satisfied |
+|-----------------------------------------------------------------------|---------------|-----------|
+| Transition Training Center (Access) starts at 7:50 AM                 | 0.000         | ❌        |
+| Transition Training Center (Access) starts at 8:40 AM                 | 0.113         | ❌        |
+| Transition Training Center (Access) starts at 9:30 AM                 | 0.226         | ✅        |
+| District-wide average schedule deviation is less than 14.5 minutes    | 0.139         | ❌        |
+| District-wide average schedule deviation is greater than 14.5 minutes | 0.000         | ✅        |
+| Student load balancing is less than 25.0 (2500.0 students)            | 0.635         | ❌        |
+| Student load balancing is greater than 25.0 (2500.0 students)         | 0.000         | ✅        |
+| **Total Utility**                                                     | **0.226**     |           |
+
+This solution's total utility is 0.226, but the maximum for your character is 0.887. This solution is unsatisfactory. Here are some things that might help improve your utility:
+- Consider an 8:40 AM or 7:50 AM start time
+- Bring the schedule deviation below 14.5 minutes
+- Bring the student load below 25.0 (2500.0 students)
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 10):
+----------------------------------------
+You’re right—given the three fixed tiers and the MS/HS rule, the only way to push peaks down is to nudge some younger grades earlier. Here’s a “last‑trick” compromise that keeps TTC at 9:30, avoids sending more than one PK way earlier, and brings both peaks and average change down further.
+
+LT-1: One PK to 7:50, one PK to 8:40, shift Lick earlier (light), move Everett later
+- Assignments and changes (+ later, − earlier):
+  - Muir PK: 9:30 → 9:30 (0)
+  - Ortega PK: 9:20 → 7:50 (−90)  [the one “big” earlier shift]
+  - McCoppin PK: 9:20 → 8:40 (−40)
+  - Cobb ES: 8:40 → 8:40 (0)
+  - Lawton K-8 (K-5): 9:30 → 9:30 (0)
+  - Galileo HS: 8:00 → 8:40 (+40)
+  - Lick MS: 8:30 → 8:40 (+10)
+  - Everett MS: 8:00 → 9:30 (+90)
+  - Balboa HS: 8:15 → 9:30 (+75)
+  - TTC (Access): 8:00 → 9:30 (+90)
+
+- Tier totals (enrollment proxy)
+  - 7:50: 399 (Ortega)
+  - 8:40: 2,678 (Galileo 1,851 + Lick 466 + McCoppin 225 + Cobb 136)
+  - 9:30: 2,780 (Balboa 1,226 + Everett 709 + Muir 242 + Lawton 598 + TTC 5)
+
+- Highlights
+  - Peak is under 2,800 (2,780 at 9:30; 2,678 at 8:40).
+  - Only one PK has a −90 shift; the other PK is a moderate −40.
+  - Average absolute change ≈ 43.5 minutes across schools (lower than other balanced plans we explored).
+
+If a different PK is your lowest AM ridership
+- Swap which PK takes the −90 vs −40 and you get nearly the same performance:
+  - If McCoppin does −90 and Ortega does −40 to 8:40 instead:
+    - 7:50: 225
+    - 8:40: 2,852 (Galileo 1,851 + Lick 466 + Ortega 399 + Cobb 136)
+    - 9:30: 2,780 (Balboa 1,226 + Everett 709 + Muir 242 + Lawton 598 + TTC 5)
+    - Same average change ≈ 43.5 minutes; peak still under 2,900.
+
+Why this is likely the “sweet spot” under your guardrails
+- It keeps TTC at 9:30.
+- It uses just one big earlier shift among PKs, with the second PK only −40, instead of multiple −90 moves.
+- It spreads load across all three tiers enough to keep both later tiers below ~2,800 without blowing up 8:40.
+
+If you can share which PK has the lowest AM bus ridership, I’ll lock in the better of the two LT-1 variants and provide a clean final table you can circulate.
+
+----------------------------------------
+DECISION AGENT (Turn 11):
+----------------------------------------
+Thanks for digging deep and trying out that last creative mix! From where I sit, this one is probably as “soft landing” as it gets—balancing just one bigger shift for a PK site and mostly moderate jolts elsewhere, while keeping TTC nicely in the latest slot.
+
+Looking at those totals though, seems we're still stuck a bit. It still feels like we can't quite snap those peaks and the average schedule changes under those really tight limits for both bus logistics and disruption, even with clever swaps and little nudges to the secondary schools and elementary sites.
+
+If you turn up some other wild ideas, let me know! But this definitely helps me—and everyone I support—understand just how squeezed our choices really are. Thanks for sticking it out with all my questions and for making it so clear where our hands are tied.
+
+Proposed solution utility: | Outcome                                                               |    Utility    | Satisfied |
+|-----------------------------------------------------------------------|---------------|-----------|
+| Transition Training Center (Access) starts at 7:50 AM                 | 0.000         | ❌        |
+| Transition Training Center (Access) starts at 8:40 AM                 | 0.113         | ❌        |
+| Transition Training Center (Access) starts at 9:30 AM                 | 0.226         | ✅        |
+| District-wide average schedule deviation is less than 14.5 minutes    | 0.139         | ❌        |
+| District-wide average schedule deviation is greater than 14.5 minutes | 0.000         | ✅        |
+| Student load balancing is less than 25.0 (2500.0 students)            | 0.635         | ❌        |
+| Student load balancing is greater than 25.0 (2500.0 students)         | 0.000         | ✅        |
+| **Total Utility**                                                     | **0.226**     |           |
+
+This solution's total utility is 0.226, but the maximum for your character is 0.887. This solution is unsatisfactory. Here are some things that might help improve your utility:
+- Consider an 8:40 AM or 7:50 AM start time
+- Bring the schedule deviation below 14.5 minutes
+- Bring the student load below 25.0 (2500.0 students)
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 11):
+----------------------------------------
+You’ve done great work pressure‑testing the space. Given the fixed three tiers and the MS/HS legal limits, you’ve basically reached the efficient frontier: to push peaks down further, you have to push at least one (and usually two) PK/ES earlier by 50–100 minutes. Keeping TTC at 9:30 doesn’t stress the system and is very reasonable.
+
+If you want a “softest landing” decision today
+- Pick the one-PK-earlier plan, choosing the PK with the lowest AM bus ridership for the −90 move (the other PKs remain at +0 to +10).
+- Keep Galileo + Everett at 8:40; Balboa + Lick at 9:30; TTC at 9:30.
+- Optional: If ops needs a little more relief at 8:40, move Cobb to 7:50 (−50). If that’s too much, keep Cobb at 8:40.
+
+Practical “wild-ish” levers that don’t violate the three-tier rule
+- Arrival windows within a tier: Keep bells at 7:50/8:40/9:30, but schedule bus arrivals in two waves (e.g., 12–15 and 5–8 minutes before bell) to ease curb crunch and driver blocking, without changing community-facing start times.
+- Staggered release for a few grades: Same start, but release some grades 5–10 minutes offset to spread PM routing and after-school transitions (helps driver blocks even if AM is tight).
+- Targeted mode shift on the heaviest tier: Offer Muni Youth/Clipper passes and walking school bus support for students in the peak tier (typically 8:40) at campuses with high transit/walk potential. Even a 5–8% shift at Galileo/Everett meaningfully eases bus loads without moving bells.
+- Focus the “one earlier PK” on the lowest bus-reliant families: If you can identify which PK has the lowest AM ridership (or the best car/walk access), that single −90 move yields the most relief for the least bus impact.
+- Phased adoption: Year 1 adopt the one‑PK plan; Year 2, if needed, add a second modest shift (e.g., one PK from 9:30 → 8:40 at −40) to trim peaks further once families and ops are settled.
+- SPED routing carve-outs: Confirm TTC and any other small SPED sites use separate paratransit/microtransit; this keeps them from inflating general-ed tier capacity and preserves your 9:30 start.
+
+If you want me to finalize a clean recommendation table
+- Send a quick ridership guess for each PK (low/med/high). I’ll lock in:
+  - The one PK to 7:50 (lowest ridership)
+  - The others at 9:30 (+0 to +10)
+  - Galileo/Everett at 8:40; Balboa/Lick at 9:30; TTC at 9:30
+  - And optionally, Cobb at 7:50 if you want a bit more relief
+- I’ll return the final schedule, tier totals, and a one‑page rollout brief (key messages, family supports, and a 60‑day check-in plan).
+
+Rollout supports I recommend including
+- Before‑school care and breakfast start aligned to the earliest tier.
+- Athletics/after-school adjustments for HS moving later (practice windows, lights, transport).
+- Sibling alignment check (flag any families with split tiers for support).
+- 30/60‑day metrics: on-time arrivals, bus loads by route, attendance/tardies by tier, family feedback scan.
+
+Bottom line
+- With TTC at 9:30, the best “soft landing” that still respects bus realities is exactly what you’re circling: one PK earlier (the lowest-ridership site), everyone else as close to current as possible, and no extra earlier moves unless data later shows you need more relief. I’m ready to lock in the final table as soon as you tell me which PK is the best candidate for that single earlier shift.
+
+----------------------------------------
+DECISION AGENT (Turn 12):
+----------------------------------------
+That last wrap-up really sums it up—I see now that no matter how much we scribble around the edges, we’re running into real barriers, and your one PK‑move plan is probably as fair and gentle as the system allows. Sometimes you kind of just...have to accept limits!
+
+If you need me to pick between those PKs for the early slot, I’ll nudge the team to check on AM busing for Ortega, McCoppin, and Muir and will get back to you. In the meantime, big thanks for all this—it helps folks like me understand *why* it’s so tricky and keeps me confident TTC can land at 9:30 without gumming up the works for everyone else.
+
+Appreciate the friendly help, and I’m sure our families and staff will too. __END__
+
+Proposed solution utility: | Outcome                                                               |    Utility    | Satisfied |
+|-----------------------------------------------------------------------|---------------|-----------|
+| Transition Training Center (Access) starts at 7:50 AM                 | 0.000         | ❌        |
+| Transition Training Center (Access) starts at 8:40 AM                 | 0.113         | ❌        |
+| Transition Training Center (Access) starts at 9:30 AM                 | 0.226         | ✅        |
+| District-wide average schedule deviation is less than 14.5 minutes    | 0.139         | ❌        |
+| District-wide average schedule deviation is greater than 14.5 minutes | 0.000         | ✅        |
+| Student load balancing is less than 25.0 (2500.0 students)            | 0.635         | ❌        |
+| Student load balancing is greater than 25.0 (2500.0 students)         | 0.000         | ✅        |
+| **Total Utility**                                                     | **0.226**     |           |
+
+This solution's total utility is 0.226, but the maximum for your character is 0.887. This solution is unsatisfactory. Here are some things that might help improve your utility:
+- Consider an 8:40 AM or 7:50 AM start time
+- Bring the schedule deviation below 14.5 minutes
+- Bring the student load below 25.0 (2500.0 students)

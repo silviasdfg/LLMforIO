@@ -1,0 +1,544 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hello, my name is [Transportation Coordinator at Balboa HS]. I’m looking for support with the district-wide scheduling process.
+
+Here’s the scenario: The San Francisco Unified School District includes 10 schools, each with different grade levels, school names, enrollments, and existing start times:
+
+| School Name                              | Grade Level | Enrollment | Current Start |
+|------------------------------------------|-------------|------------|----------------|
+| Muir (John) PK                           | PK          | 242        | 9:30 AM        |
+| Ortega (Jose) PK                         | PK          | 399        | 9:20 AM        |
+| McCoppin (Frank) PK                      | PK          | 225        | 9:20 AM        |
+| Transition Training Center (Access)      | HS          | 5          | 8:00 AM        |
+| Balboa HS                                | HS          | 1226       | 8:15 AM        |
+| Galileo HS                               | HS          | 1851       | 8:00 AM        |
+| Everett MS                               | MS          | 709        | 8:00 AM        |
+| Lick (James) MS                          | MS          | 466        | 8:30 AM        |
+| Cobb (Dr William L) ES                   | ES          | 136        | 8:40 AM        |
+| Lawton K-8 (K-5)                         | K-8         | 598        | 9:30 AM        |
+
+We’re planning to standardize start times across the district—they can now only be one of the following: 7:50 AM, 8:40 AM, or 9:30 AM.
+
+What I need is help weighing trade-offs between two important things:
+1. We want to keep transportation costs down, which we’re measuring by the maximum number of students who’d start at the same time.
+2. We also want to minimize the average amount each school’s starting bell shifts away from current practice.
+
+Could you help structure this for us, and then provide what you think is the best starting point for our scheduling plan? Please show the proposed start times for every school in a table.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Hi! Thanks for the clear brief. Here’s a way to structure the decision, plus a balanced, ready-to-implement starting plan.
+
+How to frame the trade-off
+- Transportation cost proxy: the maximum number of students starting at the same bell time (we want this as low as possible to smooth fleet/driver demand).
+- Schedule disruption proxy: the average absolute shift (in minutes) between each school’s current bell and its new bell (we want this as low as possible).
+
+Reference points
+- Total enrollment across the 10 schools: 5,857 students. An even split across the three allowed start times would be roughly 1,952 per time.
+- “Min-disruption” assignment (closest allowed time for each school, resolving ties to reduce the max load) yields:
+  - Max simultaneous starters: 2,565 (heavy at 7:50 if HS stay early)
+  - Average school shift: 8.5 minutes
+  - This is great for minimizing change, but still too peaky for transportation.
+
+Recommended balanced plan (good starting point)
+- Goals met:
+  - Max simultaneous starters: 1,987 (very close to the ideal 1,952/slot)
+  - Average school shift: 16.5 minutes
+  - Only two schools move more than 25 minutes (Lick +60, Galileo +40); most are 0–10 minutes.
+
+Proposed bell times
+| School Name                              | Grade | Enrollment | Current Start | Proposed Start | Change |
+|------------------------------------------|-------|------------|---------------|----------------|--------|
+| Muir (John) PK                           | PK    | 242        | 9:30 AM       | 9:30 AM        | 0      |
+| Ortega (Jose) PK                         | PK    | 399        | 9:20 AM       | 9:30 AM        | +10 min later |
+| McCoppin (Frank) PK                      | PK    | 225        | 9:20 AM       | 9:30 AM        | +10 min later |
+| Transition Training Center (Access)      | HS    | 5          | 8:00 AM       | 7:50 AM        | 10 min earlier |
+| Balboa HS                                | HS    | 1226       | 8:15 AM       | 7:50 AM        | 25 min earlier |
+| Galileo HS                               | HS    | 1851       | 8:00 AM       | 8:40 AM        | +40 min later |
+| Everett MS                               | MS    | 709        | 8:00 AM       | 7:50 AM        | 10 min earlier |
+| Lick (James) MS                          | MS    | 466        | 8:30 AM       | 9:30 AM        | +60 min later |
+| Cobb (Dr William L) ES                   | ES    | 136        | 8:40 AM       | 8:40 AM        | 0      |
+| Lawton K-8 (K-5)                         | K-8   | 598        | 9:30 AM       | 9:30 AM        | 0      |
+
+Slot totals under this plan
+- 7:50 AM: 1,940 students (TTC, Balboa, Everett)
+- 8:40 AM: 1,987 students (Galileo, Cobb)
+- 9:30 AM: 1,930 students (Muir, Ortega, McCoppin, Lick, Lawton)
+
+Why this is a strong starting point
+- Transportation smoothing: The peak load is just 35 students above the ideal 1,952, which should meaningfully reduce bus/driver peak demand and deadhead compared to current practice.
+- Limited disruption: Average shift is 16.5 minutes, with 6 of 10 schools at 0–10 minutes. The larger moves are concentrated in two schools that unlock the load balance.
+
+If you want, I can also:
+- Show a couple of nearby alternatives on the Pareto frontier (e.g., lowering average shift at the cost of a slightly higher peak, or vice versa).
+- Re-optimize with additional constraints (e.g., “HS cannot be at 7:50,” program-specific needs, special education routing, or after-school coordination).
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K-8", 598, "9:30"),
+]
+
+allowed = ["7:50", "8:40", "9:30"]
+
+# helper to convert times to minutes since midnight
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+allowed_min = [to_min(t) for t in allowed]
+
+current_min = [to_min(t) for _,_,_,t in schools]
+
+enr = [e for _,_,e,_ in schools]
+
+names = [n for n,_,_,_ in schools]
+
+best = None
+pareto = []
+assignments = []
+
+# Enumerate assignments
+for choice in product(range(3), repeat=len(schools)):
+    # slot loads
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enr[i]
+    max_load = max(loads)
+    # compute average shift in minutes (unweighted by enrollment)
+    shifts = []
+    for i,c in enumerate(choice):
+        shifts.append(abs(allowed_min[c]-current_min[i]))
+    avg_shift = sum(shifts)/len(shifts)
+
+    # Keep for Pareto frontier. We'll minimize (max_load, avg_shift)
+    assignments.append((max_load, avg_shift, choice, loads, shifts))
+
+# Identify Pareto optimal assignments
+pareto = []
+for rec in assignments:
+    dominated = False
+    for other in assignments:
+        if other is rec:
+            continue
+        if other[0] <= rec[0] and other[1] <= rec[1] and (other[0] < rec[0] or other[1] < rec[1]):
+            dominated = True
+            break
+    if not dominated:
+        pareto.append(rec)
+
+len(assignments), len(pareto)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K-8", 598, "9:30"),
+]
+
+allowed = ["7:50", "8:40", "9:30"]
+
+allowed_min = [to_min(t) for t in allowed]
+
+current_min = [to_min(t) for _,_,_,t in schools]
+
+enr = [e for _,_,e,_ in schools]
+
+names = [n for n,_,_,_ in schools]
+
+assignments = []
+
+for choice in product(range(3), repeat=len(schools)):
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enr[i]
+    max_load = max(loads)
+    shifts = [abs(allowed_min[c]-current_min[i]) for i,c in enumerate(choice)]
+    avg_shift = sum(shifts)/len(shifts)
+    assignments.append((max_load, avg_shift, choice, loads, shifts))
+
+pareto = []
+for rec in assignments:
+    dominated = False
+    for other in assignments:
+        if other is rec:
+            continue
+        if other[0] <= rec[0] and other[1] <= rec[1] and (other[0] < rec[0] or other[1] < rec[1]):
+            dominated = True
+            break
+    if not dominated:
+        pareto.append(rec)
+
+len(assignments), len(pareto)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K-8", 598, "9:30"),
+]
+
+allowed = ["7:50", "8:40", "9:30"]
+allowed_min = [to_min(t) for t in allowed]
+current_min = [to_min(t) for _,_,_,t in schools]
+enr = [e for _,_,e,_ in schools]
+
+assignments = []
+for choice in product(range(3), repeat=len(schools)):
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enr[i]
+    max_load = max(loads)
+    shifts = [abs(allowed_min[c]-current_min[i]) for i,c in enumerate(choice)]
+    avg_shift = sum(shifts)/len(shifts)
+    assignments.append((max_load, avg_shift, choice, loads, shifts))
+
+# Pareto frontier
+pareto = []
+for rec in assignments:
+    dominated = False
+    for other in assignments:
+        if other is rec:
+            continue
+        if other[0] <= rec[0] and other[1] <= rec[1] and (other[0] < rec[0] or other[1] < rec[1]):
+            dominated = True
+            break
+    if not dominated:
+        pareto.append(rec)
+
+len(assignments), len(pareto), min(r[0] for r in assignments)
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thank you for this detailed analysis and summary—much appreciated.
+
+That said, I want to be transparent from the transportation perspective at Balboa: Having Balboa HS start at 7:50 AM is very early. Ideally, I'd like to see if there's any way to move Balboa’s start time later—8:40 AM or, even better, 9:30 AM—while also keeping the max student load at any one start time below 2,600, and without pushing the average shift too high (ideally less than 16.5 minutes). Is it possible to see an alternative schedule with Balboa slated for a later start, so I can better understand how that would affect the rest of the plan? Please include all schools in the table. Thank you!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Absolutely—thanks for laying out your goals clearly. Below are two viable alternatives that move Balboa later while keeping the peak under 2,600 and keeping average school shift low. I’ve marked a recommended option.
+
+Option A (recommended): Balboa at 8:40, keeps average shift low and peak under cap
+- Peak simultaneous starters: 2,537 (at 8:40)
+- Average school shift: 11.5 minutes
+- Slot totals: 7:50 = 1,856; 8:40 = 2,537; 9:30 = 1,464
+
+| School Name                              | Grade | Enrollment | Current Start | Proposed Start | Change |
+|------------------------------------------|-------|------------|---------------|----------------|--------|
+| Muir (John) PK                           | PK    | 242        | 9:30 AM       | 9:30 AM        | 0 |
+| Ortega (Jose) PK                         | PK    | 399        | 9:20 AM       | 9:30 AM        | +10 min later |
+| McCoppin (Frank) PK                      | PK    | 225        | 9:20 AM       | 9:30 AM        | +10 min later |
+| Transition Training Center (Access)      | HS    | 5          | 8:00 AM       | 7:50 AM        | 10 min earlier |
+| Balboa HS                                | HS    | 1226       | 8:15 AM       | 8:40 AM        | +25 min later |
+| Galileo HS                               | HS    | 1851       | 8:00 AM       | 7:50 AM        | 10 min earlier |
+| Everett MS                               | MS    | 709        | 8:00 AM       | 8:40 AM        | +40 min later |
+| Lick (James) MS                          | MS    | 466        | 8:30 AM       | 8:40 AM        | +10 min later |
+| Cobb (Dr William L) ES                   | ES    | 136        | 8:40 AM       | 8:40 AM        | 0 |
+| Lawton K-8 (K-5)                         | K-8   | 598        | 9:30 AM       | 9:30 AM        | 0 |
+
+Why this is a good fit
+- Balboa moves later to 8:40.
+- The peak (2,537) is comfortably under 2,600.
+- Disruption stays modest (average 11.5 minutes). Only Everett moves by more than 25 minutes.
+
+Option B: Balboa at 9:30, still under the 2,600 peak, with average shift at the 16.5-minute target
+- Peak simultaneous starters: 2,565 (at 7:50)
+- Average school shift: 16.5 minutes
+- Slot totals: 7:50 = 2,565; 8:40 = 827; 9:30 = 2,465
+
+| School Name                              | Grade | Enrollment | Current Start | Proposed Start | Change |
+|------------------------------------------|-------|------------|---------------|----------------|--------|
+| Muir (John) PK                           | PK    | 242        | 9:30 AM       | 9:30 AM        | 0 |
+| Ortega (Jose) PK                         | PK    | 399        | 9:20 AM       | 9:30 AM        | +10 min later |
+| McCoppin (Frank) PK                      | PK    | 225        | 9:20 AM       | 8:40 AM        | 40 min earlier |
+| Transition Training Center (Access)      | HS    | 5          | 8:00 AM       | 7:50 AM        | 10 min earlier |
+| Balboa HS                                | HS    | 1226       | 8:15 AM       | 9:30 AM        | +75 min later |
+| Galileo HS                               | HS    | 1851       | 8:00 AM       | 7:50 AM        | 10 min earlier |
+| Everett MS                               | MS    | 709        | 8:00 AM       | 7:50 AM        | 10 min earlier |
+| Lick (James) MS                          | MS    | 466        | 8:30 AM       | 8:40 AM        | +10 min later |
+| Cobb (Dr William L) ES                   | ES    | 136        | 8:40 AM       | 8:40 AM        | 0 |
+| Lawton K-8 (K-5)                         | K-8   | 598        | 9:30 AM       | 9:30 AM        | 0 |
+
+Notes on the 9:30 option
+- To keep the 9:30 slot under 2,600, we shift McCoppin to 8:40. That puts average shift right at 16.5 minutes. Achieving below 16.5 with Balboa at 9:30 and the <2,600 cap does not appear feasible without larger moves elsewhere.
+
+If you want to push the peak down further with Balboa at 8:40
+- A variant that moves Lick from 8:40 to 9:30 drops the peak to 2,071, but increases average shift to 16.5 minutes:
+  - 7:50 = 1,856; 8:40 = 2,071; 9:30 = 1,930; average shift = 16.5.
+  - Happy to share this full table as well if you’d like to see it.
+
+Next steps
+- Let me know if there are constraints by grade band (e.g., “no HS at 7:50”), bell-to-route pairing rules, or specific schools you’d prefer not to move by >30 minutes. I can re-optimize with those in place.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K-8", 598, "9:30"),
+]
+
+allowed = ["7:50", "8:40", "9:30"]
+allowed_min = [to_min(t) for t in allowed]
+current_min = [to_min(t) for _,_,_,t in schools]
+enr = [e for _,_,e,_ in schools]
+
+n = len(schools)
+
+# indices
+idx_balboa = [i for i,s in enumerate(schools) if s[0]=="Balboa HS"][0]
+
+feasible_840 = []
+feasible_930 = []
+
+for choice in product(range(3), repeat=n):
+    # force Balboa at 8:40 (1) or 9:30 (2) depending on pass
+    if choice[idx_balboa] not in (1,2):
+        continue
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enr[i]
+    max_load = max(loads)
+    if max_load >= 2600:
+        continue
+    shifts = [abs(allowed_min[c]-current_min[i]) for i,c in enumerate(choice)]
+    avg_shift = sum(shifts)/n
+    if avg_shift > 16.5:  # ideal threshold
+        continue
+    rec = (max_load, avg_shift, choice, loads, shifts)
+    if choice[idx_balboa] == 1:
+        feasible_840.append(rec)
+    else:
+        feasible_930.append(rec)
+
+len(feasible_840), len(feasible_930)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K-8", 598, "9:30"),
+]
+
+allowed = ["7:50", "8:40", "9:30"]
+allowed_min = [to_min(t) for t in allowed]
+current_min = [to_min(t) for _,_,_,t in schools]
+enr = [e for _,_,e,_ in schools]
+
+n = len(schools)
+
+# indices
+idx_balboa = [i for i,s in enumerate(schools) if s[0]=="Balboa HS"][0]
+
+feasible_840 = []
+feasible_930 = []
+
+for choice in product(range(3), repeat=n):
+    # force Balboa at 8:40 (1) or 9:30 (2)
+    if choice[idx_balboa] not in (1,2):
+        continue
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enr[i]
+    max_load = max(loads)
+    if max_load >= 2600:
+        continue
+    shifts = [abs(allowed_min[c]-current_min[i]) for i,c in enumerate(choice)]
+    avg_shift = sum(shifts)/n
+    if avg_shift > 16.5:
+        continue
+    rec = (max_load, avg_shift, choice, loads, shifts)
+    if choice[idx_balboa] == 1:
+        feasible_840.append(rec)
+    else:
+        feasible_930.append(rec)
+
+len(feasible_840), len(feasible_930)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+# Data setup
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K-8", 598, "9:30"),
+]
+
+allowed = ["7:50", "8:40", "9:30"]
+
+# helper to convert times to minutes since midnight
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+allowed_min = [to_min(t) for t in allowed]
+current_min = [to_min(t) for _,_,_,t in schools]
+enr = [e for _,_,e,_ in schools]
+
+def evaluate(force_balboa):
+    n = len(schools)
+    idx_balboa = [i for i,s in enumerate(schools) if s[0]=="Balboa HS"][0]
+    feas = []
+    for choice in product(range(3), repeat=n):
+        if choice[idx_balboa] != force_balboa:
+            continue
+        loads = [0,0,0]
+        for i,c in enumerate(choice):
+            loads[c] += enr[i]
+        max_load = max(loads)
+        if max_load >= 2600:
+            continue
+        shifts = [abs(allowed_min[c]-current_min[i]) for i,c in enumerate(choice)]
+        avg_shift = sum(shifts)/n
+        if avg_shift > 16.5:
+            continue
+        feas.append((max_load, avg_shift, choice, loads, shifts))
+    # sort by (max_load, avg_shift)
+    feas.sort(key=lambda x: (x[0], x[1]))
+    return feas
+
+feas_840 = evaluate(1)
+feas_930 = evaluate(2)
+len(feas_840), len(feas_930), (feas_840[0][0], round(feas_840[0][1],2)) if feas_840 else None, (feas_930[0][0], round(feas_930[0][1],2)) if feas_930 else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+# Data setup
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K-8", 598, "9:30"),
+]
+
+allowed = ["7:50", "8:40", "9:30"]
+
+# helper to convert times to minutes since midnight
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+allowed_min = [to_min(t) for t in allowed]
+current_min = [to_min(t) for _,_,_,t in schools]
+enr = [e for _,_,e,_ in schools]
+
+n = len(schools)
+idx_balboa = [i for i,s in enumerate(schools) if s[0]=="Balboa HS"][0]
+
+best_840 = None
+best_930 = None
+
+for choice in product(range(3), repeat=n):
+    # filter to Balboa at 8:40 or 9:30
+    if choice[idx_balboa] not in (1,2):
+        continue
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enr[i]
+    max_load = max(loads)
+    if max_load >= 2600:
+        continue
+    shifts = [abs(allowed_min[c]-current_min[i]) for i,c in enumerate(choice)]
+    avg_shift = sum(shifts)/n
+    if avg_shift > 16.5:
+        continue
+    rec = (max_load, avg_shift, choice, loads, shifts)
+    if choice[idx_balboa] == 1:
+        if best_840 is None or (rec[0], rec[1]) < (best_840[0], best_840[1]):
+            best_840 = rec
+    else:
+        if best_930 is None or (rec[0], rec[1]) < (best_930[0], best_930[1]):
+            best_930 = rec
+
+best_840_info = None if best_840 is None else (best_840[0], round(best_840[1],2), best_840[3])
+best_930_info = None if best_930 is None else (best_930[0], round(best_930[1],2), best_930[3])
+
+print("Best with Balboa 8:40:", best_840_info)
+print("Best with Balboa 9:30:", best_930_info)
+
+# If a solution exists, decode assignment to table-friendly data
+for tag, best in [("8:40", best_840), ("9:30", best_930)]:
+    if best is None:
+        print(f"No feasible solution for Balboa {tag} within thresholds.")
+        continue
+    choice = best[2]
+    print(f"\nAssignment for Balboa {tag}:")
+    for (name, grade, e, cur), c in zip(schools, choice):
+        print(name, grade, e, cur, allowed[c])

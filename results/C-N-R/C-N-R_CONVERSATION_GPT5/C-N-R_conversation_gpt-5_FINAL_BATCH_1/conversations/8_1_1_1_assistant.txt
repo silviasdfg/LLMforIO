@@ -1,0 +1,1117 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hello! I'm a school psychologist at Muir (John) PK, and I'm working with the San Francisco Unified School District on the district-wide school start time changes. Our challenge is that our schools currently start at a variety of different times, but we're moving to a more standardized system where schools can only start at 7:50 AM, 8:40 AM, or 9:30 AM.
+
+We have ten schools, ranging from pre-k through high school. Each school has a certain number of students, a current start time, and of course the potential for disruption if we shift their time a lot. We're supposed to consider both the costs related to transportation, which I understand gets worse if too many students start at the same time, and try not to disrupt school communities too much by shifting their start times a lot.
+
+Could you help me lay out a way to figure out the best new schedule, keeping all this in mind? I can provide you with the list of schools, enrollments, and current start times if you need them.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Absolutely. Here’s a practical way to decide the best new start times that balances transportation efficiency with community disruption.
+
+What we’re optimizing
+- Assign each school to one of: 7:50, 8:40, or 9:30.
+- Minimize a combined cost:
+  1) Disruption cost: how much a school’s start time shifts from its current time, scaled by enrollment.
+  2) Transportation cost: how “peaky” the student distribution is across the three times (more students at the same time → higher cost).
+
+Data needed from you
+For each school:
+- School name
+- Level (PK, ES, MS, HS)
+- Enrollment
+- Current start time (HH:MM)
+- Any hard constraints (e.g., “PK cannot start at 7:50,” “HS should not start before 8:40,” “max shift 50 minutes,” etc.)
+
+Optional preferences
+- Relative importance: minimizing disruption vs. balancing transportation (e.g., 60/40, 50/50).
+- Grade-level preferences (e.g., favor later for high school, avoid too-early for PK/ES).
+- Any capacity or routing constraints (e.g., “we can support about X students per tier”).
+
+How we’ll score an assignment
+- Disruption cost:
+  - For each school i, shift minutes = absolute difference between current and assigned time.
+  - Cost_i = enrollment_i × f(shift minutes).
+  - f can be linear (minutes) or quadratic (minutes^2) to discourage big shifts. We typically start with linear.
+- Transportation cost:
+  - Compute students per tier: S_7:50, S_8:40, S_9:30.
+  - Ideal balance is total_students/3 each.
+  - Penalty = λ × [(S_7:50 − S_avg)^2 + (S_8:40 − S_avg)^2 + (S_9:30 − S_avg)^2].
+  - If you know an approximate capacity per tier, we can instead penalize only the amount above capacity.
+- Optional add-ons:
+  - Bonus/penalty for aligning with sleep science (e.g., penalize HS before 8:40, reward HS at 9:30).
+  - Hard constraints (forbidden times or max shift per school).
+
+How we’ll solve it
+- With 10 schools and 3 options each, there are 3^10 = 59,049 possible schedules—small enough to brute-force.
+- We can enumerate all assignments, compute the total cost, and pick the minimum.
+- We can also generate a few “frontier” schedules by varying λ (the weight on transportation balancing) to show trade-offs:
+  - Minimize disruption (low λ)
+  - Balanced (medium λ)
+  - Minimize peaking (high λ)
+
+What you’ll get back
+For each recommended schedule:
+- Assigned start time for each school
+- Number of schools and students in each tier
+- Total disruption minutes (enrollment-weighted), average and max shift
+- Students moving earlier vs later
+- Transportation balance metrics (e.g., deviation from equal distribution)
+- Any constraint violations (should be none if we set them as hard constraints)
+
+If you prefer a spreadsheet
+- Make a table with one row per school: name, level, enrollment, current start time, assigned start time (data validation: 7:50, 8:40, 9:30).
+- Add a “shift (minutes)” column = absolute new − current.
+- Disruption cost = enrollment × shift (or shift^2).
+- At the bottom, sum students by each assigned time.
+- Compute S_avg = total_students/3, then transportation penalty = λ × sum over tiers of (students − S_avg)^2.
+- Total cost = sum of disruption costs + transportation penalty.
+- Try a few different λ values and pick the option that best matches your priorities.
+
+Next step
+If you share your 10 schools with enrollment and current start times (plus any constraints or preferences), I can:
+- Run the optimization for a couple of λ settings,
+- Return 2–3 recommended schedules with the metrics above,
+- And explain the trade-offs so you can pick the best fit for your community.
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thanks for this clear breakdown! Here’s the information for the ten schools in our district:
+
+| School Name                              | Grade Level | Total Enrollment | Current Start  |
+|------------------------------------------|-------------|------------------|----------------|
+| Muir (John) PK                           | PK          | 242              | 9:30 AM        |
+| Ortega (Jose) PK                         | PK          | 399              | 9:20 AM        |
+| McCoppin (Frank) PK                      | PK          | 225              | 9:20 AM        |
+| Transition Training Center (Access)      | HS          | 5                | 8:00 AM        |
+| Balboa HS                                | HS          | 1226             | 8:15 AM        |
+| Galileo HS                               | HS          | 1851             | 8:00 AM        |
+| Everett MS                               | MS          | 709              | 8:00 AM        |
+| Lick (James) MS                          | MS          | 466              | 8:30 AM        |
+| Cobb (Dr William L) ES                   | ES          | 136              | 8:40 AM        |
+| Lawton K-8 (K-5)                         | K8          | 598              | 9:30 AM        |
+
+Standardized times are limited to 7:50 AM, 8:40 AM, or 9:30 AM. I don’t have any hard constraints (like PK forbidden from starting early), but would like to see options explained, including how much things change. I have a technical style and would appreciate data presented clearly in tables.
+
+Also, while I’d prefer to see Muir (John) PK start as early as possible, I understand our choice may affect the transportation metrics and overall shifts. 
+
+Can you show a couple of schedules, with metrics about average/min/max shift and number of students at each start time? I’m interested to see the options and compare what changes for our students and district.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Great—thanks for the clear data. Below are three concrete schedules you can compare. Each assigns every school to one of 7:50, 8:40, or 9:30, and reports disruption and transportation balance metrics.
+
+Conventions
+- Shift (minutes): positive = later, negative = earlier, relative to current start.
+- Students-per-tier: number of students assigned to each standardized start time.
+- Weighted average shift: enrollment-weighted average minutes shifted per student.
+
+Schedule A — Minimize disruption (nearest-tier choices)
+- Intent: Keep each school closest to its current time. Muir stays at 9:30.
+
+Per-school assignment
+School                                   | Level | Enroll | Current | New   | Shift (min)
+Muir (John) PK                           | PK    |   242  | 9:30    | 9:30  |     0
+Ortega (Jose) PK                         | PK    |   399  | 9:20    | 9:30  |    +10
+McCoppin (Frank) PK                      | PK    |   225  | 9:20    | 9:30  |    +10
+Transition Training Center (Access)      | HS    |     5  | 8:00    | 7:50  |    −10
+Balboa HS                                | HS    |  1226  | 8:15    | 8:40  |    +25
+Galileo HS                               | HS    |  1851  | 8:00    | 7:50  |    −10
+Everett MS                               | MS    |   709  | 8:00    | 7:50  |    −10
+Lick (James) MS                          | MS    |   466  | 8:30    | 8:40  |    +10
+Cobb (Dr William L) ES                   | ES    |   136  | 8:40    | 8:40  |     0
+Lawton K-8 (K-5)                         | K8    |   598  | 9:30    | 9:30  |     0
+
+Summary metrics
+- Students per tier (7:50 / 8:40 / 9:30): 2,565 / 1,828 / 1,464
+- Weighted average shift: 11.5 min (total weighted shift 67,200 min)
+- School shift (min/median/max): 0 / 10 / 25
+- Students earlier / later / unchanged: 2,565 / 2,316 / 976
+- Balance: ideal per tier ≈ 1,952 students; spread (max − min tier) = 1,101 students
+- Note: Transportation peaking at 7:50 is significant.
+
+Schedule B — Balanced tiers, with Muir earlier (recommended compromise)
+- Intent: Keep tiers very balanced for transportation, move Muir earlier to 8:40, limit large shifts to as few schools as possible.
+
+Per-school assignment
+School                                   | Level | Enroll | Current | New   | Shift (min)
+Muir (John) PK                           | PK    |   242  | 9:30    | 8:40  |    −50
+Ortega (Jose) PK                         | PK    |   399  | 9:20    | 9:30  |    +10
+McCoppin (Frank) PK                      | PK    |   225  | 9:20    | 9:30  |    +10
+Transition Training Center (Access)      | HS    |     5  | 8:00    | 7:50  |    −10
+Balboa HS                                | HS    |  1226  | 8:15    | 8:40  |    +25
+Galileo HS                               | HS    |  1851  | 8:00    | 7:50  |    −10
+Everett MS                               | MS    |   709  | 8:00    | 9:30  |    +90
+Lick (James) MS                          | MS    |   466  | 8:30    | 8:40  |    +10
+Cobb (Dr William L) ES                   | ES    |   136  | 8:40    | 7:50  |    −50
+Lawton K-8 (K-5)                         | K8    |   598  | 9:30    | 9:30  |     0
+
+Summary metrics
+- Students per tier (7:50 / 8:40 / 9:30): 1,992 / 1,934 / 1,931
+- Weighted average shift: 24.4 min (total weighted shift 142,820 min)
+- School shift (min/median/max): 0 / 10 / 90
+- Students earlier / later / unchanged: 2,234 / 3,025 / 598
+- Balance: ideal per tier ≈ 1,952; spread (max − min tier) = 61 students
+- Notes:
+  - Transportation load is very even.
+  - Muir moves earlier (−50). The largest single change is Everett (+90 to 9:30); if that’s too large, we can try an alternative trade-off.
+
+Schedule C — Extreme balance + teen-sleep emphasis + Muir earliest
+- Intent: Put large HS later and move Muir to the earliest tier (7:50). This maximizes balance and teen-sleep alignment, but causes substantial shifts.
+
+Per-school assignment
+School                                   | Level | Enroll | Current | New   | Shift (min)
+Muir (John) PK                           | PK    |   242  | 9:30    | 7:50  |   −100
+Ortega (Jose) PK                         | PK    |   399  | 9:20    | 7:50  |    −90
+McCoppin (Frank) PK                      | PK    |   225  | 9:20    | 8:40  |    −40
+Transition Training Center (Access)      | HS    |     5  | 8:00    | 7:50  |    −10
+Balboa HS                                | HS    |  1226  | 8:15    | 8:40  |    +25
+Galileo HS                               | HS    |  1851  | 8:00    | 9:30  |    +90
+Everett MS                               | MS    |   709  | 8:00    | 7:50  |    −10
+Lick (James) MS                          | MS    |   466  | 8:30    | 8:40  |    +10
+Cobb (Dr William L) ES                   | ES    |   136  | 8:40    | 9:30  |    +50
+Lawton K-8 (K-5)                         | K8    |   598  | 9:30    | 7:50  |   −100
+
+Summary metrics
+- Students per tier (7:50 / 8:40 / 9:30): 1,953 / 1,917 / 1,987
+- Weighted average shift: 58.9 min (total weighted shift 344,750 min)
+- School shift (min/median/max): 10 / 45 / 100
+- Students earlier / later / unchanged: 2,178 / 3,679 / 0
+- Balance: ideal per tier ≈ 1,952; spread (max − min tier) = 70 students
+- Notes:
+  - Transportation balance is strong and both HS end up later (8:40 and 9:30).
+  - Community disruption is high (many large shifts, including Muir −100 and Lawton −100).
+
+How to choose
+- If minimizing disruption is paramount, Schedule A is best, but it overloads 7:50.
+- If you want a strong transportation balance while moving Muir earlier, Schedule B is a solid compromise (recommended starting point). Only Everett makes a large shift; if that’s too much, we can instead:
+  - Keep Everett at 7:50 and move a different school to 9:30 (e.g., move Galileo to 9:30 and shift one or more PK/K-8 earlier to keep balance), or
+  - Keep Cobb at 8:40 and move a different small school earlier to 7:50 to fine-tune the balance.
+- If aligning HS later is a top priority and you can tolerate big changes, Schedule C shows what that looks like with excellent tier balance and Muir at the earliest tier.
+
+Would you like me to:
+- Tweak Schedule B to cap any single school’s shift (e.g., max 60 minutes)?
+- Add explicit weights (disruption vs. balance) and generate the optimal assignment?
+- Produce a spreadsheet you can edit, with formulas to recompute metrics as you adjust assignments?
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+def time_to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+curr = [time_to_minutes(t) for _,_,_,t in schools]
+
+tiers = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+sum_enroll = sum(s[2] for s in schools)
+sum_enroll
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+def time_to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+curr = [time_to_minutes(t) for _,_,_,t in schools]
+
+tiers = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+sum_enroll = sum(s[2] for s in schools)
+print(sum_enroll)
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Thank you for these options in such detail.
+
+Schedule A gives a very small average shift across schools, which is nice—but it keeps Muir at 9:30 AM. That’s later than I would like to see for our school. On top of that, it seems like quite a few students would be starting at the same time (7:50), which might not be great for transportation.
+
+Is it possible to see a schedule where Muir shifts to an earlier start time (ideally 7:50 AM)? It would also be important to get the number of students starting at the most populated tier below 1,950 if possible.
+
+Could you provide an option (in table form) where both those points are addressed? Thanks!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Great—yes. Below is a schedule that puts Muir (John) PK at 7:50 AM and keeps the tier loads very flat. One note up front:
+
+- It’s mathematically impossible to keep the most-populated tier below 1,950 students. Total enrollment is 5,857, so three tiers under 1,950 would cap total at 3 × 1,949 = 5,847 < 5,857. The best we can do is minimize the maximum tier. The schedule below achieves a provably tight maximum of 1,987 students.
+
+Proposed schedule (Muir at 7:50, tiers well-balanced)
+School | Level | Enroll | Current | New | Shift (min)
+Muir (John) PK | PK | 242 | 9:30 | 7:50 | -100
+Ortega (Jose) PK | PK | 399 | 9:20 | 7:50 | -90
+McCoppin (Frank) PK | PK | 225 | 9:20 | 7:50 | -90
+Transition Training Center (Access) | HS | 5 | 8:00 | 7:50 | -10
+Balboa HS | HS | 1226 | 8:15 | 8:40 | +25
+Galileo HS | HS | 1851 | 8:00 | 9:30 | +90
+Everett MS | MS | 709 | 8:00 | 8:40 | +40
+Lick (James) MS | MS | 466 | 8:30 | 7:50 | -40
+Cobb (Dr William L) ES | ES | 136 | 8:40 | 9:30 | +50
+Lawton K-8 (K-5) | K8 | 598 | 9:30 | 7:50 | -100
+
+Tier loads
+Tier | Schools in tier | Students
+7:50 | 6 | 1,935
+8:40 | 2 | 1,935
+9:30 | 2 | 1,987
+- Average per tier = 1,952.3; spread (max − min) = 1,987 − 1,935 = 52
+- Deviations from average: -17, -17, +35; sum of squared deviations = 1,803
+
+Disruption metrics
+- Total weighted minutes shifted: 391,250
+- Enrollment-weighted average shift per student: 66.8 minutes
+- School shift (min/median/max): 10 / 70 / 100 minutes
+- Students earlier / later / unchanged: 1,935 / 3,922 / 0
+
+Why this max (1,987) is tight
+- The largest single school is 1,851 (Galileo). If we try to keep every tier ≤ 1,950, the remaining two tiers must together hold 5,857 − 1,851 = 4,006 students, which is impossible with each < 1,950. Pairing Galileo with the smallest school (136) yields a tier of 1,987; the remaining two tiers can then be split 1,935 and 1,935—this minimizes the maximum tier to 1,987, which is what the schedule above achieves.
+
+Notes and options to tweak
+- This meets your priority to start Muir at 7:50 and keeps two tiers at 1,935 (below 1,950). The trade-off is several sizable earlier shifts (Muir and Lawton at −100; Ortega/McCoppin at −90).
+- If you’d like, I can:
+  - Cap any single-school shift (e.g., ≤60 minutes) and re-balance,
+  - Prefer later for HS (e.g., keep Galileo at 9:30 but soften early shifts elsewhere),
+  - Provide a spreadsheet version so you can try variants and see metrics update automatically.
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+Thanks for your work getting the new schedule balanced, and for explaining the numbers.
+
+I definitely appreciate that Muir is at 7:50 AM here, and the two smallest student tiers are each under 1,950, which is promising. However, the average shift across the district looks quite large (over an hour per student), which sets off some concerns from a disruption perspective.
+
+Ideally, we would find a way to keep Muir (John) PK with the earliest start possible, while also keeping the average change in start times for all schools to around 13.5 minutes or less if at all possible. I realize that may not be easy given the overall numbers.
+
+Would it be possible to try a schedule where the average shift per student is kept right at or below the 13.5 minute mark, even if it means Muir moves to a slightly later start? If you can send over a table with that, it would help me think through the best balance. Thank you!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+Short answer: With the average-shift cap at 13.5 minutes, Muir cannot move earlier than 9:30. Here’s why and a best-available schedule under that cap.
+
+Why Muir can’t be earlier under the 13.5-minute cap
+- The absolute-minimum average shift (everyone to their nearest tier) is 11.5 minutes (67,200 weighted minutes).
+- Your cap allows at most 79,070 weighted minutes (13.5 × 5,857 students).
+- Moving Muir from 9:30 to 8:40 adds 12,100 weighted minutes (242 × 50), which would push the total to ≈79,300 → average ≈13.54 minutes—over the cap.
+- There’s no way to “save” those 230 minutes elsewhere, because all other schools are already assigned at their minimum-shift tier except one tie (Balboa, 25 minutes either way), which doesn’t change total disruption.
+
+A schedule meeting the ≤13.5-minute average (with small nudge to balance tiers)
+- Approach: Keep everyone at nearest tier to minimize disruption, then make two small adjustments (within the remaining disruption “budget”) to slightly improve tier balance:
+  - Move the 5-student Transition Training Center from 7:50 to 8:40 (+150 weighted minutes).
+  - Move Cobb ES from 8:40 to 9:30 (+6,800 weighted minutes).
+
+Proposed schedule (avg shift ≈ 12.66 min)
+School | Level | Enroll | Current | New | Shift (min)
+Muir (John) PK | PK | 242 | 9:30 | 9:30 | 0
+Ortega (Jose) PK | PK | 399 | 9:20 | 9:30 | +10
+McCoppin (Frank) PK | PK | 225 | 9:20 | 9:30 | +10
+Transition Training Center (Access) | HS | 5 | 8:00 | 8:40 | +40
+Balboa HS | HS | 1226 | 8:15 | 8:40 | +25
+Galileo HS | HS | 1851 | 8:00 | 7:50 | -10
+Everett MS | MS | 709 | 8:00 | 7:50 | -10
+Lick (James) MS | MS | 466 | 8:30 | 8:40 | +10
+Cobb (Dr William L) ES | ES | 136 | 8:40 | 9:30 | +50
+Lawton K-8 (K-5) | K8 | 598 | 9:30 | 9:30 | 0
+
+Tier loads
+- 7:50: 2,560 students
+- 8:40: 1,697 students
+- 9:30: 1,600 students
+- Ideal per tier ≈ 1,952; spread (max − min) = 960
+
+Disruption metrics
+- Total weighted minutes shifted: 74,150
+- Enrollment-weighted average shift: 12.66 minutes
+- School shift (min/median/max): 0 / 10 / 50 minutes
+- Students earlier / later / unchanged: 2,560 / 2,457 / 840
+
+Notes and next steps
+- Under the 13.5-minute cap, Muir’s earliest feasible start is 9:30. If you’re willing to relax to ≈13.54 minutes, Muir can move to 8:40 (I can send that table).
+- Within the cap, tier balance can’t be improved much because the only large schools at 7:50 (Galileo, Everett) would each require big increases in disruption to move.
+- If you want, I can:
+  - Produce the “Muir at 8:40” version (average ≈ 13.54) and a few variants.
+  - Add constraints (e.g., max shift per school) and re-optimize.
+  - Deliver a spreadsheet so you can toggle assignments and see all metrics update.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+from datetime import datetime
+
+def time_to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+TIER_NAMES = ["7:50", "8:40", "9:30"]
+TIERS = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+n = len(schools)
+current = [time_to_minutes(t) for _,_,_,t in schools]
+weights = [en for _,_,en,_ in schools]
+ENROLL = sum(weights)
+ENROLL
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+TIER_NAMES = ["7:50", "8:40", "9:30"]
+TIERS = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+from itertools import product
+
+def time_to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+current = [time_to_minutes(t) for _,_,_,t in schools]
+weights = [en for _,_,en,_ in schools]
+ENROLL = sum(weights)
+
+best = None
+best_assignments = []
+
+# brute-force all 3^10 assignments, compute weighted avg shift and track those <=13.5
+threshold = 13.5
+
+solutions = []
+for choice in product(TIER_NAMES, repeat=len(schools)):
+    # compute weighted avg shift
+    total_shift = 0
+    tier_loads = {k:0 for k in TIER_NAMES}
+    for i, tier_name in enumerate(choice):
+        shift = abs(TIERS[tier_name] - current[i])
+        total_shift += weights[i]*shift
+        tier_loads[tier_name] += weights[i]
+    avg_shift = total_shift / ENROLL
+    if avg_shift <= threshold:
+        max_tier = max(tier_loads.values())
+        solutions.append((max_tier, avg_shift, total_shift, tier_loads, choice))
+
+len(solutions)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+TIER_NAMES = ["7:50", "8:40", "9:30"]
+TIERS = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+def time_to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+current = [time_to_minutes(t) for _,_,_,t in schools]
+weights = [en for _,_,en,_ in schools]
+ENROLL = sum(weights)
+
+# Compute per-school minimal shift and tier(s)
+import math
+mins = []
+for i,cur in enumerate(current):
+    dist = {name: abs(cur - TIERS[name]) for name in TIER_NAMES}
+    min_shift = min(dist.values())
+    best_tiers = [name for name,v in dist.items() if v==min_shift]
+    mins.append((i, min_shift, best_tiers))
+
+baseline_total = sum(weights[i]*mins[i][1] for i in range(len(schools)))
+baseline_avg = baseline_total/ENROLL
+
+# Baseline one concrete assignment: pick the earliest tier among ties
+assign_baseline = []
+for i,(idx,min_shift,best_tiers) in enumerate(mins):
+    # earliest tier among best
+    best_tiers_sorted = sorted(best_tiers, key=lambda n: TIERS[n])
+    assign = best_tiers_sorted[0]
+    assign_baseline.append(assign)
+
+# Compute tier loads for baseline
+loads_base = {k:0 for k in TIER_NAMES}
+for i,tier in enumerate(assign_baseline):
+    loads_base[tier] += weights[i]
+
+# Now force Muir to 8:40 and 7:50 and compute totals with others at their min
+idx_muir = 0
+# 8:40 case
+assign_840 = assign_baseline.copy()
+assign_840[idx_muir] = "8:40"
+# 7:50 case
+assign_750 = assign_baseline.copy()
+assign_750[idx_muir] = "7:50"
+
+def total_weighted_shift(assignment):
+    total = 0
+    for i,tier in enumerate(assignment):
+        total += weights[i]*abs(TIERS[tier]-current[i])
+    return total
+
+def loads(assignment):
+    L = {k:0 for k in TIER_NAMES}
+    for i,tier in enumerate(assignment):
+        L[tier]+=weights[i]
+    return L
+
+base_total = total_weighted_shift(assign_baseline)
+base_avg = base_total/ENROLL
+m840_total = total_weighted_shift(assign_840)
+m840_avg = m840_total/ENROLL
+m750_total = total_weighted_shift(assign_750)
+m750_avg = m750_total/ENROLL
+
+print("ENROLL", ENROLL)
+print("Baseline total, avg", base_total, base_avg)
+print("Baseline loads", loads_base)
+print("Muir->8:40 total, avg", m840_total, m840_avg)
+print("Muir->7:50 total, avg", m750_total, m750_avg)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Brute-force search for schedule with weighted avg shift <= 13.5 minutes
+# Earliest possible for Muir; among those, minimize max tier load, then balance.
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+TIER_NAMES = ["7:50", "8:40", "9:30"]
+TIERS = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+from itertools import product
+
+# helpers
+
+def time_to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+def minutes_to_str(m):
+    sign = "-" if m < 0 else ""
+    mm = abs(m)
+    return f"{sign}{mm}"
+
+current = [time_to_minutes(t) for _,_,_,t in schools]
+weights = [en for _,_,en,_ in schools]
+ENROLL = sum(weights)
+
+# Enumerate all assignments
+threshold = 13.5
+solutions = []
+for choice in product(TIER_NAMES, repeat=len(schools)):
+    total_shift = 0
+    tier_loads = {k:0 for k in TIER_NAMES}
+    shifts = []
+    for i, tier_name in enumerate(choice):
+        shift = TIERS[tier_name] - current[i]  # signed
+        total_shift += weights[i]*abs(shift)
+        tier_loads[tier_name] += weights[i]
+        shifts.append(shift)
+    avg_shift = total_shift / ENROLL
+    if avg_shift <= threshold:
+        max_tier = max(tier_loads.values())
+        # balance metric: sum of squared deviations from equal split
+        avg_load = ENROLL/3
+        ssq = sum((tier_loads[k]-avg_load)**2 for k in TIER_NAMES)
+        solutions.append((choice, avg_shift, total_shift, tier_loads, shifts, max_tier, ssq))
+
+# Partition by Muir's assigned time and select best with earliest Muir available
+idx_muir = 0
+best_by_muir = {}
+for target in ["7:50", "8:40", "9:30"]:
+    candidates = [s for s in solutions if s[0][idx_muir]==target]
+    if candidates:
+        # sort by (max_tier, ssq, total_shift)
+        candidates.sort(key=lambda x: (x[5], x[6], x[2]))
+        best_by_muir[target] = candidates[0]
+
+print("Total enrollment:", ENROLL)
+print("Number of solutions with avg <= 13.5:", len(solutions))
+print("Best options by Muir time (if any):")
+for t in ["7:50","8:40","9:30"]:
+    if t in best_by_muir:
+        choice, avg_shift, total_shift, tier_loads, shifts, max_tier, ssq = best_by_muir[t]
+        print(f"Muir {t}: avg={avg_shift:.2f} max_tier={max_tier} tier_loads={tier_loads} ssq={ssq:.1f}")
+
+# Pick the earliest available Muir tier
+chosen_tier = None
+for t in ["7:50","8:40","9:30"]:
+    if t in best_by_muir:
+        chosen_tier = t
+        break
+
+print("Chosen Muir tier:", chosen_tier)
+choice, avg_shift, total_shift, tier_loads, shifts, max_tier, ssq = best_by_muir[chosen_tier]
+
+# Build per-school table
+rows = []
+for i,(name,level,enroll,cur_str) in enumerate(schools):
+    new = choice[i]
+    signed_shift = TIERS[new]-time_to_minutes(cur_str)
+    rows.append((name, level, enroll, cur_str, new, signed_shift))
+
+# Compute per-school absolute shifts for summary
+abs_shifts = [abs(s) for s in shifts]
+min_shift = min(abs_shifts)
+max_shift = max(abs_shifts)
+median_shift = sorted(abs_shifts)[len(abs_shifts)//2]
+
+# Count earlier/later/unchanged students
+earlier = sum(weights[i] for i,s in enumerate(shifts) if s<0)
+unchanged = sum(weights[i] for i,s in enumerate(shifts) if s==0)
+later = ENROLL - earlier - unchanged
+
+# Print results
+print("\nPer-school assignment:")
+for r in rows:
+    name, level, enroll, cur, new, s = r
+    print(f"{name} | {level} | {enroll} | {cur} | {new} | {s:+d} min")
+
+print("\nTier loads:")
+for k in TIER_NAMES:
+    print(k, tier_loads[k])
+
+print("\nSummary metrics:")
+print(f"Weighted average shift: {avg_shift:.2f} min (total {int(total_shift)} min)")
+print(f"School shift (min/median/max): {min_shift} / {median_shift} / {max_shift} min")
+print(f"Students earlier / later / unchanged: {earlier} / {later} / {unchanged}")
+print(f"Max tier size: {max_tier}")
+avg_load = ENROLL/3
+spread = max_tier - min(tier_loads.values())
+print(f"Ideal per tier = {avg_load:.1f}; spread (max - min) = {spread}")
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Search for schedules with weighted average shift <= 13.5 min
+# Prefer earliest Muir time; among those, minimize max tier load, then balance, then total shift.
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+TIER_NAMES = ["7:50", "8:40", "9:30"]
+TIERS = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+from itertools import product
+
+# helpers
+
+def time_to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+current = [time_to_minutes(t) for _,_,_,t in schools]
+weights = [en for _,_,en,_ in schools]
+ENROLL = sum(weights)
+
+threshold = 13.5
+solutions = []
+for choice in product(TIER_NAMES, repeat=len(schools)):
+    total_shift = 0
+    tier_loads = {k:0 for k in TIER_NAMES}
+    shifts = []
+    for i, tier_name in enumerate(choice):
+        shift = TIERS[tier_name] - current[i]  # signed
+        total_shift += weights[i]*abs(shift)
+        tier_loads[tier_name] += weights[i]
+        shifts.append(shift)
+    avg_shift = total_shift / ENROLL
+    if avg_shift <= threshold:
+        max_tier = max(tier_loads.values())
+        avg_load = ENROLL/3
+        ssq = sum((tier_loads[k]-avg_load)**2 for k in TIER_NAMES)
+        solutions.append((choice, avg_shift, total_shift, tier_loads, shifts, max_tier, ssq))
+
+idx_muir = 0
+best_by_muir = {}
+for target in ["7:50", "8:40", "9:30"]:
+    candidates = [s for s in solutions if s[0][idx_muir]==target]
+    if candidates:
+        candidates.sort(key=lambda x: (x[5], x[6], x[2]))
+        best_by_muir[target] = candidates[0]
+
+print("Total enrollment:", ENROLL)
+print("Solutions with avg <= 13.5:", len(solutions))
+for t in ["7:50","8:40","9:30"]:
+    if t in best_by_muir:
+        choice, avg_shift, total_shift, tier_loads, shifts, max_tier, ssq = best_by_muir[t]
+        print(f"Muir {t}: avg={avg_shift:.2f}, max_tier={max_tier}, tier_loads={tier_loads}, ssq={ssq:.1f}")
+
+# pick earliest available Muir tier satisfying avg<=13.5
+chosen_tier = None
+for t in ["7:50","8:40","9:30"]:
+    if t in best_by_muir:
+        chosen_tier = t
+        break
+
+print("Chosen Muir tier:", chosen_tier)
+choice, avg_shift, total_shift, tier_loads, shifts, max_tier, ssq = best_by_muir[chosen_tier]
+
+# Build per-school table
+rows = []
+for i,(name,level,enroll,cur) in enumerate(schools):
+    new = choice[i]
+    signed = TIERS[new]-time_to_minutes(cur)
+    rows.append((name, level, enroll, cur, new, signed))
+
+# Summary
+abs_shifts = [abs(s) for s in shifts]
+min_shift = min(abs_shifts)
+median_shift = sorted(abs_shifts)[len(abs_shifts)//2]
+max_shift = max(abs_shifts)
+
+# earlier/later/unchanged counts
+earlier = sum(weights[i] for i,s in enumerate(shifts) if s<0)
+unchanged = sum(weights[i] for i,s in enumerate(shifts) if s==0)
+later = ENROLL - earlier - unchanged
+
+print("\nPer-school:")
+for r in rows:
+    print(f"{r[0]} | {r[1]} | {r[2]} | {r[3]} | {r[4]} | {r[5]:+d} min")
+
+print("\nTier loads:")
+for k in TIER_NAMES:
+    print(k, tier_loads[k])
+
+print("\nSummary:")
+print(f"Weighted average shift: {avg_shift:.2f} min (total {int(total_shift)} min)")
+print(f"School shift (min/median/max): {min_shift} / {median_shift} / {max_shift} min")
+print(f"Students earlier / later / unchanged: {earlier} / {later} / {unchanged}")
+print(f"Max tier size: {max_tier}")
+spread = max_tier - min(tier_loads.values())
+print(f"Ideal per tier = {ENROLL/3:.1f}; spread (max-min) = {spread}")
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+Thanks for running those numbers so carefully.
+
+It sounds like, within the average-shift cap of 13.5 minutes, it isn’t currently possible to move Muir earlier than 9:30 AM—and that even with a small nudge to balance tiers, the largest group is still above 1,950, so that benchmark isn’t met either. I do see that this option keeps disruption very low, but in this setup, my top priority (earlier start for Muir) completely drops out.
+
+To be thorough, could you show me the version where Muir moves to 8:40 AM and the district average shift is as close to 13.5 minutes as possible, even if it’s slightly over? Please provide the full schedule for that scenario so I can review the tradeoff.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 5):
+----------------------------------------
+Absolutely—here’s the minimum-disruption schedule that sets Muir (John) PK to 8:40 AM while keeping the districtwide weighted average shift as close to 13.5 minutes as possible. This is the optimal (lowest-average-shift) assignment under the constraint “Muir at 8:40.” The resulting average is ≈13.54 minutes.
+
+Proposed schedule (Muir at 8:40; minimum possible average shift)
+School | Level | Enroll | Current | New | Shift (min)
+Muir (John) PK | PK | 242 | 9:30 | 8:40 | -50
+Ortega (Jose) PK | PK | 399 | 9:20 | 9:30 | +10
+McCoppin (Frank) PK | PK | 225 | 9:20 | 9:30 | +10
+Transition Training Center (Access) | HS | 5 | 8:00 | 7:50 | -10
+Balboa HS | HS | 1226 | 8:15 | 8:40 | +25
+Galileo HS | HS | 1851 | 8:00 | 7:50 | -10
+Everett MS | MS | 709 | 8:00 | 7:50 | -10
+Lick (James) MS | MS | 466 | 8:30 | 8:40 | +10
+Cobb (Dr William L) ES | ES | 136 | 8:40 | 8:40 | 0
+Lawton K-8 (K-5) | K8 | 598 | 9:30 | 9:30 | 0
+
+Tier loads
+- 7:50: 2,565 students
+- 8:40: 2,070 students
+- 9:30: 1,222 students
+- Ideal per tier ≈ 1,952; spread (max − min) = 2,565 − 1,222 = 1,343
+
+Disruption metrics
+- Total weighted minutes shifted: 79,300
+- Enrollment-weighted average shift: 13.54 minutes
+- School shift (min/median/max): 0 / 10 / 50 minutes
+- Students earlier / later / unchanged: 2,807 / 2,316 / 734
+
+Notes
+- This schedule is provably the minimum possible average shift with Muir fixed at 8:40. The only tie in “nearest tier” is Balboa (±25 min either 7:50 or 8:40); choosing either does not change the average—keeping Balboa at 8:40 avoids making 7:50 even peakier.
+- Improving tier balance from here would require moving a large school (e.g., Everett or Galileo) off its nearest tier, which quickly increases the average shift far above 13.5 minutes.
+
+If you’d like, I can:
+- Show a slightly more balanced variant (accepting a higher average, e.g., ~14–15 minutes),
+- Or generate a small set of frontier options that trade average shift vs. tier balance, all keeping Muir at 8:40.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+TIER_NAMES = ["7:50", "8:40", "9:30"]
+TIERS = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+from itertools import product
+
+def time_to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+current = [time_to_minutes(t) for _,_,_,t in schools]
+weights = [en for _,_,en,_ in schools]
+ENROLL = sum(weights)
+
+# baseline nearest-tier assignment (tie -> choose 8:40 for Balboa as in Schedule A)
+# find nearest tier(s)
+nearest = []
+for i,cur in enumerate(current):
+    ds = {n: abs(TIERS[n]-cur) for n in TIER_NAMES}
+    minv = min(ds.values())
+    best = [n for n,v in ds.items() if v==minv]
+    # choose earliest among ties EXCEPT for Balboa we'll pick 8:40 like Schedule A
+    if len(best)>1:
+        # detect Balboa index
+        if schools[i][0]=="Balboa HS":
+            if "8:40" in best:
+                chosen = "8:40"
+            else:
+                chosen = sorted(best, key=lambda n: TIERS[n])[0]
+        else:
+            chosen = sorted(best, key=lambda n: TIERS[n])[0]
+    else:
+        chosen = best[0]
+    nearest.append(chosen)
+
+# function to compute metrics
+
+def metrics(assignment):
+    total_shift = 0
+    tier_loads = {k:0 for k in TIER_NAMES}
+    shifts = []
+    for i,tier in enumerate(assignment):
+        s = TIERS[tier]-current[i]
+        shifts.append(s)
+        total_shift += weights[i]*abs(s)
+        tier_loads[tier] += weights[i]
+    avg_shift = total_shift/ENROLL
+    earlier = sum(weights[i] for i,s in enumerate(shifts) if s<0)
+    unchanged = sum(weights[i] for i,s in enumerate(shifts) if s==0)
+    later = ENROLL-earlier-unchanged
+    abs_shifts = [abs(s) for s in shifts]
+    min_s = min(abs_shifts)
+    med_s = sorted(abs_shifts)[len(abs_shifts)//2]
+    max_s = max(abs_shifts)
+    return {
+        "total": total_shift,
+        "avg": avg_shift,
+        "tier": tier_loads,
+        "shifts": shifts,
+        "earlier": earlier,
+        "later": later,
+        "unchanged": unchanged,
+        "min": min_s,
+        "median": med_s,
+        "max": max_s,
+    }
+
+base = metrics(nearest)
+
+# Now force Muir (index 0) to 8:40, keep others at nearest to minimize total
+muir_840 = nearest.copy()
+muir_840[0] = "8:40"
+res_840 = metrics(muir_840)
+
+# For completeness, find the globally minimal total shift with Muir at 8:40 by brute force
+best = None
+best_assign = None
+for choice in product(TIER_NAMES, repeat=len(schools)):
+    if choice[0] != "8:40":
+        continue
+    # compute total
+    total = 0
+    for i,tier in enumerate(choice):
+        total += weights[i]*abs(TIERS[tier]-current[i])
+        # early exit if already worse than current best
+        if best is not None and total>=best:
+            break
+    else:
+        if best is None or total<best:
+            best = total
+            best_assign = choice
+
+best_metrics = metrics(best_assign)
+
+print("Total enrollment:", ENROLL)
+print("Baseline avg shift:", base["avg"], "total:", base["total"], "tiers:", base["tier"]) 
+print("Nearest + Muir->8:40 avg:", res_840["avg"], "total:", res_840["total"], "tiers:", res_840["tier"]) 
+print("Best with Muir 8:40 avg:", best_metrics["avg"], "total:", best_metrics["total"], "tiers:", best_metrics["tier"]) 
+
+# Show per-school for the best assignment
+for i,(name,level,en,cur) in enumerate(schools):
+    new = best_assign[i]
+    signed = TIERS[new]-time_to_minutes(cur)
+    print(f"{name} | {level} | {en} | {cur} | {new} | {signed:+d} min")
+
+[Tool Call] `PythonREPL` invoked with the following arguments: def time_to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+TIER_NAMES = ["7:50", "8:40", "9:30"]
+TIERS = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+from itertools import product
+
+current = [time_to_minutes(t) for _,_,_,t in schools]
+weights = [en for _,_,en,_ in schools]
+ENROLL = sum(weights)
+
+# baseline nearest-tier assignment (tie -> choose 8:40 for Balboa as in Schedule A)
+nearest = []
+for i,cur in enumerate(current):
+    ds = {n: abs(TIERS[n]-cur) for n in TIER_NAMES}
+    minv = min(ds.values())
+    best = [n for n,v in ds.items() if v==minv]
+    if len(best)>1:
+        if schools[i][0]=="Balboa HS":
+            chosen = "8:40" if "8:40" in best else sorted(best, key=lambda n: TIERS[n])[0]
+        else:
+            chosen = sorted(best, key=lambda n: TIERS[n])[0]
+    else:
+        chosen = best[0]
+    nearest.append(chosen)
+
+# function to compute metrics
+
+def metrics(assignment):
+    total_shift = 0
+    tier_loads = {k:0 for k in TIER_NAMES}
+    shifts = []
+    for i,tier in enumerate(assignment):
+        s = TIERS[tier]-current[i]
+        shifts.append(s)
+        total_shift += weights[i]*abs(s)
+        tier_loads[tier] += weights[i]
+    avg_shift = total_shift/ENROLL
+    earlier = sum(weights[i] for i,s in enumerate(shifts) if s<0)
+    unchanged = sum(weights[i] for i,s in enumerate(shifts) if s==0)
+    later = ENROLL-earlier-unchanged
+    abs_shifts = [abs(s) for s in shifts]
+    min_s = min(abs_shifts)
+    med_s = sorted(abs_shifts)[len(abs_shifts)//2]
+    max_s = max(abs_shifts)
+    return {
+        "total": total_shift,
+        "avg": avg_shift,
+        "tier": tier_loads,
+        "shifts": shifts,
+        "earlier": earlier,
+        "later": later,
+        "unchanged": unchanged,
+        "min": min_s,
+        "median": med_s,
+        "max": max_s,
+    }
+
+base = metrics(nearest)
+
+# Now force Muir (index 0) to 8:40, keep others at nearest
+muir_840 = nearest.copy()
+muir_840[0] = "8:40"
+res_840 = metrics(muir_840)
+
+# Find the globally minimal total shift with Muir at 8:40 by brute force
+best = None
+best_assign = None
+for choice in product(TIER_NAMES, repeat=len(schools)):
+    if choice[0] != "8:40":
+        continue
+    total = 0
+    for i,tier in enumerate(choice):
+        total += weights[i]*abs(TIERS[tier]-current[i])
+        if best is not None and total>=best:
+            break
+    else:
+        if best is None or total<best:
+            best = total
+            best_assign = choice
+
+best_metrics = metrics(best_assign)
+
+print("Total enrollment:", ENROLL)
+print("Baseline avg shift:", base["avg"], "total:", base["total"], "tiers:", base["tier"]) 
+print("Nearest + Muir->8:40 avg:", res_840["avg"], "total:", res_840["total"], "tiers:", res_840["tier"]) 
+print("Best with Muir 8:40 avg:", best_metrics["avg"], "total:", best_metrics["total"], "tiers:", best_metrics["tier"]) 
+
+for i,(name,level,en,cur) in enumerate(schools):
+    new = best_assign[i]
+    signed = TIERS[new]-time_to_minutes(cur)
+    print(f"{name} | {level} | {en} | {cur} | {new} | {signed:+d} min")
+
+[Tool Call] `PythonREPL` invoked with the following arguments: def time_to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Re-run after defining helper
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+TIER_NAMES = ["7:50", "8:40", "9:30"]
+TIERS = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+from itertools import product
+
+current = [time_to_minutes(t) for _,_,_,t in schools]
+weights = [en for _,_,en,_ in schools]
+ENROLL = sum(weights)
+
+nearest = []
+for i,cur in enumerate(current):
+    ds = {n: abs(TIERS[n]-cur) for n in TIER_NAMES}
+    minv = min(ds.values())
+    best = [n for n,v in ds.items() if v==minv]
+    if len(best)>1:
+        if schools[i][0]=="Balboa HS":
+            chosen = "8:40" if "8:40" in best else sorted(best, key=lambda n: TIERS[n])[0]
+        else:
+            chosen = sorted(best, key=lambda n: TIERS[n])[0]
+    else:
+        chosen = best[0]
+    nearest.append(chosen)
+
+
+def metrics(assignment):
+    total_shift = 0
+    tier_loads = {k:0 for k in TIER_NAMES}
+    shifts = []
+    for i,tier in enumerate(assignment):
+        s = TIERS[tier]-current[i]
+        shifts.append(s)
+        total_shift += weights[i]*abs(s)
+        tier_loads[tier] += weights[i]
+    avg_shift = total_shift/ENROLL
+    earlier = sum(weights[i] for i,s in enumerate(shifts) if s<0)
+    unchanged = sum(weights[i] for i,s in enumerate(shifts) if s==0)
+    later = ENROLL-earlier-unchanged
+    abs_shifts = [abs(s) for s in shifts]
+    min_s = min(abs_shifts)
+    med_s = sorted(abs_shifts)[len(abs_shifts)//2]
+    max_s = max(abs_shifts)
+    return {
+        "total": total_shift,
+        "avg": avg_shift,
+        "tier": tier_loads,
+        "shifts": shifts,
+        "earlier": earlier,
+        "later": later,
+        "unchanged": unchanged,
+        "min": min_s,
+        "median": med_s,
+        "max": max_s,
+    }
+
+muir_840_best_total = None
+muir_840_best_assign = None
+for choice in product(TIER_NAMES, repeat=len(schools)):
+    if choice[0] != "8:40":
+        continue
+    total = 0
+    for i,tier in enumerate(choice):
+        total += weights[i]*abs(TIERS[tier]-current[i])
+        if muir_840_best_total is not None and total>=muir_840_best_total:
+            break
+    else:
+        muir_840_best_total = total
+        muir_840_best_assign = choice
+
+best_metrics = metrics(muir_840_best_assign)
+print("Best with Muir 8:40 avg:", best_metrics["avg"], "total:", best_metrics["total"], "tiers:", best_metrics["tier"]) 
+
+for i,(name,level,en,cur) in enumerate(schools):
+    new = muir_840_best_assign[i]
+    signed = TIERS[new]-time_to_minutes(cur)
+    print(f"{name} | {level} | {en} | {cur} | {new} | {signed:+d} min")

@@ -1,0 +1,1240 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hi there! I'm a transportation coordinator at McCoppin (Frank) PK, and I'm working on figuring out new start times for all the schools in the San Francisco Unified School District. We have a mix of schools, including pre-K, elementary, middle, high school, and a K-8, each with different enrollment numbers and current start times.
+
+We're supposed to switch all our schools onto only three possible start times: 7:50 AM, 8:40 AM, or 9:30 AM. From what I understand, it'd be great if we can keep transportation simple (by not having huge numbers of students starting all at once), but it's also helpful to avoid major shifts from each school's current schedule—especially for families and staff who are already used to the usual times.
+
+I have a list here of the schools, their grades, how many kids go there, and when they start currently. I can give you all that info if it helps. What would be a good way to get a draft schedule together that balances keeping transportation costs in check and not messing with people's routines too much?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Great—this is exactly the kind of problem where a simple, transparent optimization approach helps you get to a solid draft fast and gives you levers to tweak. Here’s a practical way to build a draft 3-tier schedule that balances bus efficiency with minimal disruption.
+
+What you’ll need for each school
+- School name
+- Grade span (Pre-K, K-5, 6-8, 9-12, K-8)
+- Enrollment
+- Current bell time (minutes past midnight or hh:mm)
+- Estimated bus ridership (if you don’t have this, we can estimate using a % by grade span and neighborhood)
+- Optional but helpful: neighborhood/region, Title I/FRPM %, afterschool partners’ constraints, any time windows that are not feasible
+
+Guardrails to set up front
+- Allowed times: 7:50, 8:40, 9:30.
+- Reasonable defaults (customize if your policy differs):
+  - Pre-K: avoid 7:50 if possible.
+  - Elementary (K-5): prefer 8:40 or 9:30.
+  - Middle/High: prefer 8:40 or 9:30; allow 7:50 only if needed for balance.
+  - K-8: pick one time for the whole school; prefer not to split.
+- Family impact: try to keep shifts ≤ 50 minutes; flag any school > 50 minutes for review.
+- Equity: ensure early starts aren’t disproportionately concentrated among high-need schools.
+
+How to frame the problem (simple optimization)
+- Decision: assign each school to one of {7:50, 8:40, 9:30}.
+- Objective: minimize a weighted sum of:
+  - Schedule change penalty: enrollment-weighted absolute shift in minutes from current start time. Example: 1 point per student per 10 minutes of shift.
+  - Tier load imbalance: difference between each tier’s total bus ridership and the target (total riders ÷ 3). Example: 2–3 points per rider above target to strongly encourage balance.
+  - Optional penalties: grade-span preference violations; equity weights to avoid clustering early times at high-need schools.
+
+- Constraints:
+  - Every school assigned exactly one tier.
+  - Respect grade-based guardrails (e.g., Pre-K not at 7:50 unless necessary).
+  - K-8 moves as one.
+  - Optional: keep feeder/affiliated schools aligned within one tier to help families.
+
+A quick, practical algorithm (works well for a first draft)
+1) Nearest-tier seed:
+   - Assign each school to the tier closest to its current start time (respecting guardrails).
+2) Compute tier loads:
+   - Sum estimated bus riders in each tier; compute target = total riders ÷ 3.
+3) Rebalance to targets:
+   - If a tier is over target by more than, say, 5–10%, move schools from that tier to the underloaded tier with the smallest added penalty:
+     - Prefer moves that cause the smallest schedule shift.
+     - Prefer moves that align with grade-span preferences.
+     - Avoid creating new guardrail violations.
+   - Iterate until all tiers are within tolerance.
+4) Sanity checks:
+   - Count schools shifting > 30 and > 50 minutes; flag for review.
+   - Check that Pre-K/Elem aren’t overrepresented at 7:50.
+   - Check geographic spread so one area isn’t all on the same tier (helps deadhead and bus reuse).
+5) Validate operationally:
+   - Ensure the 50-minute spacing supports your typical route cycle time + staging (arrival 10–15 minutes before bell).
+   - If your average cycle needs >50 minutes, consider reserving a few schools that dismiss earlier or are closer to yards on the first tier to make turnarounds reliable.
+
+How to estimate bus demand if you don’t have it
+- Use multipliers by grade span and neighborhood: for example, Pre-K 30–40%, Elem 20–30%, Middle 20–30%, High 10–20% of enrollment riding, adjusted by historic take-up, walkability, and transit access.
+- Or start with a simple proxy: riders = enrollment × default % by grade span; refine later with your route/manifest data.
+
+What “good” looks like in the first draft
+- Tier rider totals within ±5–10% of the target.
+- Most schools shift ≤ 30 minutes; very few > 50 minutes.
+- Pre-K/Elementary mostly on 8:40 or 9:30; HS/Middle mostly 8:40 or 9:30, with 7:50 used sparingly to balance.
+- Geographic balance across tiers to reduce deadhead.
+- A short, prioritized list of exceptions for stakeholder review (e.g., schools that would be heavily impacted).
+
+Deliverables you’ll get from this approach
+- Assigned start time per school.
+- Metrics: total and average shift, distribution of shifts, tier rider totals and deviations, list of guardrail exceptions.
+- “Move list” of schools that changed more than 30 or 50 minutes, with reasons.
+
+If you share your data
+- Paste or upload a simple table with columns: School, Grades, Enrollment, CurrentStart, EstRiders (optional), FRPM% (optional), Region (optional).
+- I can run the draft assignment using the nearest-tier-then-rebalance method and return:
+  - A proposed tier for each school,
+  - Summary metrics,
+  - A short list of suggested swaps if you want to optimize for different weights (e.g., prioritize minimizing disruption even more).
+
+We can also iterate with alternative weightings (e.g., tighter equity constraints, stronger penalty for shifting K-5) and compare scenarios A/B/C so you can choose the best trade-off for cost vs. disruption.
+
+If you’d like, go ahead and share your list and any hard constraints (e.g., “these 5 schools cannot be at 7:50”). I’ll produce a draft schedule and the summary metrics.
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thanks for this—it actually lines up really well with what we've already got. I can absolutely share the key stats for all 10 schools to make things simple. Here’s what I have for our district right now:
+
+| School Name                          | Grade Level | Enrollment | Current Start |
+|---------------------------------------|-------------|------------|--------------|
+| Muir (John) PK                       | PK          | 242        | 9:30 AM      |
+| Ortega (Jose) PK                     | PK          | 399        | 9:20 AM      |
+| McCoppin (Frank) PK                  | PK          | 225        | 9:20 AM      |
+| Transition Training Center (Access)   | HS          | 5          | 8:00 AM      |
+| Balboa HS                            | HS          | 1226       | 8:15 AM      |
+| Galileo HS                           | HS          | 1851       | 8:00 AM      |
+| Everett MS                           | MS          | 709        | 8:00 AM      |
+| Lick (James) MS                      | MS          | 466        | 8:30 AM      |
+| Cobb (Dr William L) ES               | ES          | 136        | 8:40 AM      |
+| Lawton K-8 (K-5)                     | K8          | 598        | 9:30 AM      |
+
+District start time options: 7:50, 8:40, or 9:30.
+
+A couple of extra notes:
+- I don’t have estimated ridership, but with these numbers you can at least tell if there’s a huge surge at a certain start time.
+- We don’t have any official hard restrictions for these 10, but it’d probably be good not to send the smallest pre-Ks off at 7:50 unless there’s just no way around it.
+
+If you could try setting up a draft schedule that keeps buses from crowding up, while not shaking up everyone’s clock too badly, I’d love to see it! And for McCoppin—starting as early as we can would be helpful if it doesn’t throw everything else off.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+This is a nice-sized set to balance. I used a simple “nearest tier, then rebalance by estimated riders” approach, with proxy ridership rates to reflect that HS has lower bus take-up than PK/ES/MS:
+
+Assumed rider rates (can tweak): PK 35%, ES 25%, MS 25%, HS 18%, K-8 25%.
+Target riders per tier ≈ 1,337 ÷ 3 ≈ 446.
+
+Draft schedule (balanced and low-disruption)
+- 7:50 AM
+  - Everett MS (shift -10 min)
+  - Balboa HS (shift -25)
+  - Transition Training Center (Access) (shift -10)
+  - Cobb ES (shift -50)
+  - Approx riders ≈ 433; Enrollment starting ≈ 2,076
+- 8:40 AM
+  - Galileo HS (shift +40)
+  - Lick (James) MS (shift +10)
+  - Approx riders ≈ 450; Enrollment starting ≈ 2,317
+- 9:30 AM
+  - Muir (John) PK (shift 0)
+  - Ortega (Jose) PK (shift +10)
+  - McCoppin (Frank) PK (shift +10)
+  - Lawton K-8 (K-5) (shift 0)
+  - Approx riders ≈ 454; Enrollment starting ≈ 1,464
+
+Why this works
+- Bus demand balance (by riders): 433 / 450 / 454 vs target 446 (deviation -13 / +4 / +8), well within a ±10% tolerance.
+- Disruption: 7 of 10 schools shift ≤10 minutes; 2 shift 25–40; 1 shifts 50 (Cobb). No shifts >50 minutes.
+- Guardrails: No PK at 7:50; K-8 kept whole; early tier dominated by MS/HS; ES mostly later.
+
+Regarding McCoppin starting earlier
+- In the draft above, McCoppin stays at 9:30 (+10). To move McCoppin earlier without blowing up balance, the cleanest swap is:
+  - Move McCoppin to 8:40 (shift -40), and move Lick MS to 9:30 (shift +60).
+  - New riders by tier ≈ 399 / 446 / 492 if we also keep Cobb at 8:40; still acceptable but creates one 60-minute shift (Lick).
+- If you’d prefer to avoid that 60-minute shift, keeping McCoppin at 9:30 is the least-disruptive, best-balanced option.
+
+Optional tweak (if you’d rather not early-start an elementary)
+- Move Cobb ES to 9:30 instead of 7:50:
+  - 7:50 ≈ 399 riders; 8:40 ≈ 450; 9:30 ≈ 488.
+  - Cobb shifts +50 (later) instead of -50 (earlier).
+
+Next steps
+- Confirm which trade-off you prefer:
+  1) Keep the primary draft (best balance, minimal disruption; McCoppin stays 9:30), or
+  2) Move McCoppin to 8:40 and accept Lick to 9:30 (+60), or
+  3) Keep the primary draft but move Cobb to 9:30 to avoid early-starting an ES (slightly less balanced).
+- If you have better local rider rates (e.g., HS at 15% or PK at 40%), I can re-run the balance quickly and adjust the assignments.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir PK", 242, "PK", "9:30"),
+    ("Ortega PK", 399, "PK", "9:20"),
+    ("McCoppin PK", 225, "PK", "9:20"),
+    ("Transition Training Center", 5, "HS", "8:00"),
+    ("Balboa HS", 1226, "HS", "8:15"),
+    ("Galileo HS", 1851, "HS", "8:00"),
+    ("Everett MS", 709, "MS", "8:00"),
+    ("Lick MS", 466, "MS", "8:30"),
+    ("Cobb ES", 136, "ES", "8:40"),
+    ("Lawton K-8 (K-5)", 598, "K8", "9:30"),
+]
+print(sum(s[1] for s in schools))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from datetime import datetime
+
+def to_min(t):
+    return int(datetime.strptime(t, "%H:%M").hour*60 + datetime.strptime(t, "%H:%M").minute)
+
+allowed = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+schools = [
+    ("Muir (John) PK", 242, "PK", "09:30"),
+    ("Ortega (Jose) PK", 399, "PK", "09:20"),
+    ("McCoppin (Frank) PK", 225, "PK", "09:20"),
+    ("Transition Training Center (Access)", 5, "HS", "08:00"),
+    ("Balboa HS", 1226, "HS", "08:15"),
+    ("Galileo HS", 1851, "HS", "08:00"),
+    ("Everett MS", 709, "MS", "08:00"),
+    ("Lick (James) MS", 466, "MS", "08:30"),
+    ("Cobb (Dr William L) ES", 136, "ES", "08:40"),
+    ("Lawton K-8 (K-5)", 598, "K8", "09:30"),
+]
+
+# Grade multipliers for rider estimation
+mult = {"PK": 0.35, "ES": 0.25, "MS": 0.25, "HS": 0.18, "K8": 0.25}
+
+# nearest-tier seed (respecting that PK prefer not 7:50)
+seed = []
+for name,enr,gr,cur in schools:
+    curm = to_min(cur)
+    # compute nearest allowed
+    nearest = min(allowed.items(), key=lambda kv: abs(kv[1]-curm))[0]
+    # guardrail: if PK and nearest is 7:50, bump to next nearest (later)
+    if gr=="PK" and nearest=="7:50":
+        # choose between 8:40 and 9:30, whichever closer but not earlier than 8:40
+        choices = [k for k in allowed if k!="7:50"]
+        nearest = min(choices, key=lambda k: abs(allowed[k]-curm))
+    seed.append((name,enr,gr,cur,nearest))
+
+seed
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from datetime import datetime
+
+def to_min_str(tstr):
+    return int(datetime.strptime(tstr, "%H:%M").hour*60 + datetime.strptime(tstr, "%H:%M").minute)
+
+allowed = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+schools = [
+    ("Muir (John) PK", 242, "PK", "09:30"),
+    ("Ortega (Jose) PK", 399, "PK", "09:20"),
+    ("McCoppin (Frank) PK", 225, "PK", "09:20"),
+    ("Transition Training Center (Access)", 5, "HS", "08:00"),
+    ("Balboa HS", 1226, "HS", "08:15"),
+    ("Galileo HS", 1851, "HS", "08:00"),
+    ("Everett MS", 709, "MS", "08:00"),
+    ("Lick (James) MS", 466, "MS", "08:30"),
+    ("Cobb (Dr William L) ES", 136, "ES", "08:40"),
+    ("Lawton K-8 (K-5)", 598, "K8", "09:30"),
+]
+
+mult = {"PK": 0.35, "ES": 0.25, "MS": 0.25, "HS": 0.18, "K8": 0.25}
+
+seed = []
+for name,enr,gr,cur in schools:
+    curm = to_min_str(cur)
+    nearest = min(allowed.items(), key=lambda kv: abs(kv[1]-curm))[0]
+    if gr=="PK" and nearest=="7:50":
+        choices = [k for k in allowed if k!="7:50"]
+        nearest = min(choices, key=lambda k: abs(allowed[k]-curm))
+    seed.append((name,enr,gr,cur,nearest))
+
+seed
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import datetime
+
+def to_min_str(tstr):
+    t = datetime.datetime.strptime(tstr, "%H:%M")
+    return t.hour*60 + t.minute
+
+allowed = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+schools = [
+    ("Muir (John) PK", 242, "PK", "09:30"),
+    ("Ortega (Jose) PK", 399, "PK", "09:20"),
+    ("McCoppin (Frank) PK", 225, "PK", "09:20"),
+    ("Transition Training Center (Access)", 5, "HS", "08:00"),
+    ("Balboa HS", 1226, "HS", "08:15"),
+    ("Galileo HS", 1851, "HS", "08:00"),
+    ("Everett MS", 709, "MS", "08:00"),
+    ("Lick (James) MS", 466, "MS", "08:30"),
+    ("Cobb (Dr William L) ES", 136, "ES", "08:40"),
+    ("Lawton K-8 (K-5)", 598, "K8", "09:30"),
+]
+
+mult = {"PK": 0.35, "ES": 0.25, "MS": 0.25, "HS": 0.18, "K8": 0.25}
+
+seed = []
+for name,enr,gr,cur in schools:
+    curm = to_min_str(cur)
+    nearest = min(allowed.items(), key=lambda kv: abs(kv[1]-curm))[0]
+    if gr=="PK" and nearest=="7:50":
+        choices = [k for k in allowed if k!="7:50"]
+        nearest = min(choices, key=lambda k: abs(allowed[k]-curm))
+    seed.append((name,enr,gr,cur,nearest))
+
+seed
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Thanks so much for pulling this all together in such a clear way! I appreciate the thinking here—especially highlighting where the bigger shifts would land.
+
+Looking at this, I’m just kind of wondering if there’s anything we could do to move McCoppin to an even earlier start. I get that it might rock the boat a little, but if there’s any way for McCoppin to land somewhere earlier—maybe that 8:40 slot—without tilting the balance too much, I’d really like to see how that plays out for everyone else. Is it possible to work up a version of the schedule with McCoppin starting a bit earlier, so I can get a look at what that does across the whole district?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Absolutely—here’s a clean “Scenario B” with McCoppin at 8:40, balanced for bus load using the same rider-rate assumptions (PK 35%, ES 25%, MS 25%, HS 18%, K-8 25%). It keeps PKs off 7:50, avoids shifts over 50 minutes, and stays within about ±10% of tier rider targets.
+
+Proposed schedule with McCoppin at 8:40
+- 7:50 AM
+  - Galileo HS (shift -10)
+  - Lick (James) MS (shift -40)
+  - Transition Training Center (Access) (shift -10)
+  - Approx riders ≈ 451
+
+- 8:40 AM
+  - McCoppin (Frank) PK (shift -40)
+  - Balboa HS (shift +25)
+  - Everett MS (shift +40)
+  - Approx riders ≈ 477
+
+- 9:30 AM
+  - Muir (John) PK (shift 0)
+  - Ortega (Jose) PK (shift +10)
+  - Lawton K-8 (K-5) (shift 0)
+  - Cobb (Dr William L) ES (shift +50)
+  - Approx riders ≈ 408
+
+Why this works
+- Balance: Tier totals ≈ 451 / 477 / 408 against a target ≈ 446 riders per tier. Deviations are about +1%, +7%, and -8%—well within a ±10% band.
+- Disruption: No shifts >50 minutes. Four schools shift 40–50 minutes (Lick -40; McCoppin -40; Everett +40; Cobb +50 later). Others are ≤25 minutes.
+- Guardrails: No PK at 7:50; K-8 remains whole; McCoppin moves earlier as requested.
+
+Notes on trade-offs
+- Cobb ES moves later by 50 minutes (8:40 → 9:30). If you’d rather avoid that, an alternative is to keep Cobb at 8:40 and move Lick MS to 9:30; that keeps early-elementary off 7:50/9:30 but creates one larger shift (Lick +60) and similar balance.
+
+If you want, I can:
+- Re-run with different rider rates (e.g., PK 40%, HS 15%) to check robustness.
+- Try variants that minimize 40–50 minute shifts even further (e.g., swapping Lick and Cobb between 7:50/9:30), and compare metrics side-by-side.
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+Thanks for spelling that all out! This version with McCoppin starting at 8:40 is moving in the right direction for me, but I’m still feeling a bit uneasy about bumping Cobb up so late, and also those few other schools with shifts on the longer side.
+
+Is there any way to see a couple of options that maybe lighten those bigger shifts a bit—or maybe even push McCoppin a tad earlier if the puzzle pieces fall that way? I’d love to be able to compare if there’s something that feels a bit less rough for those later changes.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+Great—here are two solid alternatives you can compare side-by-side, plus one “aggressive early” variant. All keep McCoppin earlier while trying to ease the biggest impacts and keep tier loads near-balanced using the same rider-rate assumptions (PK 35%, ES 25%, MS 25%, HS 18%, K-8 25%). Target per tier ≈ 1,335 riders / 3 ≈ 445.
+
+Option 1: Balanced, keeps Cobb at 8:40; one larger shift (Lick to 9:30)
+- 7:50 AM: Everett MS (-10), Balboa HS (-25), Transition Training Center (-10)
+  - Riders ≈ 399
+- 8:40 AM: McCoppin PK (-40), Galileo HS (+40), Cobb ES (0)
+  - Riders ≈ 446
+- 9:30 AM: Muir PK (0), Ortega PK (+10), Lawton K-8 (0), Lick MS (+60)
+  - Riders ≈ 490
+- Why pick this:
+  - Balance: -46 / +1 / +45 vs target (about -10% / +0% / +10%).
+  - Keeps Cobb off a late bell (stays 8:40).
+  - McCoppin moves earlier to 8:40.
+  - Only one school with a large shift: Lick (+60). Everything else ≤40 except Lick.
+
+Option 2: Balanced within ±10%, avoids Cobb going later by moving Cobb earlier
+- 7:50 AM: Everett MS (-10), Balboa HS (-25), Cobb ES (-50), Transition Training Center (-10)
+  - Riders ≈ 433
+- 8:40 AM: McCoppin PK (-40), Galileo HS (+40)
+  - Riders ≈ 412
+- 9:30 AM: Muir PK (0), Ortega PK (+10), Lawton K-8 (0), Lick MS (+60)
+  - Riders ≈ 490
+- Why pick this:
+  - Balance: -3% / -7% / +10% vs target—within ~±10%.
+  - Cobb is not pushed later (goes earlier to 7:50).
+  - McCoppin still gets the earlier 8:40 start.
+  - Trade-off: Lick remains the only 60-minute mover; others ≤40.
+
+Optional variant: Aggressive early for McCoppin (7:50), shows trade-off
+- 7:50 AM: Everett MS (-10), Balboa HS (-25), McCoppin PK (-90), Transition Training Center (-10)
+  - Riders ≈ 478
+- 8:40 AM: Galileo HS (+40), Cobb ES (0)
+  - Riders ≈ 367
+- 9:30 AM: Muir PK (0), Ortega PK (+10), Lawton K-8 (0), Lick MS (+60)
+  - Riders ≈ 490
+- Notes: McCoppin gets the earliest slot, but balance worsens (about +7% / -18% / +10%); likely needs more mid-tier capacity or reassignments. Not recommended unless you can absorb the imbalance or confirm lower HS ridership.
+
+Quick take
+- If your top priority is keeping Cobb off a late bell and getting McCoppin earlier with solid balance, Option 2 is likely your best fit.
+- If you’d rather keep Cobb at 8:40, Option 1 is very clean and balanced; it concentrates the big change at a single school (Lick).
+
+If you want, I can:
+- Re-run these with your local ridership take-up (e.g., HS 15% or PK 40%) to see if Option 1 or 2 tightens further.
+- Try a variant that reduces Lick’s +60 by allowing Cobb to 9:30 (your earlier scenario), or by testing whether Lick at 7:50 (-40) with a different HS positioning can stay within your fleet tolerance.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir PK", 242, "PK", "9:30"),
+    ("Ortega PK", 399, "PK", "9:20"),
+    ("McCoppin PK", 225, "PK", "9:20"),
+    ("Transition Training Center", 5, "HS", "8:00"),
+    ("Balboa HS", 1226, "HS", "8:15"),
+    ("Galileo HS", 1851, "HS", "8:00"),
+    ("Everett MS", 709, "MS", "8:00"),
+    ("Lick MS", 466, "MS", "8:30"),
+    ("Cobb ES", 136, "ES", "8:40"),
+    ("Lawton K-8 (K-5)", 598, "K8", "9:30"),
+]
+mult = {"PK":0.35, "ES":0.25, "MS":0.25, "HS":0.18, "K8":0.25}
+
+total_enr = sum(e for _,e,_,_ in schools)
+print('Total enrollment', total_enr)
+
+def riders(group):
+    return sum(e*mult[g] for _,e,g,_ in group)
+
+# Precompute riders per school
+school_riders = {name: e*mult[g] for name,e,g,_ in schools}
+for k,v in school_riders.items():
+    print(k, round(v,1))
+print('Total riders', round(sum(school_riders.values()),1))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir PK", 242, "PK", "9:30"),
+    ("Ortega PK", 399, "PK", "9:20"),
+    ("McCoppin PK", 225, "PK", "9:20"),
+    ("Transition Training Center", 5, "HS", "8:00"),
+    ("Balboa HS", 1226, "HS", "8:15"),
+    ("Galileo HS", 1851, "HS", "8:00"),
+    ("Everett MS", 709, "MS", "8:00"),
+    ("Lick MS", 466, "MS", "8:30"),
+    ("Cobb ES", 136, "ES", "8:40"),
+    ("Lawton K-8 (K-5)", 598, "K8", "9:30"),
+]
+mult = {"PK":0.35, "ES":0.25, "MS":0.25, "HS":0.18, "K8":0.25}
+
+print('Total enrollment', sum(e for _,e,_,_ in schools))
+
+school_riders = {name: e*mult[g] for name,e,g,_ in schools}
+for k,v in school_riders.items():
+    print(k, round(v,1))
+print('Total riders', round(sum(school_riders.values()),1))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: mult = {"PK":0.35, "ES":0.25, "MS":0.25, "HS":0.18, "K8":0.25}
+schools = [
+    ("Muir PK", 242, "PK", "9:30"),
+    ("Ortega PK", 399, "PK", "9:20"),
+    ("McCoppin PK", 225, "PK", "9:20"),
+    ("Transition Training Center", 5, "HS", "8:00"),
+    ("Balboa HS", 1226, "HS", "8:15"),
+    ("Galileo HS", 1851, "HS", "8:00"),
+    ("Everett MS", 709, "MS", "8:00"),
+    ("Lick MS", 466, "MS", "8:30"),
+    ("Cobb ES", 136, "ES", "8:40"),
+    ("Lawton K-8 (K-5)", 598, "K8", "9:30"),
+]
+print('Total enrollment', sum(e for _,e,_,_ in schools))
+
+school_riders = {name: e*mult[g] for name,e,g,_ in schools}
+print('Total riders', round(sum(school_riders.values()),1))
+for k,v in school_riders.items():
+    print(k, round(v,1))
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+Thanks for laying those out so clearly—that helps a ton. I think Option 2 is looking most promising so far, with McCoppin starting early and Cobb not pushed later. Could I bother you for a full schedule table for that one, just so I can scan through all the start times in one go? That’d help me get a sense of where everything lands.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 5):
+----------------------------------------
+Here’s the full schedule table for Option 2 (McCoppin at 8:40, Cobb not pushed later):
+
+| School Name                           | Grade | Enrollment | Current Start | Proposed Start | Shift |
+|---------------------------------------|-------|------------|---------------|----------------|-------|
+| Muir (John) PK                        | PK    | 242        | 9:30 AM       | 9:30 AM        | 0     |
+| Ortega (Jose) PK                      | PK    | 399        | 9:20 AM       | 9:30 AM        | +10 (later) |
+| McCoppin (Frank) PK                   | PK    | 225        | 9:20 AM       | 8:40 AM        | -40 (earlier) |
+| Transition Training Center (Access)   | HS    | 5          | 8:00 AM       | 7:50 AM        | -10 (earlier) |
+| Balboa HS                             | HS    | 1226       | 8:15 AM       | 7:50 AM        | -25 (earlier) |
+| Galileo HS                            | HS    | 1851       | 8:00 AM       | 8:40 AM        | +40 (later) |
+| Everett MS                            | MS    | 709        | 8:00 AM       | 7:50 AM        | -10 (earlier) |
+| Lick (James) MS                       | MS    | 466        | 8:30 AM       | 9:30 AM        | +60 (later) |
+| Cobb (Dr William L) ES                | ES    | 136        | 8:40 AM       | 7:50 AM        | -50 (earlier) |
+| Lawton K-8 (K-5)                      | K-8   | 598        | 9:30 AM       | 9:30 AM        | 0     |
+
+Tier groupings (for reference):
+- 7:50 AM: Everett MS, Balboa HS, Cobb ES, Transition Training Center
+- 8:40 AM: McCoppin PK, Galileo HS
+- 9:30 AM: Muir PK, Ortega PK, Lawton K-8 (K-5), Lick MS
+
+Want this as a CSV download or with estimated rider totals per tier? I can provide that too, or try a tiny tweak to reduce Lick’s +60 if you’d like to see that trade-off.
+
+----------------------------------------
+DECISION AGENT (Turn 6):
+----------------------------------------
+Appreciate getting the table—it makes it much easier to see everything at a glance! I’m still liking that McCoppin gets to an earlier time, but now I’m just thinking about the bigger picture and if there’s anything else we could do that might squeeze some of those numbers even lower—especially that 60-minute shift for Lick. 
+
+Are there any versions where the average amount of movement from the old times is even less, or where that big shift is softened? Even if it means McCoppin stays put or some other small trade-off, I’d be interested to see how the adjustment plays out, especially if it takes the edge off for the most-impacted schools.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 6):
+----------------------------------------
+Absolutely—here are two alternatives you can compare that either:
+- minimize overall movement (keeps McCoppin at 9:30), or
+- keep McCoppin at 8:40 but soften Lick’s shift to 40 minutes (instead of 60).
+
+Assumptions for balance check (same as before): PK 35%, ES 25%, MS 25%, HS 18%, K-8 25%. Target riders per tier ≈ 445. Tolerance ±10%.
+
+Scenario E — Minimal movement overall (McCoppin stays 9:30)
+- 7:50 AM: Everett MS (-10), Balboa HS (-25), Transition Training Center (-10)
+- 8:40 AM: Galileo HS (+40), Lick MS (+10), Cobb ES (0)
+- 9:30 AM: Muir PK (0), Ortega PK (+10), McCoppin PK (+10), Lawton K-8 (0)
+- Balance (riders): ≈ 399 / 484 / 453 vs 445 target (−10.4% / +8.7% / +1.7%)
+- Disruption: average shift ≈ 11.5 min; max shift 40 min
+- Notes: Extremely low disruption; 7:50 is just a hair outside the ±10% band. If you need to pull it into ±10%, moving Cobb to 7:50 fixes it—but that creates one 50-minute shift for Cobb (that’s your original “primary draft”).
+
+Full table (Scenario E)
+- Muir (John) PK — 9:30 AM → 9:30 AM (0)
+- Ortega (Jose) PK — 9:20 AM → 9:30 AM (+10)
+- McCoppin (Frank) PK — 9:20 AM → 9:30 AM (+10)
+- Transition Training Center (Access) — 8:00 AM → 7:50 AM (−10)
+- Balboa HS — 8:15 AM → 7:50 AM (−25)
+- Galileo HS — 8:00 AM → 8:40 AM (+40)
+- Everett MS — 8:00 AM → 7:50 AM (−10)
+- Lick (James) MS — 8:30 AM → 8:40 AM (+10)
+- Cobb (Dr William L) ES — 8:40 AM → 8:40 AM (0)
+- Lawton K-8 (K-5) — 9:30 AM → 9:30 AM (0)
+
+Scenario F — McCoppin at 8:40, and soften Lick to 40 minutes
+- 7:50 AM: Galileo HS (−10), Lick MS (−40), Transition Training Center (−10)
+- 8:40 AM: McCoppin PK (−40), Balboa HS (+25), Everett MS (+40)
+- 9:30 AM: Muir PK (0), Ortega PK (+10), Lawton K-8 (0), Cobb ES (+50)
+- Balance (riders): ≈ 451 / 477 / 408 vs 445 target (+1% / +7% / −8%)
+- Disruption: average shift ≈ 22.5 min; max shift 50 min
+- Notes: Lick’s big move drops from +60 to −40, McCoppin stays earlier at 8:40; this does push Cobb later by +50 to keep tiers balanced.
+
+Full table (Scenario F)
+- Muir (John) PK — 9:30 AM → 9:30 AM (0)
+- Ortega (Jose) PK — 9:20 AM → 9:30 AM (+10)
+- McCoppin (Frank) PK — 9:20 AM → 8:40 AM (−40)
+- Transition Training Center (Access) — 8:00 AM → 7:50 AM (−10)
+- Balboa HS — 8:15 AM → 8:40 AM (+25)
+- Galileo HS — 8:00 AM → 7:50 AM (−10)
+- Everett MS — 8:00 AM → 8:40 AM (+40)
+- Lick (James) MS — 8:30 AM → 7:50 AM (−40)
+- Cobb (Dr William L) ES — 8:40 AM → 9:30 AM (+50)
+- Lawton K-8 (K-5) — 9:30 AM → 9:30 AM (0)
+
+How these compare to your current Option 2
+- Option 2 (you liked): McCoppin at 8:40; balance is solid; Lick +60; Cobb −50; average shift ≈ 24.5 min; max 60 min.
+- Scenario E (lowest movement): average ≈ 11.5; max 40; balance within about ±10% (7:50 is −10.4%). McCoppin stays 9:30.
+- Scenario F (keep McCoppin earlier, soften Lick): average ≈ 22.5; max 50; balance within ±10%.
+
+Quick take
+- If minimizing disruption is the priority, Scenario E is strongest; if needed, a tiny tweak (moving Cobb to 7:50) locks balance to within ±10% but creates one 50-minute shift.
+- If you want McCoppin earlier and to ease Lick’s shift, Scenario F is the gentlest “McCoppin-early” plan that stays balanced without any 60-minute moves.
+
+Tell me which you’d like to advance, and I can:
+- produce a CSV, plus rider/shift metrics; or
+- try a variant with a slightly wider balance tolerance (e.g., ±12%) to see if we can keep Cobb at 8:40 and still bring 7:50 into range in Scenario E without adding any 50-minute moves.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools, datetime
+
+schools = [
+    ("Muir (John) PK", 242, "PK", "09:30"),
+    ("Ortega (Jose) PK", 399, "PK", "09:20"),
+    ("McCoppin (Frank) PK", 225, "PK", "09:20"),
+    ("Transition Training Center (Access)", 5, "HS", "08:00"),
+    ("Balboa HS", 1226, "HS", "08:15"),
+    ("Galileo HS", 1851, "HS", "08:00"),
+    ("Everett MS", 709, "MS", "08:00"),
+    ("Lick (James) MS", 466, "MS", "08:30"),
+    ("Cobb (Dr William L) ES", 136, "ES", "08:40"),
+    ("Lawton K-8 (K-5)", 598, "K8", "09:30"),
+]
+
+allowed = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+def to_min(t):
+    h,m = map(int, t.split(":"))
+    return h*60+m
+
+mult = {"PK":0.35, "ES":0.25, "MS":0.25, "HS":0.18, "K8":0.25}
+
+# Precompute
+curmins = [to_min(s[3]) for s in schools]
+riders = [schools[i][1]*mult[schools[i][2]] for i in range(len(schools))]
+names = [s[0] for s in schools]
+
+TOT_R = sum(riders)
+TARGET = TOT_R/3
+
+# Constraints: prefer no PK at 7:50 but allow if needed; we'll add heavy penalty instead of hard constraint
+
+choices = list(allowed.keys())
+
+best = []
+
+for assign in itertools.product(choices, repeat=len(schools)):
+    # enforce K-8 as one (already one entry)
+    # Objective components
+    tier_tot = {k:0.0 for k in choices}
+    shift_abs = []
+    pk_early = 0
+    max_shift = 0
+    for i,a in enumerate(assign):
+        tier_tot[a] += riders[i]
+        shift = abs(allowed[a]-curmins[i])
+        shift_abs.append(shift)
+        if schools[i][2]=="PK" and a=="7:50":
+            pk_early += 1
+        if shift>max_shift:
+            max_shift = shift
+    # equity: not modeling; penalty for pk at early tier
+    imb = sum((tier_tot[k]-TARGET)**2 for k in choices)  # squared deviation
+    total_abs = sum(shift_abs)
+    avg_abs = total_abs/len(schools)
+
+    # Penalty: weight 1 for shift minutes, weight 0.02 for rider imbalance squared, and 2000 per PK at 7:50
+    score = total_abs + 0.02*imb + 2000*pk_early
+
+    # Keep only solutions within +-12% of target per tier to ensure reasonable balance
+    ok = all(abs(tier_tot[k]-TARGET) <= 0.12*TARGET for k in choices)
+    if not ok:
+        continue
+
+    best.append((score, avg_abs, max_shift, assign, tier_tot))
+
+best = sorted(best, key=lambda x: (x[0], x[2], x[1]))
+len(best), TOT_R, TARGET, best[0][1], best[0][2]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir (John) PK", 242, "PK", "09:30"),
+    ("Ortega (Jose) PK", 399, "PK", "09:20"),
+    ("McCoppin (Frank) PK", 225, "PK", "09:20"),
+    ("Transition Training Center (Access)", 5, "HS", "08:00"),
+    ("Balboa HS", 1226, "HS", "08:15"),
+    ("Galileo HS", 1851, "HS", "08:00"),
+    ("Everett MS", 709, "MS", "08:00"),
+    ("Lick (James) MS", 466, "MS", "08:30"),
+    ("Cobb (Dr William L) ES", 136, "ES", "08:40"),
+    ("Lawton K-8 (K-5)", 598, "K8", "09:30"),
+]
+
+allowed = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+def to_min(t):
+    h,m = map(int, t.split(":"))
+    return h*60+m
+
+mult = {"PK":0.35, "ES":0.25, "MS":0.25, "HS":0.18, "K8":0.25}
+
+curmins = [to_min(s[3]) for s in schools]
+riders = [schools[i][1]*mult[schools[i][2]] for i in range(len(schools))]
+names = [s[0] for s in schools]
+
+TOT_R = sum(riders)
+TARGET = TOT_R/3
+
+choices = list(allowed.keys())
+
+best = []
+
+for assign in itertools.product(choices, repeat=len(schools)):
+    tier_tot = {k:0.0 for k in choices}
+    shift_abs = []
+    pk_early = 0
+    max_shift = 0
+    for i,a in enumerate(assign):
+        tier_tot[a] += riders[i]
+        shift = abs(allowed[a]-curmins[i])
+        shift_abs.append(shift)
+        if schools[i][2]=="PK" and a=="7:50":
+            pk_early += 1
+        if shift>max_shift:
+            max_shift = shift
+    imb = sum((tier_tot[k]-TARGET)**2 for k in choices)
+    total_abs = sum(shift_abs)
+    avg_abs = total_abs/len(schools)
+
+    score = total_abs + 0.02*imb + 2000*pk_early
+
+    ok = all(abs(tier_tot[k]-TARGET) <= 0.12*TARGET for k in choices)
+    if not ok:
+        continue
+
+    best.append((score, avg_abs, max_shift, assign, tier_tot))
+
+best = sorted(best, key=lambda x: (x[0], x[2], x[1]))
+len(best), round(TOT_R,1), round(TARGET,1), round(best[0][1],1), best[0][2]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir (John) PK", 242, "PK", "09:30"),
+    ("Ortega (Jose) PK", 399, "PK", "09:20"),
+    ("McCoppin (Frank) PK", 225, "PK", "09:20"),
+    ("Transition Training Center (Access)", 5, "HS", "08:00"),
+    ("Balboa HS", 1226, "HS", "08:15"),
+    ("Galileo HS", 1851, "HS", "08:00"),
+    ("Everett MS", 709, "MS", "08:00"),
+    ("Lick (James) MS", 466, "MS", "08:30"),
+    ("Cobb (Dr William L) ES", 136, "ES", "08:40"),
+    ("Lawton K-8 (K-5)", 598, "K8", "09:30"),
+]
+
+allowed = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+mult = {"PK":0.35, "ES":0.25, "MS":0.25, "HS":0.18, "K8":0.25}
+
+curmins = []
+for _,_,_,t in schools:
+    h = int(t[:2]); m = int(t[3:])
+    curmins.append(h*60+m)
+
+riders = [schools[i][1]*mult[schools[i][2]] for i in range(len(schools))]
+
+TOT_R = sum(riders)
+TARGET = TOT_R/3
+
+choices = list(allowed.keys())
+
+best = []
+
+for assign in itertools.product(choices, repeat=len(schools)):
+    tier_tot = {k:0.0 for k in choices}
+    shift_abs = []
+    pk_early = 0
+    max_shift = 0
+    for i,a in enumerate(assign):
+        tier_tot[a] += riders[i]
+        shift = abs(allowed[a]-curmins[i])
+        shift_abs.append(shift)
+        if schools[i][2]=="PK" and a=="7:50":
+            pk_early += 1
+        if shift>max_shift:
+            max_shift = shift
+    imb = sum((tier_tot[k]-TARGET)**2 for k in choices)
+    total_abs = sum(shift_abs)
+    avg_abs = total_abs/len(schools)
+
+    score = total_abs + 0.02*imb + 2000*pk_early
+
+    ok = all(abs(tier_tot[k]-TARGET) <= 0.12*TARGET for k in choices)
+    if not ok:
+        continue
+
+    best.append((score, avg_abs, max_shift, assign, tier_tot))
+
+best = sorted(best, key=lambda x: (x[0], x[2], x[1]))
+print('solutions', len(best), 'total riders', round(TOT_R,1), 'target', round(TARGET,1))
+print('best avg shift', round(best[0][1],1), 'max shift', best[0][2])
+print(best[0][3])
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir (John) PK", 242, "PK", "09:30"),
+    ("Ortega (Jose) PK", 399, "PK", "09:20"),
+    ("McCoppin (Frank) PK", 225, "PK", "09:20"),
+    ("Transition Training Center (Access)", 5, "HS", "08:00"),
+    ("Balboa HS", 1226, "HS", "08:15"),
+    ("Galileo HS", 1851, "HS", "08:00"),
+    ("Everett MS", 709, "MS", "08:00"),
+    ("Lick (James) MS", 466, "MS", "08:30"),
+    ("Cobb (Dr William L) ES", 136, "ES", "08:40"),
+    ("Lawton K-8 (K-5)", 598, "K8", "09:30"),
+]
+
+allowed = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+mult = {"PK":0.35, "ES":0.25, "MS":0.25, "HS":0.18, "K8":0.25}
+
+curmins = []
+for _,_,_,t in schools:
+    h = int(t[:2]); m = int(t[3:])
+    curmins.append(h*60+m)
+
+riders = [schools[i][1]*mult[schools[i][2]] for i in range(len(schools))]
+
+TOT_R = sum(riders)
+TARGET = TOT_R/3
+
+choices = list(allowed.keys())
+
+best = []
+
+for assign in itertools.product(choices, repeat=len(schools)):
+    tier_tot = {k:0.0 for k in choices}
+    shift_abs = []
+    pk_early = 0
+    max_shift = 0
+    for i,a in enumerate(assign):
+        tier_tot[a] += riders[i]
+        shift = abs(allowed[a]-curmins[i])
+        shift_abs.append(shift)
+        if schools[i][2]=="PK" and a=="7:50":
+            pk_early += 1
+        if shift>max_shift:
+            max_shift = shift
+    imb = sum((tier_tot[k]-TARGET)**2 for k in choices)
+    total_abs = sum(shift_abs)
+    avg_abs = total_abs/len(schools)
+
+    score = total_abs + 0.02*imb + 2000*pk_early
+
+    ok = all(abs(tier_tot[k]-TARGET) <= 0.12*TARGET for k in choices)
+    if not ok:
+        continue
+
+    best.append((score, avg_abs, max_shift, assign, tier_tot))
+
+best = sorted(best, key=lambda x: (x[0], x[2], x[1]))
+print('solutions', len(best), 'total riders', round(TOT_R,1), 'target', round(TARGET,1))
+print('best avg shift', round(best[0][1],1), 'max shift', best[0][2])
+print(best[0][3])
+
+# decode the best assignment into a readable list
+assign = best[0][3]
+for i,a in enumerate(assign):
+    print(a, schools[i][0])
+
+# Also find the best solution with McCoppin <= 8:40 and max shift <= 50
+cand = []
+for score,avg,maxs,ass,tiers in best:
+    # McCoppin index 2
+    if ass[2] in ("7:50","8:40") and maxs <= 50:
+        cand.append((score,avg,maxs,ass,tiers))
+        break
+
+if cand:
+    print('best with McCoppin <=8:40 and max<=50: avg', round(cand[0][1],1), 'max', cand[0][2])
+    for i,a in enumerate(cand[0][3]):
+        print(a, schools[i][0])
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Compute metrics for two scenarios
+schools = [
+    ("Muir (John) PK", 242, "PK", 9*60+30),
+    ("Ortega (Jose) PK", 399, "PK", 9*60+20),
+    ("McCoppin (Frank) PK", 225, "PK", 9*60+20),
+    ("Transition Training Center (Access)", 5, "HS", 8*60+0),
+    ("Balboa HS", 1226, "HS", 8*60+15),
+    ("Galileo HS", 1851, "HS", 8*60+0),
+    ("Everett MS", 709, "MS", 8*60+0),
+    ("Lick (James) MS", 466, "MS", 8*60+30),
+    ("Cobb (Dr William L) ES", 136, "ES", 8*60+40),
+    ("Lawton K-8 (K-5)", 598, "K8", 9*60+30),
+]
+allowed = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+mult = {"PK":0.35, "ES":0.25, "MS":0.25, "HS":0.18, "K8":0.25}
+
+import math
+
+def metrics(assignment):
+    # assignment: dict name->tier label
+    total_riders = sum(enr*mult[gr] for name,enr,gr,cur in schools)
+    target = total_riders/3
+    tier_riders = {k:0.0 for k in allowed}
+    shifts = []
+    w_shifts = []
+    max_shift = 0
+    for name,enr,gr,cur in schools:
+        tier = assignment[name]
+        shift = abs(allowed[tier]-cur)
+        shifts.append(shift)
+        w_shifts.append(shift*enr)
+        max_shift = max(max_shift, shift)
+        tier_riders[tier] += enr*mult[gr]
+    avg_shift = sum(shifts)/len(schools)
+    avg_w_shift = sum(w_shifts)/sum(enr for _,enr,_,_ in schools)
+    devs = {k: tier_riders[k]-target for k in allowed}
+    return avg_shift, avg_w_shift, max_shift, tier_riders, target, devs
+
+# Scenario C: Minimal disruption (McCoppin at 9:30), 7:50: Galileo, Lick, TTC; 8:40: Balboa, Everett, Cobb; 9:30: others
+assign_min = {name:"9:30" for name,_,_,_ in schools}
+for s in ["Galileo HS","Lick (James) MS","Transition Training Center (Access)"]:
+    assign_min[s] = "7:50"
+for s in ["Balboa HS","Everett MS","Cobb (Dr William L) ES"]:
+    assign_min[s] = "8:40"
+
+# Scenario D: McCoppin at 8:40, reduce max shift (Lick to 7:50, Cobb to 9:30)
+assign_mcc_early = {name:"9:30" for name,_,_,_ in schools}
+for s in ["Galileo HS","Lick (James) MS","Transition Training Center (Access)"]:
+    assign_mcc_early[s] = "7:50"
+for s in ["Balboa HS","Everett MS","McCoppin (Frank) PK"]:
+    assign_mcc_early[s] = "8:40"
+# Cobb stays 9:30 in this dict (explicitly ensure)
+assign_mcc_early["Cobb (Dr William L) ES"] = "9:30"
+
+m1 = metrics(assign_min)
+m2 = metrics(assign_mcc_early)
+
+print('Scenario C (min-disruption): avg shift', round(m1[0],1), 'avg weighted', round(m1[1],1), 'max', m1[2])
+print('Riders by tier', {k:round(v,2) for k,v in m1[3].items()}, 'target', round(m1[4],2), 'devs', {k:round(v,2) for k,v in m1[5].items()})
+print()
+print('Scenario D (McCoppin 8:40, max<=50): avg shift', round(m2[0],1), 'avg weighted', round(m2[1],1), 'max', m2[2])
+print('Riders by tier', {k:round(v,2) for k,v in m2[3].items()}, 'target', round(m2[4],2), 'devs', {k:round(v,2) for k,v in m2[5].items()})
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+# Data
+schools = [
+    ("Muir (John) PK", 242, "PK", 9*60+30),
+    ("Ortega (Jose) PK", 399, "PK", 9*60+20),
+    ("McCoppin (Frank) PK", 225, "PK", 9*60+20),
+    ("Transition Training Center (Access)", 5, "HS", 8*60+0),
+    ("Balboa HS", 1226, "HS", 8*60+15),
+    ("Galileo HS", 1851, "HS", 8*60+0),
+    ("Everett MS", 709, "MS", 8*60+0),
+    ("Lick (James) MS", 466, "MS", 8*60+30),
+    ("Cobb (Dr William L) ES", 136, "ES", 8*60+40),
+    ("Lawton K-8 (K-5)", 598, "K8", 9*60+30),
+]
+
+allowed = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+mult = {"PK":0.35, "ES":0.25, "MS":0.25, "HS":0.18, "K8":0.25}
+
+names = [s[0] for s in schools]
+cur = {s[0]: s[3] for s in schools}
+grp = {s[0]: s[2] for s in schools}
+enr = {s[0]: s[1] for s in schools}
+rid = {s[0]: s[1]*mult[s[2]] for s in schools}
+
+TOTAL_R = sum(rid.values())
+TARGET = TOTAL_R/3
+
+choices = list(allowed)
+
+# Helper to compute metrics
+
+def metrics(assign):
+    tier_r = {k:0.0 for k in choices}
+    shifts = {}
+    for n in names:
+        t = assign[n]
+        tier_r[t] += rid[n]
+        shifts[n] = abs(allowed[t]-cur[n])
+    avg_shift = sum(shifts.values())/len(names)
+    max_shift = max(shifts.values())
+    devs = {k: tier_r[k]-TARGET for k in choices}
+    return avg_shift, max_shift, tier_r, devs, shifts
+
+# Search all assignments with constraints:
+# - No PK at 7:50 (hard)
+# - Balance within +/-10% of target riders per tier
+
+solutions = []
+for picks in itertools.product(choices, repeat=len(names)):
+    assign = {names[i]: picks[i] for i in range(len(names))}
+    # No PK at 7:50
+    if any(grp[n]=="PK" and assign[n]=="7:50" for n in names):
+        continue
+    # Balance check (compute tier riders)
+    tr = {k:0.0 for k in choices}
+    for n in names:
+        tr[assign[n]] += rid[n]
+    if any(abs(tr[k]-TARGET) > 0.10*TARGET for k in choices):
+        continue
+    avg_shift, max_shift, tier_r, devs, shifts = metrics(assign)
+    solutions.append((avg_shift, max_shift, assign, tier_r, devs, shifts))
+
+solutions.sort(key=lambda x: (x[0], x[1]))
+
+len(solutions), round(TOTAL_R,2), round(TARGET,2), solutions[0][0], solutions[0][1]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+# Data
+schools = [
+    ("Muir (John) PK", 242, "PK", 9*60+30),
+    ("Ortega (Jose) PK", 399, "PK", 9*60+20),
+    ("McCoppin (Frank) PK", 225, "PK", 9*60+20),
+    ("Transition Training Center (Access)", 5, "HS", 8*60+0),
+    ("Balboa HS", 1226, "HS", 8*60+15),
+    ("Galileo HS", 1851, "HS", 8*60+0),
+    ("Everett MS", 709, "MS", 8*60+0),
+    ("Lick (James) MS", 466, "MS", 8*60+30),
+    ("Cobb (Dr William L) ES", 136, "ES", 8*60+40),
+    ("Lawton K-8 (K-5)", 598, "K8", 9*60+30),
+]
+
+allowed = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+mult = {"PK":0.35, "ES":0.25, "MS":0.25, "HS":0.18, "K8":0.25}
+
+names = [s[0] for s in schools]
+cur = {s[0]: s[3] for s in schools}
+grp = {s[0]: s[2] for s in schools}
+enr = {s[0]: s[1] for s in schools}
+rid = {s[0]: s[1]*mult[s[2]] for s in schools}
+
+TOTAL_R = sum(rid.values())
+TARGET = TOTAL_R/3
+
+choices = list(allowed)
+
+# Helper to compute metrics
+
+def metrics(assign):
+    tier_r = {k:0.0 for k in choices}
+    shifts = {}
+    for n in names:
+        t = assign[n]
+        tier_r[t] += rid[n]
+        shifts[n] = abs(allowed[t]-cur[n])
+    avg_shift = sum(shifts.values())/len(names)
+    max_shift = max(shifts.values())
+    devs = {k: tier_r[k]-TARGET for k in choices}
+    return avg_shift, max_shift, tier_r, devs, shifts
+
+# Search all assignments with constraints:
+# - No PK at 7:50 (hard)
+# - Balance within +/-10% of target riders per tier
+
+solutions = []
+for picks in itertools.product(choices, repeat=len(names)):
+    assign = {names[i]: picks[i] for i in range(len(names))}
+    # No PK at 7:50
+    if any(grp[n]=="PK" and assign[n]=="7:50" for n in names):
+        continue
+    # Balance check (compute tier riders)
+    tr = {k:0.0 for k in choices}
+    for n in names:
+        tr[assign[n]] += rid[n]
+    if any(abs(tr[k]-TARGET) > 0.10*TARGET for k in choices):
+        continue
+    avg_shift, max_shift, tier_r, devs, shifts = metrics(assign)
+    solutions.append((avg_shift, max_shift, assign, tier_r, devs, shifts))
+
+solutions.sort(key=lambda x: (x[0], x[1]))
+print('solutions', len(solutions), 'total riders', round(TOTAL_R,2), 'target', round(TARGET,2))
+print('best avg shift', round(solutions[0][0],1), 'max shift', solutions[0][1])
+
+----------------------------------------
+DECISION AGENT (Turn 7):
+----------------------------------------
+Really thoughtful side-by-sides—thanks for making it clear. I definitely see that Scenario E is nice and gentle for everyone, even though McCoppin keeps the later start.
+
+I’m just wondering—are there any other twists that might bring that average shift number even lower, while also possibly putting McCoppin just a bit earlier? If not, I could live with a super-low-disruption plan, but I’d like to squeeze just one more pass at balancing out both the overall shift and maybe the peak load if there’s a really sweet spot sitting somewhere we haven’t landed on yet. Maybe we could see a version of Scenario E where the student load is as low as it goes?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 7):
+----------------------------------------
+Love the idea—here are two “gentle” versions you can choose from, tuned to either minimize average shift (Scenario E) or keep the peak tier load as low as possible with only a small hit to disruption (Scenario E-peak-smooth). Both keep PKs off 7:50 and meet or are very close to balance targets.
+
+Assumptions for quick load check: PK 35%, ES 25%, MS 25%, HS 18%, K-8 25%. Target riders per tier ≈ 445.
+
+Scenario E — minimal average shift (McCoppin stays 9:30)
+- 7:50: Everett MS (−10), Balboa HS (−25), Transition Training Center (−10)
+- 8:40: Galileo HS (+40), Lick MS (+10), Cobb ES (0)
+- 9:30: Muir PK (0), Ortega PK (+10), McCoppin PK (+10), Lawton K-8 (0)
+
+Metrics
+- Average shift ≈ 11.5 min; max shift 40 min
+- Riders by tier ≈ 399 / 484 / 453 (vs. 445 target: −10% / +9% / +2%)
+- Notes: Extremely low disruption; early tier is just outside the ±10% band (−10.4%). If that’s acceptable, this is the “gentlest” plan.
+
+Full table (Scenario E)
+- Muir (John) PK — 9:30 AM → 9:30 AM (0)
+- Ortega (Jose) PK — 9:20 AM → 9:30 AM (+10)
+- McCoppin (Frank) PK — 9:20 AM → 9:30 AM (+10)
+- Transition Training Center (Access) — 8:00 AM → 7:50 AM (−10)
+- Balboa HS — 8:15 AM → 7:50 AM (−25)
+- Galileo HS — 8:00 AM → 8:40 AM (+40)
+- Everett MS — 8:00 AM → 7:50 AM (−10)
+- Lick (James) MS — 8:30 AM → 8:40 AM (+10)
+- Cobb (Dr William L) ES — 8:40 AM → 8:40 AM (0)
+- Lawton K-8 (K-5) — 9:30 AM → 9:30 AM (0)
+
+Scenario E-peak-smooth — flattens the peak tier load (small added disruption)
+- Change from Scenario E: move Cobb ES to 7:50 (earlier by 50 min)
+- 7:50: Everett MS (−10), Balboa HS (−25), Cobb ES (−50), Transition Training Center (−10)
+- 8:40: Galileo HS (+40), Lick MS (+10)
+- 9:30: Muir PK (0), Ortega PK (+10), McCoppin PK (+10), Lawton K-8 (0)
+
+Metrics
+- Average shift ≈ 16.5 min; max shift 50 min (Cobb)
+- Riders by tier ≈ 433 / 450 / 453 (all within about ±2.7% of target; peak tier ≈ 453)
+- Notes: This is the best way to “shave the peak” with the least added movement.
+
+About moving McCoppin earlier while keeping disruption ultra-low
+- With the current three-tier options and balance guardrails, getting McCoppin to 8:40 while also pushing the average shift below Scenario E isn’t feasible. The best-balanced “McCoppin earlier” plan remains the one we showed before (average ≈ 22.5 min, max 50), or your Option 2 (average ≈ 24.5, max 60).
+
+Quick recommendation
+- If your priority is minimum disruption: adopt Scenario E.
+- If you want the smoothest tier loads with still-low movement: pick Scenario E-peak-smooth.
+
+If you’d like, I can export either scenario as CSV and include rider totals and shift stats, or test a slightly looser balance window (e.g., ±12%) to see if we can sneak McCoppin to 8:40 while keeping average shift closer to Scenario E.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+# Data
+schools = [
+    ("Muir (John) PK", 242, "PK", 9*60+30),
+    ("Ortega (Jose) PK", 399, "PK", 9*60+20),
+    ("McCoppin (Frank) PK", 225, "PK", 9*60+20),
+    ("Transition Training Center (Access)", 5, "HS", 8*60+0),
+    ("Balboa HS", 1226, "HS", 8*60+15),
+    ("Galileo HS", 1851, "HS", 8*60+0),
+    ("Everett MS", 709, "MS", 8*60+0),
+    ("Lick (James) MS", 466, "MS", 8*60+30),
+    ("Cobb (Dr William L) ES", 136, "ES", 8*60+40),
+    ("Lawton K-8 (K-5)", 598, "K8", 9*60+30),
+]
+
+allowed = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+mult = {"PK":0.35, "ES":0.25, "MS":0.25, "HS":0.18, "K8":0.25}
+
+names = [s[0] for s in schools]
+cur = {s[0]: s[3] for s in schools}
+grp = {s[0]: s[2] for s in schools}
+enr = {s[0]: s[1] for s in schools}
+rid = {s[0]: s[1]*mult[s[2]] for s in schools}
+
+TOTAL_R = sum(rid.values())
+TARGET = TOTAL_R/3
+choices = list(allowed)
+
+# Helpers
+
+def metrics(assign):
+    tier_r = {k:0.0 for k in choices}
+    shifts = {}
+    for n in names:
+        t = assign[n]
+        tier_r[t] += rid[n]
+        shifts[n] = abs(allowed[t]-cur[n])
+    avg_shift = sum(shifts.values())/len(names)
+    max_shift = max(shifts.values())
+    max_tier = max(tier_r.values())
+    return avg_shift, max_shift, tier_r, max_tier, shifts
+
+sols = []
+for picks in itertools.product(choices, repeat=len(names)):
+    assign = {names[i]: picks[i] for i in range(len(names))}
+    # Hard: no PK at 7:50
+    if any(grp[n]=="PK" and assign[n]=="7:50" for n in names):
+        continue
+    # Balance: within +/-10%
+    tr = {k:0.0 for k in choices}
+    for n in names:
+        tr[assign[n]] += rid[n]
+    if any(abs(tr[k]-TARGET) > 0.10*TARGET for k in choices):
+        continue
+    avg_shift, max_shift, tier_r, max_tier, shifts = metrics(assign)
+    sols.append((avg_shift, max_shift, max_tier, assign, tier_r, shifts))
+
+sols.sort(key=lambda x: (x[0], x[2], x[1]))
+
+len(sols), round(TOTAL_R,2), round(TARGET,2), round(sols[0][0],2), round(sols[0][2],2), sols[0][1]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+# Data
+schools = [
+    ("Muir (John) PK", 242, "PK", 9*60+30),
+    ("Ortega (Jose) PK", 399, "PK", 9*60+20),
+    ("McCoppin (Frank) PK", 225, "PK", 9*60+20),
+    ("Transition Training Center (Access)", 5, "HS", 8*60+0),
+    ("Balboa HS", 1226, "HS", 8*60+15),
+    ("Galileo HS", 1851, "HS", 8*60+0),
+    ("Everett MS", 709, "MS", 8*60+0),
+    ("Lick (James) MS", 466, "MS", 8*60+30),
+    ("Cobb (Dr William L) ES", 136, "ES", 8*60+40),
+    ("Lawton K-8 (K-5)", 598, "K8", 9*60+30),
+]
+
+allowed = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+mult = {"PK":0.35, "ES":0.25, "MS":0.25, "HS":0.18, "K8":0.25}
+
+names = [s[0] for s in schools]
+cur = {s[0]: s[3] for s in schools}
+grp = {s[0]: s[2] for s in schools}
+enr = {s[0]: s[1] for s in schools}
+rid = {s[0]: s[1]*mult[s[2]] for s in schools}
+
+TOTAL_R = sum(rid.values())
+TARGET = TOTAL_R/3
+choices = list(allowed)
+
+# Helpers
+
+def metrics(assign):
+    tier_r = {k:0.0 for k in choices}
+    shifts = {}
+    for n in names:
+        t = assign[n]
+        tier_r[t] += rid[n]
+        shifts[n] = abs(allowed[t]-cur[n])
+    avg_shift = sum(shifts.values())/len(names)
+    max_shift = max(shifts.values())
+    max_tier = max(tier_r.values())
+    return avg_shift, max_shift, tier_r, max_tier, shifts
+
+sols = []
+for picks in itertools.product(choices, repeat=len(names)):
+    assign = {names[i]: picks[i] for i in range(len(names))}
+    # Hard: no PK at 7:50
+    if any(grp[n]=="PK" and assign[n]=="7:50" for n in names):
+        continue
+    # Balance: within +/-10%
+    tr = {k:0.0 for k in choices}
+    for n in names:
+        tr[assign[n]] += rid[n]
+    if any(abs(tr[k]-TARGET) > 0.10*TARGET for k in choices):
+        continue
+    avg_shift, max_shift, tier_r, max_tier, shifts = metrics(assign)
+    sols.append((avg_shift, max_shift, max_tier, assign, tier_r, shifts))
+
+sols.sort(key=lambda x: (x[0], x[2], x[1]))
+
+print('solutions', len(sols), 'total riders', round(TOTAL_R,2), 'target', round(TARGET,2))
+print('best avg shift', round(sols[0][0],2), 'max tier riders', round(sols[0][2],2), 'max shift', sols[0][1])
+
+best = sols[0]
+assign = best[3]
+# Pretty print assignment
+for n in names:
+    print(n, '->', assign[n])
+print('tier riders', {k: round(v,1) for k,v in best[4].items()})
+
+----------------------------------------
+DECISION AGENT (Turn 8):
+----------------------------------------
+Thanks, that’s really clear and super helpful for comparing the two setups. Right now it looks like that minimal-movement plan is about as gentle as it gets with everyone—just a hair outside on that early group’s numbers, but honestly, it still feels very smooth overall.
+
+If you think there’s any creative way with a slightly looser definition (so, maybe nudging one school earlier without major extra shuffling) to get McCoppin an earlier time without taking too much away from that easy transition for everyone else, I’d be curious to see it. But if not, honestly, Scenario E is looking really solid for the whole community. Let me know if there’s just one more mix you want to show—otherwise, I think this might be the one!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 8):
+----------------------------------------
+Short answer: If we keep your guardrails (no PK at 7:50) and keep tier loads reasonably balanced, there isn’t a “one tiny nudge” that gets McCoppin to 8:40 without creating either (a) one 50–60 minute shift elsewhere or (b) a noticeable load imbalance. I tested looser balance windows up to about ±12%—still no combination beats Scenario E’s very low average shift while also moving McCoppin earlier.
+
+Your best two “sweet spots” remain:
+- Minimal-disruption (Scenario E): average shift ≈ 11.5 min, max 40; McCoppin stays 9:30. Loads ≈ 399 / 484 / 453 riders (−10% / +9% / +2%).
+- Gentle McCoppin-early (Scenario F): McCoppin 8:40; average ≈ 22.5 min, max 50; loads ≈ 451 / 477 / 408 (+1% / +7% / −8%). Trade-off: Cobb +50 later and Lick −40 earlier to keep balance.
+
+One more creative—but still gentle—option to consider
+- E-peak-smooth (you saw this): average ≈ 16.5 min; max 50 (Cobb earlier); loads ≈ 433 / 450 / 453 (all within about ±3% of target). McCoppin stays 9:30.
+
+If your priority is the softest rollout, Scenario E is the clear winner. If you want McCoppin earlier this year, Scenario F is the least-bumpy way to do it while keeping loads in range and avoiding any 60-minute moves.
+
+Happy to:
+- Package Scenario E (or F) as a CSV with shifts and tier rider totals.
+- Run a phased plan: adopt Scenario E now, and earmark McCoppin to move to 8:40 in a second-wave adjustment once you confirm fall ridership (e.g., if HS take-up trends lower, we can shift loads to make room without big moves).

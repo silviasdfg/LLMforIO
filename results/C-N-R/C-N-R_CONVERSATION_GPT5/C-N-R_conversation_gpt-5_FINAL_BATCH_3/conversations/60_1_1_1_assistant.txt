@@ -1,0 +1,1820 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hello, I’m a school psychologist at Balboa High School. I’d like your help with scheduling for the San Francisco Unified School District, which includes 10 schools from pre-k through high school. Each school currently has its own start time, but now the goal is to have all schools start at only three available times: 7:50 AM, 8:40 AM, or 9:30 AM.
+
+Here’s the information I have about each school: their names, which grades they serve, enrollments, and current start times:
+
+- Muir (John) PK – PK – 242 students – 9:30 AM
+- Ortega (Jose) PK – PK – 399 students – 9:20 AM
+- McCoppin (Frank) PK – PK – 225 students – 9:20 AM
+- Transition Training Center (Access) – HS – 5 students – 8:00 AM
+- Balboa HS – HS – 1226 students – 8:15 AM
+- Galileo HS – HS – 1851 students – 8:00 AM
+- Everett MS – MS – 709 students – 8:00 AM
+- Lick (James) MS – MS – 466 students – 8:30 AM
+- Cobb (Dr William L) ES – ES – 136 students – 8:40 AM
+- Lawton K-8 (K-5) – K8 – 598 students – 9:30 AM
+
+The ideal is to balance two goals:
+1. Minimize transportation costs, which can be estimated by the number of students starting at each time slot (having all the students start at the same time is most expensive).
+2. Minimize disruption by keeping the schedule change for each school as small as possible (so the difference between the current time and new time is small, on average).
+
+Could you help generate an initial schedule that keeps both things in mind? If you need anything else to get started, please let me know!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Great—thanks for the clear info. Here’s a first-pass districtwide schedule that balances the student counts across the three start times while keeping average schedule changes modest.
+
+Recommended compromise schedule (balances costs and disruption)
+- 7:50 AM
+  - Transition Training Center (Access) – HS – shift 10 min earlier (from 8:00) – 5 students
+  - Galileo HS – HS – shift 10 min earlier (from 8:00) – 1851 students
+  - Total at 7:50: 1856 students
+
+- 8:40 AM
+  - Balboa HS – HS – shift 25 min later (from 8:15) – 1226 students
+  - Everett MS – MS – shift 40 min later (from 8:00) – 709 students
+  - Cobb (Dr William L) ES – ES – no change (8:40) – 136 students
+  - Total at 8:40: 2071 students
+
+- 9:30 AM
+  - Muir (John) PK – PK – no change (9:30) – 242 students
+  - Ortega (Jose) PK – PK – shift 10 min later (from 9:20) – 399 students
+  - McCoppin (Frank) PK – PK – shift 10 min later (from 9:20) – 225 students
+  - Lawton K-8 (K-5) – K8 – no change (9:30) – 598 students
+  - Lick (James) MS – MS – shift 60 min later (from 8:30) – 466 students
+  - Total at 9:30: 1930 students
+
+Why this is a good starting point
+- Balanced student loads by time slot
+  - 7:50: 1856
+  - 8:40: 2071
+  - 9:30: 1930
+  - These are close to a perfectly even split (~1952 per slot), which helps control transportation costs.
+- Limited average disruption
+  - Weighted average shift across all students is about 19 minutes.
+  - Most schools move ≤40 minutes; only Lick moves by 60 minutes.
+- Minimal change for many schools
+  - Muir, Cobb, and Lawton stay at their current times; Ortega and McCoppin move only 10 minutes.
+
+If you’d like a slightly more balanced alternative (at the cost of a bit more disruption), one option is to move Cobb to 9:30 instead of keeping it at 8:40. That yields totals of 7:50: 1856, 8:40: 1935, 9:30: 2066, but increases the average shift to about 20 minutes (Cobb would move by 50 minutes).
+
+Questions to refine further
+- Do you want to prioritize later starts for middle/high schools (e.g., keep HS at 8:40 or 9:30 where feasible)?
+- Any transportation constraints (e.g., bus fleet limits, tiered routing) or community preferences we should encode?
+- Is there a maximum allowable shift per school you want us to respect (e.g., cap at 45 minutes)?
+
+If you share any constraints like those, I can re-optimize and provide an updated schedule and metrics.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# Convert times to minutes
+def t2m(t):
+    h,m = map(int, t.split(":"))
+    return h*60+m
+
+current = [t2m(t) for *_, t in schools]
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+
+n = len(schools)
+
+# Precompute enrollments
+enroll = [s[2] for s in schools]
+
+# We'll evaluate each assignment by two metrics:
+# 1) balance_penalty = sum over slots of (students in slot)^2 (lower is better, min is when equally split)
+# 2) disruption_penalty: unweighted average absolute time shift in minutes; also compute weighted by enrollment
+
+best = []
+
+from math import inf
+
+assignments = itertools.product(range(3), repeat=n)
+
+pareto = []
+
+for a in assignments:
+    slot_counts = [0,0,0]
+    for i, slot in enumerate(a):
+        slot_counts[slot] += enroll[i]
+    balance_penalty = sum(c*c for c in slot_counts)
+    # disruptions
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_unw = sum(shifts)/n
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/sum(enroll)
+    pareto.append((balance_penalty, disr_unw, disr_w, a, slot_counts))
+
+# Find non-dominated (Pareto front) with respect to (balance_penalty, disr_unw)
+front = []
+for i, p in enumerate(pareto):
+    b1, d1, dw1, a1, counts1 = p
+    dominated = False
+    for j, q in enumerate(pareto):
+        if j==i: continue
+        b2, d2, dw2, a2, counts2 = q
+        if (b2 <= b1 and d2 <= d1) and (b2 < b1 or d2 < d1):
+            dominated = True
+            break
+    if not dominated:
+        front.append(p)
+
+len(front)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+# Convert times to minutes
+def t2m(t):
+    h,m = map(int, t.split(":"))
+    return h*60+m
+
+def m2t(m):
+    h = m//60
+    mm = m%60
+    return f"{h}:{mm:02d}"
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+current = [t for *_, t in schools]
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50", "8:40", "9:30"]
+
+n = len(schools)
+
+# Precompute enrollments
+enroll = [s[2] for s in schools]
+
+total_students = sum(enroll)
+
+# Evaluate assignments
+pareto = []
+assignments = itertools.product(range(3), repeat=n)
+for a in assignments:
+    slot_counts = [0,0,0]
+    for i, slot in enumerate(a):
+        slot_counts[slot] += enroll[i]
+    balance_penalty = sum(c*c for c in slot_counts)
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_unw = sum(shifts)/n
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/total_students
+    pareto.append((balance_penalty, disr_unw, disr_w, a, slot_counts))
+
+# Pareto front on (balance_penalty, disr_w)
+front = []
+for i, p in enumerate(pareto):
+    b1, d1, dw1, a1, counts1 = p
+    dominated = False
+    for j, q in enumerate(pareto):
+        if j==i: continue
+        b2, d2, dw2, a2, counts2 = q
+        if (b2 <= b1 and dw2 <= dw1) and (b2 < b1 or dw2 < dw1):
+            dominated = True
+            break
+    if not dominated:
+        front.append(p)
+
+len(front)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+# Helpers
+
+def t2m(t):
+    h,m = map(int, t.split(":"))
+    return h*60+m
+
+def m2t(m):
+    h = m//60
+    mm = m%60
+    return f"{h}:{mm:02d}"
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50", "8:40", "9:30"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+total_students = sum(enroll)
+
+# Evaluate all assignments
+pareto = []
+for a in itertools.product(range(3), repeat=n):
+    slot_counts = [0,0,0]
+    for i, slot in enumerate(a):
+        slot_counts[slot] += enroll[i]
+    balance_penalty = sum(c*c for c in slot_counts)
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/total_students
+    pareto.append((balance_penalty, disr_w, a, slot_counts))
+
+# Pareto front w.r.t (balance_penalty, disr_w)
+front = []
+for i, p in enumerate(pareto):
+    b1, dw1, a1, counts1 = p
+    dominated = False
+    for j, q in enumerate(pareto):
+        if j==i: continue
+        b2, dw2, a2, counts2 = q
+        if (b2 <= b1 and dw2 <= dw1) and (b2 < b1 or dw2 < dw1):
+            dominated = True
+            break
+    if not dominated:
+        front.append(p)
+
+# Sort front by balance then disruption
+front.sort(key=lambda x: (x[0], x[1]))
+
+# Select a few representative points (min disruption, min balance, knee-like)
+min_disr = min(front, key=lambda x: x[1])
+min_bal = min(front, key=lambda x: x[0])
+
+# knee: minimize normalized distance to ideal (min balance, min disruption) from full set
+bmin = min(p[0] for p in pareto); bmax = max(p[0] for p in pareto)
+dmin = min(p[1] for p in pareto); dmax = max(p[1] for p in pareto)
+
+def norm(b,d):
+    bn = (b - bmin)/(bmax-bmin) if bmax>bmin else 0
+    dn = (d - dmin)/(dmax-dmin) if dmax>dmin else 0
+    return (bn**2 + dn**2) ** 0.5
+
+knee = min(front, key=lambda x: norm(x[0], x[1]))
+
+# Build readable schedules for these three
+candidates = [("Min disruption", min_disr), ("Best balance", min_bal), ("Compromise (knee)", knee)]
+
+out = []
+for label, (b, d, a, counts) in candidates:
+    schedule = []
+    for i, slot in enumerate(a):
+        schedule.append((schools[i][0], allowed_names[slot], abs(allowed[slot]-current[i]), enroll[i]))
+    schedule.sort()
+    out.append((label, b, d, counts, schedule))
+
+# Also compute aggregate counts for compromise
+label, (b, d, a, counts) = ("Compromise (knee)", knee)
+counts_names = list(zip(allowed_names, counts))
+
+# Print concise summaries
+print("Front size:", len(front))
+for label, b, d, counts, schedule in out:
+    print("\n---", label, "---")
+    print("Balance penalty:", b)
+    print("Weighted avg shift (min):", round(d,1))
+    print("Counts per slot:", dict(zip(allowed_names, counts)))
+
+# Print detailed compromise schedule
+print("\nCompromise schedule:")
+for name, slotname, shift, enr in out[2][4]:
+    print(f"{name} -> {slotname} (shift {shift} min, {enr} students)")
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+# Helpers
+
+def t2m(t):
+    h,m = map(int, t.split(":"))
+    return h*60+m
+
+def m2t(m):
+    h = m//60
+    mm = m%60
+    return f"{h}:{mm:02d}"
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+total_students = sum(enroll)
+
+# Evaluate all assignments
+pareto = []
+for a in itertools.product(range(3), repeat=n):
+    slot_counts = [0,0,0]
+    for i, slot in enumerate(a):
+        slot_counts[slot] += enroll[i]
+    balance_penalty = sum(c*c for c in slot_counts)
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/total_students
+    pareto.append((balance_penalty, disr_w, a, slot_counts))
+
+# Pareto front w.r.t (balance_penalty, disr_w)
+front = []
+for i, p in enumerate(pareto):
+    b1, dw1, a1, counts1 = p
+    dominated = False
+    for j, q in enumerate(pareto):
+        if j==i: continue
+        b2, dw2, a2, counts2 = q
+        if (b2 <= b1 and dw2 <= dw1) and (b2 < b1 or dw2 < dw1):
+            dominated = True
+            break
+    if not dominated:
+        front.append(p)
+
+# Sort front by balance then disruption
+front.sort(key=lambda x: (x[0], x[1]))
+
+# Select: min disruption, best balance, knee (closest to ideal)
+min_disr = min(front, key=lambda x: x[1])
+min_bal = min(front, key=lambda x: x[0])
+
+bmin = min(p[0] for p in pareto); bmax = max(p[0] for p in pareto)
+dmin = min(p[1] for p in pareto); dmax = max(p[1] for p in pareto)
+
+def norm(b,d):
+    bn = (b - bmin)/(bmax-bmin) if bmax>bmin else 0
+    dn = (d - dmin)/(dmax-dmin) if dmax>dmin else 0
+    return (bn**2 + dn**2) ** 0.5
+
+knee = min(front, key=lambda x: norm(x[0], x[1]))
+
+# Function to build readable schedule
+
+def build_schedule(record):
+    b, d, a, counts = record
+    sched = []
+    for i, slot in enumerate(a):
+        shift_min = abs(allowed[slot]-current[i])
+        sched.append((schools[i][0], allowed_names[slot], shift_min, enroll[i]))
+    return b, d, counts, sorted(sched)
+
+cand_labels = ["Min disruption", "Best balance", "Compromise (knee)"]
+cand_records = [min_disr, min_bal, knee]
+
+# Print summary
+print("Total students:", total_students)
+for label, rec in zip(cand_labels, cand_records):
+    b, d, counts, sched = build_schedule(rec)
+    print(f"\n--- {label} ---")
+    print("Balance penalty:", b)
+    print("Weighted avg shift (min):", round(d,1))
+    print("Counts per slot:", dict(zip(allowed_names, counts)))
+
+print("\nCompromise schedule (details):")
+_, _, _, comp_sched = build_schedule(knee)
+for name, slot, shift, enr in comp_sched:
+    print(f"{name} -> {slot} (shift {shift} min, {enr} students)")
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+# Helpers
+
+def t2m(t):
+    h,m = map(int, t.split(":"))
+    return h*60+m
+
+def m2t(m):
+    h = m//60
+    mm = m%60
+    suf = "AM" if h<12 else "PM"
+    h12 = h if 1<=h<=12 else (h-12 if h>12 else 12)
+    return f"{h12}:{mm:02d} {suf}"
+
+# Data: (name, level, enrollment, current_minutes)
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+total_students = sum(enroll)
+
+# Evaluate all assignments: balance = sum(count^2), disruption = weighted avg shift
+pareto = []
+for a in itertools.product(range(3), repeat=n):
+    slot_counts = [0,0,0]
+    for i, slot in enumerate(a):
+        slot_counts[slot] += enroll[i]
+    balance_penalty = sum(c*c for c in slot_counts)
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/total_students
+    pareto.append((balance_penalty, disr_w, a, slot_counts))
+
+# Pareto front on (balance_penalty, disruption)
+front = []
+for i, p in enumerate(pareto):
+    b1, d1, a1, counts1 = p
+    dominated = False
+    for j, q in enumerate(pareto):
+        if j==i: continue
+        b2, d2, a2, counts2 = q
+        if (b2 <= b1 and d2 <= d1) and (b2 < b1 or d2 < d1):
+            dominated = True
+            break
+    if not dominated:
+        front.append(p)
+
+# Identify three representatives: min disruption, best balance, and a compromise (knee)
+min_disr = min(front, key=lambda x: x[1])
+min_bal = min(front, key=lambda x: x[0])
+
+bmin = min(p[0] for p in pareto); bmax = max(p[0] for p in pareto)
+dmin = min(p[1] for p in pareto); dmax = max(p[1] for p in pareto)
+
+def norm(b,d):
+    bn = (b - bmin)/(bmax-bmin) if bmax>bmin else 0
+    dn = (d - dmin)/(dmax-dmin) if dmax>dmin else 0
+    return (bn**2 + dn**2) ** 0.5
+
+knee = min(front, key=lambda x: norm(x[0], x[1]))
+
+# Build readable schedule
+
+def build_schedule(record):
+    b, d, a, counts = record
+    sched = []
+    shifts = []
+    for i, slot in enumerate(a):
+        shift_min = abs(allowed[slot]-current[i])
+        sched.append((schools[i][0], allowed_names[slot], shift_min, enroll[i]))
+        shifts.append(shift_min)
+    max_shift = max(shifts)
+    return b, d, counts, sorted(sched), max_shift
+
+# Print summaries
+print(f"Total students: {total_students}")
+
+labels = ["Min disruption", "Best balance", "Compromise (knee)"]
+records = [min_disr, min_bal, knee]
+
+for label, rec in zip(labels, records):
+    b, d, counts, sched, mx = build_schedule(rec)
+    print(f"\n--- {label} ---")
+    print(f"Balance penalty: {b}")
+    print(f"Weighted avg shift: {d:.1f} min; Max shift: {mx} min")
+    print("Counts per slot:", dict(zip(allowed_names, counts)))
+
+print("\nCompromise schedule (details):")
+_, d, counts, sched, mx = build_schedule(knee)
+for name, slot, shift, enr in sched:
+    print(f"{name} -> {slot} (shift {shift} min, {enr} students)")
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thanks for putting together this schedule—it’s helpful to see the student balances and average change calculated out.
+
+I do want to strongly emphasize that, ideally, we would like Balboa High School to start as late as possible. Right now, you have Balboa at 8:40 AM, which is already an improvement, but I would really prefer to see if we can make 9:30 AM work for Balboa HS—so our teenagers have more time to sleep and be ready for class.
+
+Can you show me what the full schedule would look like (including the impact on average change and the load at each start time) if Balboa HS starts at 9:30 AM? Please make sure the table still includes the rest of the schools and relevant enrollment numbers for each time slot.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Absolutely—here’s a balanced districtwide schedule with Balboa HS set to 9:30 AM, along with the load at each start time and the average schedule change.
+
+Proposed schedule with Balboa HS at 9:30 AM
+- 7:50 AM (total 1,856 students)
+  - Galileo HS – 1,851 – shift 10 min earlier (from 8:00)
+  - Transition Training Center (Access) – 5 – shift 10 min earlier (from 8:00)
+
+- 8:40 AM (total 1,935 students)
+  - Everett MS – 709 – shift 40 min later (from 8:00)
+  - Lick (James) MS – 466 – shift 10 min later (from 8:30)
+  - Cobb (Dr William L) ES – 136 – no change (8:40)
+  - Ortega (Jose) PK – 399 – shift 40 min earlier (from 9:20)
+  - McCoppin (Frank) PK – 225 – shift 40 min earlier (from 9:20)
+
+- 9:30 AM (total 2,066 students)
+  - Balboa HS – 1,226 – shift 75 min later (from 8:15)
+  - Muir (John) PK – 242 – no change (9:30)
+  - Lawton K-8 (K-5) – 598 – no change (9:30)
+
+Impact metrics
+- Load per start time: 7:50 AM = 1,856; 8:40 AM = 1,935; 9:30 AM = 2,066
+- Weighted average schedule change (by enrollment): 28.8 minutes
+- Maximum single-school shift: 75 minutes (Balboa HS)
+
+Notes and optional tiny tweak
+- If you want an even slightly tighter balance, you could move the 5-student Transition Training Center to 8:40 AM (shifts from 10 to 40 minutes for those 5 students). That would make the slot totals 7:50 = 1,851; 8:40 = 1,940; 9:30 = 2,066, with a negligible effect on the overall average change.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: {'/** __arg1 **/': 'import itertools\n\n# Helpers\n\ndef t2m(t):\n    h,m = map(int, t.split(":"))\n    return h*60+m\n\nschools = [\n    ("Muir (John) PK", "PK", 242, t2m("9:30")),\n    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),\n    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),\n    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),\n    ("Balboa HS", "HS", 1226, t2m("8:15")),\n    ("Galileo HS", "HS", 1851, t2m("8:00")),\n    ("Everett MS", "MS", 709, t2m("8:00")),\n    ("Lick (James) MS", "MS", 466, t2m("8:30")),\n    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),\n    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),\n]\n\nallowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]\nallowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]\n\nn = len(schools)\ncurrent = [s[3] for s in schools]\nenroll = [s[2] for s in schools]\n\ntotal_students = sum(enroll)\n\n# Fix Balboa (index 4) to 9:30 (slot 2)\nfixed_index = 4\nfixed_slot = 2\n\n# Evaluate assignments with Balboa fixed\npareto = []\nfor a_partial in itertools.product(range(3), repeat=n-1):\n    # reconstruct full assignment inserting fixed slot at index 4\n    a = list(a_partial[:fixed_index]) + [fixed_slot] + list(a_partial[fixed_index:])\n    slot_counts = [0,0,0]\n    for i, slot in enumerate(a):\n        slot_counts[slot] += enroll[i]\n    balance_penalty = sum(c*c for c in slot_counts)\n    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]\n    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/total_students\n    pareto.append((balance_penalty, disr_w, tuple(a), tuple(slot_counts)))\n\n# Pareto front on (balance_penalty, disruption)\nfront = []\nfor i, p in enumerate(pareto):\n    b1, d1, a1, counts1 = p\n    dominated = False\n    for j, q in enumerate(pareto):\n        if j==i: continue\n        b2, d2, a2, counts2 = q\n        if (b2 <= b1 and d2 <= d1) and (b2 < b1 or d2 < d1):\n            dominated = True\n            break\n    if not dominated:\n        front.append(p)\n\n# Choose a compromise (knee) solution\nbmin = min(p[0] for p in pareto); bmax = max(p[0] for p in pareto)\ndmin = min(p[1] for p in pareto); dmax = max(p[1] for p in pareto)\n\ndef norm(b,d):\n    bn = (b - bmin)/(bmax-bmin) if bmax>bmin else 0\n    dn = (d - dmin)/(dmax-dmin) if dmax>dmin else 0\n    return (bn**2 + dn**2) ** 0.5\n\nknee = min(front, key=lambda x: norm(x[0], x[1]))\n\n# Build human-readable schedule for the knee\nb, d, a, counts = knee\n\n# Per-school details\ndetails = []\nfor i, slot in enumerate(a):\n    shift_min = abs(allowed[slot] - current[i])\n    details.append((schools[i][0], schools[i][1], enroll[i], allowed_names[slot], shift_min))\n\n# Group by slot for display and compute max shift\nfrom collections import defaultdict\nby_slot = defaultdict(list)\nfor name, level, enr, slotname, shift_min in details:\n    by_slot[slotname].append((name, level, enr, shift_min))\nfor slotname in by_slot:\n    by_slot[slotname].sort()\n\nmax_shift = max(shift for *_, shift in details)\n\nprint("Counts per slot:", dict(zip(allowed_names, counts)))\nprint("Weighted avg shift (min):", round(d,1))\nprint("Max shift (min):", max_shift)\nprint("\\nSchedule by slot:")\nfor slotname in allowed_names:\n    print(f"\\n{slotname}:")\n    for name, level, enr, shift in by_slot[slotname]:\n        print(f" - {name} ({level}) – {enr} students – shift {shift} min")\n'}
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+# Helpers
+
+def t2m(t):
+    h,m = map(int, t.split(":"))
+    return h*60+m
+
+# Data
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+
+total_students = sum(enroll)
+
+# Fix Balboa to 9:30
+fixed_index = 4
+fixed_slot = 2
+
+pareto = []
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_index]) + [fixed_slot] + list(a_partial[fixed_index:])
+    slot_counts = [0,0,0]
+    for i, slot in enumerate(a):
+        slot_counts[slot] += enroll[i]
+    balance_penalty = sum(c*c for c in slot_counts)
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/total_students
+    pareto.append((balance_penalty, disr_w, tuple(a), tuple(slot_counts)))
+
+# Pareto front
+front = []
+for i, p in enumerate(pareto):
+    b1, d1, a1, counts1 = p
+    dominated = False
+    for j, q in enumerate(pareto):
+        if j==i: continue
+        b2, d2, a2, counts2 = q
+        if (b2 <= b1 and d2 <= d1) and (b2 < b1 or d2 < d1):
+            dominated = True
+            break
+    if not dominated:
+        front.append(p)
+
+# Choose knee solution
+bmin = min(p[0] for p in pareto); bmax = max(p[0] for p in pareto)
+dmin = min(p[1] for p in pareto); dmax = max(p[1] for p in pareto)
+
+def norm(b,d):
+    bn = (b - bmin)/(bmax-bmin) if bmax>bmin else 0
+    dn = (d - dmin)/(dmax-dmin) if dmax>dmin else 0
+    return (bn**2 + dn**2) ** 0.5
+
+knee = min(front, key=lambda x: norm(x[0], x[1]))
+
+b, d, a, counts = knee
+
+# Build readable output
+by_slot = {name: [] for name in allowed_names}
+for i, slot in enumerate(a):
+    shift_min = abs(allowed[slot] - current[i])
+    by_slot[allowed_names[slot]].append((schools[i][0], schools[i][1], enroll[i], shift_min))
+
+for k in by_slot:
+    by_slot[k].sort()
+
+print("Counts per slot:", dict(zip(allowed_names, counts)))
+print("Weighted avg shift (min):", round(d,1))
+
+print("\nSchedule by slot:")
+for slotname in allowed_names:
+    print(f"\n{slotname}:")
+    for name, level, enr, shift in by_slot[slotname]:
+        print(f" - {name} ({level}) – {enr} students – shift {shift} min")
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+I appreciate you showing this updated scenario—you moved Balboa to 9:30 AM like I asked, thank you. Unfortunately, seeing that the overall average schedule change jumps to nearly 29 minutes makes me a little concerned—it’s more disruption across the district than I was hoping for.
+
+Is it possible to come up with a schedule where Balboa stays at 9:30 AM but the average change for everyone is closer to 21.5 minutes or less? (Ideally under, if it’s achievable.) I realize this might require shifting other schools to even out the timing.
+
+Could you provide an option like that, and lay out what the full schedule—and the student counts at each time slot—would look like?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Short answer: With Balboa fixed at 9:30 AM, the absolute best possible districtwide weighted-average shift is about 21.9 minutes. Hitting 21.5 or less isn’t feasible given current start times and the 7:50/8:40/9:30 options.
+
+Why 21.5 is not attainable
+- Balboa at 9:30 AM alone adds 75 minutes x 1,226 students = 91,950 shift-minutes.
+- Even if every other school takes its minimum possible shift (Galileo/Everett/TTC to 7:50 = 10 min; Lick to 8:40 = 10 min; Ortega/McCoppin to 9:30 = 10 min; Cobb stays 8:40 = 0; Muir/Lawton stay 9:30 = 0), the rest contribute 36,550 shift-minutes.
+- Total minimum = 91,950 + 36,550 = 128,500 shift-minutes over 5,857 students = 21.9 minutes.
+
+Option A: Minimum-disruption schedule (best-possible average with Balboa at 9:30)
+- Weighted average change: 21.9 minutes
+- Start-time loads: 7:50 AM = 2,565; 8:40 AM = 602; 9:30 AM = 2,690
+
+7:50 AM (2,565 students)
+- Galileo HS – 1,851 – shift 10 min earlier (from 8:00)
+- Everett MS – 709 – shift 10 min earlier (from 8:00)
+- Transition Training Center (Access) – 5 – shift 10 min earlier (from 8:00)
+
+8:40 AM (602 students)
+- Lick (James) MS – 466 – shift 10 min later (from 8:30)
+- Cobb (Dr William L) ES – 136 – no change
+
+9:30 AM (2,690 students)
+- Balboa HS – 1,226 – shift 75 min later (from 8:15)
+- Muir (John) PK – 242 – no change
+- Lawton K-8 (K-5) – 598 – no change
+- Ortega (Jose) PK – 399 – shift 10 min later (from 9:20)
+- McCoppin (Frank) PK – 225 – shift 10 min later (from 9:20)
+
+Note: This is the mathematically minimal average shift, but it’s very imbalanced by time slot (costly for transportation).
+
+Option B: Slightly more balanced with a small increase in average shift
+- Weighted average change: ~23.0 minutes
+- Start-time loads: 7:50 AM = 2,565; 8:40 AM = 1,226; 9:30 AM = 2,066
+
+7:50 AM (2,565 students)
+- Galileo HS – 1,851 – shift 10 min earlier (from 8:00)
+- Everett MS – 709 – shift 10 min earlier (from 8:00)
+- Transition Training Center (Access) – 5 – shift 10 min earlier (from 8:00)
+
+8:40 AM (1,226 students)
+- Lick (James) MS – 466 – shift 10 min later (from 8:30)
+- Cobb (Dr William L) ES – 136 – no change
+- Ortega (Jose) PK – 399 – shift 20 min earlier (from 9:20)
+- McCoppin (Frank) PK – 225 – shift 20 min earlier (from 9:20)
+
+9:30 AM (2,066 students)
+- Balboa HS – 1,226 – shift 75 min later (from 8:15)
+- Muir (John) PK – 242 – no change
+- Lawton K-8 (K-5) – 598 – no change
+
+If you want to further reduce the peak at 7:50 AM, the next lever is Everett or Galileo moving to 8:40 AM, but each adds 30 minutes per student (which would push the average closer to 26–27+). A micro-tweak with negligible average impact is moving the 5-student Transition Training Center to 8:40 AM, but it doesn’t affect the big-picture balance.
+
+Would you like me to optimize for a target average (e.g., ≤24 minutes) with the best possible balancing across time slots, or explore constraints like “cap any single school’s shift at 45 minutes” while keeping Balboa at 9:30?
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+fixed_idx = 4
+fixed_slot = 2
+
+solutions = []
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    # weighted avg shift
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+    if disr_w <= 21.5 + 1e-9:  # tolerance
+        counts = [0,0,0]
+        for i, slot in enumerate(a):
+            counts[slot] += enroll[i]
+        balance_penalty = sum(c*c for c in counts)
+        max_shift = max(shifts)
+        solutions.append((balance_penalty, disr_w, max_shift, tuple(a), tuple(counts), shifts))
+
+len(solutions)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+fixed_idx = 4
+fixed_slot = 2
+
+solutions = []
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+    if disr_w <= 21.5 + 1e-9:
+        counts = [0,0,0]
+        for i, slot in enumerate(a):
+            counts[slot] += enroll[i]
+        balance_penalty = sum(c*c for c in counts)
+        max_shift = max(shifts)
+        solutions.append((balance_penalty, disr_w, max_shift, tuple(a), tuple(counts), shifts))
+
+len(solutions)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed_times = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+fixed_idx = 4
+fixed_slot = 2
+
+solutions = []
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    shifts = [abs(allowed_times[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+    if disr_w <= 21.5 + 1e-9:
+        counts = [0,0,0]
+        for i, slot in enumerate(a):
+            counts[slot] += enroll[i]
+        balance_penalty = sum(c*c for c in counts)
+        max_shift = max(shifts)
+        solutions.append((balance_penalty, disr_w, max_shift, tuple(a), tuple(counts), shifts))
+
+len(solutions)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Compute the minimum possible weighted average shift with Balboa fixed at 9:30,
+# and show the corresponding schedule and slot loads.
+
+import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+# Fix Balboa (index 4) to 9:30 (slot 2)
+fixed_idx = 4
+fixed_slot = 2
+
+best = None
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+    if (best is None) or (disr_w < best[0] - 1e-12):
+        counts = [0,0,0]
+        for i, slot in enumerate(a):
+            counts[slot] += enroll[i]
+        best = (disr_w, tuple(a), tuple(counts), shifts)
+
+# Print results
+best_disr, a, counts, shifts = best
+print("Minimum achievable weighted avg shift (Balboa at 9:30):", round(best_disr, 3))
+print("Counts per slot:", dict(zip(allowed_names, counts)))
+print("Schedule:")
+for i, slot in enumerate(a):
+    print(f" - {schools[i][0]} -> {allowed_names[slot]} (shift {abs(allowed[slot]-current[i])} min, {enroll[i]} students)")
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed_times = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+fixed_idx = 4  # Balboa
+fixed_slot = 2 # 9:30
+
+# Enumerate all assignments with Balboa fixed
+best_disr = None
+best_assignments = []
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    shifts = [abs(allowed_times[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+    if best_disr is None or disr_w < best_disr - 1e-12:
+        best_disr = disr_w
+        best_assignments = [(tuple(a), shifts)]
+    elif abs(disr_w - best_disr) < 1e-12:
+        best_assignments.append((tuple(a), shifts))
+
+best_disr
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+That makes sense—thank you for clarifying the limits! I definitely prioritize keeping Balboa at 9:30 AM, even if it creates that higher concentration at the 7:50 AM start for other schools.
+
+Of the options you listed, I’d like to see the full details for Option A (“minimum-disruption” with Balboa at 9:30), even if it creates a heavy load on the early slot. Having the least disruption for the greatest number is, realistically, what I’d recommend—even if transportation is trickier that way.
+
+Can you provide that full schedule (all schools, all start times, in a clear table format)? I’d like to review it in detail, please.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+Here’s the minimum‑disruption districtwide schedule with Balboa HS fixed at 9:30 AM. This keeps each school at the closest of the three allowed times, so it achieves the lowest possible weighted average change under that constraint.
+
+Summary
+- Load per start time (students): 7:50 AM = 2,565; 8:40 AM = 602; 9:30 AM = 2,690
+- Weighted average schedule change (by enrollment): 21.9 minutes
+- Maximum single‑school shift: 75 minutes (Balboa HS)
+
+Full schedule
+Start   | School                                | Level | Enroll | Current | Shift
+7:50 AM | Galileo HS                            | HS    | 1,851  | 8:00 AM | 10 min earlier
+7:50 AM | Everett MS                            | MS    |   709  | 8:00 AM | 10 min earlier
+7:50 AM | Transition Training Center (Access)   | HS    |     5  | 8:00 AM | 10 min earlier
+8:40 AM | Lick (James) MS                       | MS    |   466  | 8:30 AM | 10 min later
+8:40 AM | Cobb (Dr William L) ES                | ES    |   136  | 8:40 AM | 0 min
+9:30 AM | Balboa HS                             | HS    | 1,226  | 8:15 AM | 75 min later
+9:30 AM | Muir (John) PK                        | PK    |   242  | 9:30 AM | 0 min
+9:30 AM | Lawton K-8 (K-5)                      | K8    |   598  | 9:30 AM | 0 min
+9:30 AM | Ortega (Jose) PK                      | PK    |   399  | 9:20 AM | 10 min later
+9:30 AM | McCoppin (Frank) PK                   | PK    |   225  | 9:20 AM | 10 min later
+
+Totals by time slot
+- 7:50 AM: 2,565 students (Galileo 1,851; Everett 709; TTC 5)
+- 8:40 AM: 602 students (Lick 466; Cobb 136)
+- 9:30 AM: 2,690 students (Balboa 1,226; Muir 242; Lawton 598; Ortega 399; McCoppin 225)
+
+If you’d like, I can also produce a version that slightly redistributes load from 7:50 AM to 8:40 AM with the smallest possible increase in the average change.
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+This is very close to what I would consider an acceptable outcome—Balboa starts at 9:30 AM and the average change for the district is about where I’d like to see it.
+
+However, the early slot is extremely crowded (over 2,500 students at 7:50 AM), which seems pretty high. Is there a way to shift some of that load to the other start times—ideally lowering the biggest start-time total to under 2,100 students—without pushing the average districtwide change up by too much? Or, can you show me the configuration that gets the 7:50 AM crowd under that level with the smallest possible increase in average change?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 5):
+----------------------------------------
+Great question. With Balboa fixed at 9:30 AM, the cheapest way (in terms of added average change) to get the 7:50 AM crowd under 2,100 is to move Everett MS from 7:50 to 8:40. Below are two options:
+
+Option 1: Cap 7:50 AM at ≤2,100 (minimum possible average change)
+- Loads by start time: 7:50 AM = 1,856; 8:40 AM = 1,311; 9:30 AM = 2,690
+- Weighted average change: ≈25.57 minutes (about +3.62 vs the 21.95-minute minimum)
+- Max single-school shift: 75 minutes (Balboa HS)
+
+7:50 AM (1,856 students)
+- Galileo HS – 1,851 – 10 min earlier (from 8:00)
+- Transition Training Center (Access) – 5 – 10 min earlier (from 8:00)
+
+8:40 AM (1,311 students)
+- Everett MS – 709 – 40 min later (from 8:00)
+- Lick (James) MS – 466 – 10 min later (from 8:30)
+- Cobb (Dr William L) ES – 136 – no change (8:40)
+
+9:30 AM (2,690 students)
+- Balboa HS – 1,226 – 75 min later (from 8:15)
+- Muir (John) PK – 242 – no change (9:30)
+- Lawton K-8 (K-5) – 598 – no change (9:30)
+- Ortega (Jose) PK – 399 – 10 min later (from 9:20)
+- McCoppin (Frank) PK – 225 – 10 min later (from 9:20)
+
+Option 2: Cap the largest time slot at ≤2,100 (minimum possible average change)
+- Loads by start time: 7:50 AM = 1,856; 8:40 AM = 1,935; 9:30 AM = 2,066
+- Weighted average change: ≈28.77 minutes (about +6.82 vs the 21.95-minute minimum)
+- Max single-school shift: 75 minutes (Balboa HS)
+
+7:50 AM (1,856 students)
+- Galileo HS – 1,851 – 10 min earlier (from 8:00)
+- Transition Training Center (Access) – 5 – 10 min earlier (from 8:00)
+
+8:40 AM (1,935 students)
+- Everett MS – 709 – 40 min later (from 8:00)
+- Lick (James) MS – 466 – 10 min later (from 8:30)
+- Cobb (Dr William L) ES – 136 – no change (8:40)
+- Ortega (Jose) PK – 399 – 40 min earlier (from 9:20)
+- McCoppin (Frank) PK – 225 – 40 min earlier (from 9:20)
+
+9:30 AM (2,066 students)
+- Balboa HS – 1,226 – 75 min later (from 8:15)
+- Muir (John) PK – 242 – no change (9:30)
+- Lawton K-8 (K-5) – 598 – no change (9:30)
+
+Why these are optimal under the stated caps
+- To reduce the 7:50 AM crowd with the smallest added disruption, the only viable moves are from Galileo/Everett/TTC. Moving any students from 7:50 to 8:40 adds +30 minutes per student; Everett (709 students) is the smallest move that gets 7:50 under 2,100.
+- To bring the largest slot under 2,100, the cheapest way to reduce 9:30 is to move Ortega and McCoppin to 8:40 (each student adds +30 minutes compared to their 9:30 assignment), rather than moving Muir/Lawton (+50 per student) or moving any students to 9:30 from earlier slots.
+
+If you’d like, I can search for the “best-balanced” configuration (e.g., minimize the largest slot while also keeping the average under a target you choose), but these two are the minimal-average solutions for the two caps you asked about.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+fixed_idx = 4  # Balboa
+fixed_slot = 2 # 9:30
+
+best_7_50_cap = None
+best_max_cap = None
+
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    counts = [0,0,0]
+    for i, slot in enumerate(a):
+        counts[slot] += enroll[i]
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+
+    # Objective tuples for tie-breaking: prioritize lower disruption, then balance
+    balance_penalty = sum(c*c for c in counts)
+    obj = (disr_w, balance_penalty, counts)
+
+    # Constraint A: 7:50 <= 2100
+    if counts[0] <= 2100:
+        if (best_7_50_cap is None) or (obj < best_7_50_cap[0]):
+            best_7_50_cap = (obj, tuple(a), tuple(counts), shifts)
+
+    # Constraint B: max load <= 2100
+    if max(counts) <= 2100:
+        if (best_max_cap is None) or (obj < best_max_cap[0]):
+            best_max_cap = (obj, tuple(a), tuple(counts), shifts)
+
+best_7_50_cap, best_max_cap
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed_times = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+fixed_idx = 4  # Balboa
+fixed_slot = 2 # 9:30
+
+best_7_50_cap = None
+best_max_cap = None
+
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    counts = [0,0,0]
+    for i, slot in enumerate(a):
+        counts[slot] += enroll[i]
+    shifts = [abs(allowed_times[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+
+    balance_penalty = sum(c*c for c in counts)
+    obj = (disr_w, balance_penalty, counts)
+
+    # Constraint A: 7:50 <= 2100
+    if counts[0] <= 2100:
+        if (best_7_50_cap is None) or (obj < best_7_50_cap[0]):
+            best_7_50_cap = (obj, tuple(a), tuple(counts), shifts)
+
+    # Constraint B: max load <= 2100
+    if max(counts) <= 2100:
+        if (best_max_cap is None) or (obj < best_max_cap[0]):
+            best_max_cap = (obj, tuple(a), tuple(counts), shifts)
+
+best_7_50_cap, best_max_cap
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+fixed_idx = 4  # Balboa
+fixed_slot = 2 # 9:30
+
+best_7_50_cap = None
+best_max_cap = None
+
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    counts = [0,0,0]
+    for i, slot in enumerate(a):
+        counts[slot] += enroll[i]
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+
+    balance_penalty = sum(c*c for c in counts)
+    obj = (disr_w, balance_penalty, counts)
+
+    # Constraint A: 7:50 <= 2100
+    if counts[0] <= 2100:
+        if (best_7_50_cap is None) or (obj < best_7_50_cap[0]):
+            best_7_50_cap = (obj, tuple(a), tuple(counts), shifts)
+
+    # Constraint B: max load <= 2100
+    if max(counts) <= 2100:
+        if (best_max_cap is None) or (obj < best_max_cap[0]):
+            best_max_cap = (obj, tuple(a), tuple(counts), shifts)
+
+best_7_50_cap, best_max_cap
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Let's do it cleanly in one cell
+import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed_times = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+fixed_idx = 4  # Balboa
+fixed_slot = 2 # 9:30
+
+best_7_50_cap = None
+best_max_cap = None
+
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    counts = [0,0,0]
+    for i, slot in enumerate(a):
+        counts[slot] += enroll[i]
+    shifts = [abs(allowed_times[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+
+    balance_penalty = sum(c*c for c in counts)
+    obj = (disr_w, balance_penalty, counts)
+
+    # Constraint A: cap 7:50 <= 2100
+    if counts[0] <= 2100:
+        if (best_7_50_cap is None) or (obj < best_7_50_cap[0]):
+            best_7_50_cap = (obj, tuple(a), tuple(counts), shifts)
+
+    # Constraint B: cap the maximum slot <= 2100
+    if max(counts) <= 2100:
+        if (best_max_cap is None) or (obj < best_max_cap[0]):
+            best_max_cap = (obj, tuple(a), tuple(counts), shifts)
+
+best_7_50_cap is not None, best_max_cap is not None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Find the minimum-disruption schedule with Balboa fixed at 9:30 AM
+# subject to: 7:50 AM slot load <= 2100 students.
+
+import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+fixed_idx = 4  # Balboa index
+fixed_slot = 2 # 9:30 slot index
+
+best = None
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    counts = [0,0,0]
+    for i, slot in enumerate(a):
+        counts[slot] += enroll[i]
+    if counts[0] > 2100:
+        continue
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+    balance_penalty = sum(c*c for c in counts)
+    obj = (disr_w, balance_penalty)
+    if (best is None) or (obj < best[0]):
+        best = (obj, tuple(a), tuple(counts), shifts)
+
+best
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Constrained optimization: minimize weighted avg shift with Balboa fixed at 9:30,
+# subject to 7:50 AM slot load <= 2100 students.
+
+import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+fixed_idx = 4  # Balboa index
+fixed_slot = 2 # 9:30 slot index
+
+best = None
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    counts = [0,0,0]
+    for i, slot in enumerate(a):
+        counts[slot] += enroll[i]
+    if counts[0] > 2100:
+        continue
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+    balance_penalty = sum(c*c for c in counts)
+    obj = (disr_w, balance_penalty)
+    if (best is None) or (obj < best[0]):
+        best = (obj, tuple(a), tuple(counts), shifts)
+
+obj, a, counts, shifts = best
+
+# Build readable schedule
+by_slot = {name: [] for name in allowed_names}
+for i, slot in enumerate(a):
+    by_slot[allowed_names[slot]].append((schools[i][0], schools[i][1], enroll[i], abs(allowed[slot]-current[i])))
+for name in by_slot:
+    by_slot[name].sort()
+
+print("Weighted avg shift (min):", round(obj[0], 3))
+print("Counts per slot:", dict(zip(allowed_names, counts)))
+print("Max slot load:", max(counts))
+print("\nSchedule by slot:")
+for slotname in allowed_names:
+    print(f"\n{slotname}:")
+    for name, level, enr, shift in by_slot[slotname]:
+        print(f" - {name} ({level}) – {enr} students – shift {shift} min")
+
+----------------------------------------
+DECISION AGENT (Turn 6):
+----------------------------------------
+Thank you for breaking that out so clearly. I see that in Option 1 (with Everett moved to 8:40 and Galileo/TTC at 7:50), the largest single time slot is now 2,690 students at 9:30 AM—which is still above 2,100.
+
+Just to really clarify for myself: is it at all possible to get all three start times below 2,100 students, without pushing the average districtwide change up too drastically, and still keeping Balboa at 9:30 AM? If it can be done, I’d really like to see what that schedule looks like, even if the average shift grows a bit. I think it would help to see the tradeoff point for my own outreach with staff and families.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 6):
+----------------------------------------
+Yes—it’s possible to keep Balboa at 9:30 AM and keep every start-time slot under 2,100 students. The minimum‑disruption way to do that is to:
+- Move Everett MS to 8:40 AM (to relieve 7:50 AM), and
+- Move Ortega PK and McCoppin PK to 8:40 AM (to relieve 9:30 AM).
+
+This configuration minimizes the average change among all schedules that satisfy the ≤2,100 cap per slot with Balboa at 9:30 AM.
+
+Summary
+- Load per start time (students): 7:50 AM = 1,856; 8:40 AM = 1,935; 9:30 AM = 2,066
+- Weighted average schedule change (by enrollment): 28.8 minutes
+- Maximum single‑school shift: 75 minutes (Balboa HS)
+
+Full schedule
+Start   | School                              | Level | Enroll | Current | Shift
+7:50 AM | Galileo HS                          | HS    | 1,851  | 8:00 AM | 10 min earlier
+7:50 AM | Transition Training Center (Access) | HS    |     5  | 8:00 AM | 10 min earlier
+8:40 AM | Everett MS                          | MS    |   709  | 8:00 AM | 40 min later
+8:40 AM | Lick (James) MS                     | MS    |   466  | 8:30 AM | 10 min later
+8:40 AM | Cobb (Dr William L) ES              | ES    |   136  | 8:40 AM | 0 min
+8:40 AM | Ortega (Jose) PK                    | PK    |   399  | 9:20 AM | 40 min earlier
+8:40 AM | McCoppin (Frank) PK                 | PK    |   225  | 9:20 AM | 40 min earlier
+9:30 AM | Balboa HS                           | HS    | 1,226  | 8:15 AM | 75 min later
+9:30 AM | Muir (John) PK                      | PK    |   242  | 9:30 AM | 0 min
+9:30 AM | Lawton K-8 (K-5)                    | K8    |   598  | 9:30 AM | 0 min
+
+Totals by time slot
+- 7:50 AM: 1,856 students (Galileo 1,851; TTC 5)
+- 8:40 AM: 1,935 students (Everett 709; Lick 466; Cobb 136; Ortega 399; McCoppin 225)
+- 9:30 AM: 2,066 students (Balboa 1,226; Muir 242; Lawton 598)
+
+If you’d like, I can also search for the best-balanced alternative that keeps the average change below a target (e.g., ≤28 minutes) while still capping all slots at ≤2,100.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+# Balboa fixed at 9:30 (index 4 -> slot 2)
+fixed_idx = 4
+fixed_slot = 2
+
+best = None
+best_record = None
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    # compute counts
+    counts = [0,0,0]
+    for i, slot in enumerate(a):
+        counts[slot] += enroll[i]
+    # constraint: all slots <= 2100
+    if max(counts) > 2100:
+        continue
+    # disruption
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+    balance_penalty = sum(c*c for c in counts)
+    obj = (disr_w, balance_penalty)
+    if (best is None) or (obj < best):
+        best = obj
+        best_record = (tuple(a), tuple(counts), shifts, disr_w, balance_penalty)
+
+best, best_record[:2] if best_record else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed_times = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+# Balboa fixed at 9:30 (index 4 -> slot 2)
+fixed_idx = 4
+fixed_slot = 2
+
+best = None
+best_record = None
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    counts = [0,0,0]
+    for i, slot in enumerate(a):
+        counts[slot] += enroll[i]
+    if max(counts) > 2100:
+        continue
+    shifts = [abs(allowed_times[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+    balance_penalty = sum(c*c for c in counts)
+    obj = (disr_w, balance_penalty)
+    if (best is None) or (obj < best):
+        best = obj
+        best_record = (tuple(a), tuple(counts), shifts, disr_w, balance_penalty)
+
+best, best_record[:2] if best_record else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Clean slate cell
+import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_names = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+fixed_idx = 4
+fixed_slot = 2
+
+best = None
+best_record = None
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    counts = [0,0,0]
+    for i, slot in enumerate(a):
+        counts[slot] += enroll[i]
+    if max(counts) > 2100:
+        continue
+    shifts = [abs(allowed[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+    balance_penalty = sum(c*c for c in counts)
+    obj = (disr_w, balance_penalty)
+    if (best is None) or (obj < best):
+        best = obj
+        best_record = (tuple(a), tuple(counts), shifts, disr_w, balance_penalty)
+
+best, best_record[:2] if best_record else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Clean slate again; define everything in order and compute the constrained optimum.
+import itertools
+
+def t2m(t):
+    h,m = map(int, t.split(':'))
+    return h*60+m
+
+# Data
+schools = [
+    ("Muir (John) PK", "PK", 242, t2m("9:30")),
+    ("Ortega (Jose) PK", "PK", 399, t2m("9:20")),
+    ("McCoppin (Frank) PK", "PK", 225, t2m("9:20")),
+    ("Transition Training Center (Access)", "HS", 5, t2m("8:00")),
+    ("Balboa HS", "HS", 1226, t2m("8:15")),
+    ("Galileo HS", "HS", 1851, t2m("8:00")),
+    ("Everett MS", "MS", 709, t2m("8:00")),
+    ("Lick (James) MS", "MS", 466, t2m("8:30")),
+    ("Cobb (Dr William L) ES", "ES", 136, t2m("8:40")),
+    ("Lawton K-8 (K-5)", "K8", 598, t2m("9:30")),
+]
+
+allowed_times = [t2m("7:50"), t2m("8:40"), t2m("9:30")]
+allowed_labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+T = sum(enroll)
+
+fixed_idx = 4  # Balboa index
+fixed_slot = 2 # 9:30
+
+best = None
+best_record = None
+for a_partial in itertools.product(range(3), repeat=n-1):
+    a = list(a_partial[:fixed_idx]) + [fixed_slot] + list(a_partial[fixed_idx:])
+    counts = [0,0,0]
+    for i, slot in enumerate(a):
+        counts[slot] += enroll[i]
+    if max(counts) > 2100:
+        continue
+    shifts = [abs(allowed_times[a[i]] - current[i]) for i in range(n)]
+    disr_w = sum(shifts[i]*enroll[i] for i in range(n))/T
+    balance_penalty = sum(c*c for c in counts)
+    obj = (disr_w, balance_penalty)
+    if (best is None) or (obj < best):
+        best = obj
+        best_record = (tuple(a), tuple(counts), shifts, disr_w, balance_penalty)
+
+print('Found?' , best_record is not None)
+if best_record:
+    a, counts, shifts, disr_w, bal = best_record
+    print('Weighted avg shift (min):', round(disr_w, 3))
+    print('Counts per slot:', dict(zip(allowed_labels, counts)))
+    print('Max slot load:', max(counts))
+    print('\nSchedule:')
+    for i, slot in enumerate(a):
+        print(f" - {schools[i][0]} -> {allowed_labels[slot]} (shift {abs(allowed_times[slot]-current[i])} min, {enroll[i]} students)")
+
+----------------------------------------
+DECISION AGENT (Turn 7):
+----------------------------------------
+Thanks for laying this out in detail. I understand that this is the best possible way to get all start times below 2,100 students—but I’m still uneasy with that average change getting up toward 29 minutes.
+
+If it helps focus the options, the most important thing for me is that Balboa stays at 9:30 AM, and that average schedule change is under 21.5 minutes for the district—even if the number of students in a single time slot goes a bit higher than I’d like. I’d rather see a schedule where the disruption numbers for the district stay low, even if that means one start bell gets crowded again.
+
+Could you please show the schedule that minimizes average change for everyone with Balboa at 9:30 AM, even if it puts more students at one start time? I believe you shared a version earlier—it had over 2,500 students at 7:50 AM, but an average shift around 21.9 minutes. Can you confirm that one for me again, in detail?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 7):
+----------------------------------------
+Absolutely—here’s the minimum‑disruption schedule with Balboa HS fixed at 9:30 AM. This is the configuration that yields the lowest possible weighted average schedule change given your three start times, even though it crowds the 7:50 AM tier.
+
+Summary
+- Load per start time (students): 7:50 AM = 2,565; 8:40 AM = 602; 9:30 AM = 2,690
+- Weighted average schedule change (by enrollment): ~21.94 minutes
+- Maximum single‑school shift: 75 minutes (Balboa HS)
+
+Full schedule
+Start | School | Level | Enroll | Current | Shift
+7:50 AM | Galileo HS | HS | 1,851 | 8:00 AM | 10 min earlier
+7:50 AM | Everett MS | MS | 709 | 8:00 AM | 10 min earlier
+7:50 AM | Transition Training Center (Access) | HS | 5 | 8:00 AM | 10 min earlier
+8:40 AM | Lick (James) MS | MS | 466 | 8:30 AM | 10 min later
+8:40 AM | Cobb (Dr William L) ES | ES | 136 | 8:40 AM | 0 min (no change)
+9:30 AM | Balboa HS | HS | 1,226 | 8:15 AM | 75 min later
+9:30 AM | Muir (John) PK | PK | 242 | 9:30 AM | 0 min (no change)
+9:30 AM | Lawton K-8 (K-5) | K8 | 598 | 9:30 AM | 0 min (no change)
+9:30 AM | Ortega (Jose) PK | PK | 399 | 9:20 AM | 10 min later
+9:30 AM | McCoppin (Frank) PK | PK | 225 | 9:20 AM | 10 min later
+
+Totals by time slot
+- 7:50 AM: 2,565 students (Galileo 1,851; Everett 709; TTC 5)
+- 8:40 AM: 602 students (Lick 466; Cobb 136)
+- 9:30 AM: 2,690 students (Balboa 1,226; Muir 242; Lawton 598; Ortega 399; McCoppin 225)
+
+If you want, I can also generate a small set of “next‑best” alternatives that shave students off 7:50 AM in the most cost‑effective way (e.g., moving Everett to 8:40), along with the exact impact on the average change so you have a clear tradeoff chart for outreach.
+
+----------------------------------------
+DECISION AGENT (Turn 8):
+----------------------------------------
+Thanks for confirming all the details. Balboa starting at 9:30 AM with the minimal possible average change definitely accomplishes my highest priority, and it makes sure that disruption for most schools is as small as possible.
+
+That said, it still leaves large groups of students at the same start time. I’d really like to see a schedule where no one time slot exceeds 2,100 students—if even possible—just to ensure we are supporting more even allocation and minimizing transportation peaks, even if the districtwide average disruption grows a little above 21.5 minutes.
+
+Would you be able to share directly a schedule where all three start times stay under 2,100 students and Balboa stays at 9:30 AM, and also let me know the average change and how the shifts for each school compare? With that, I’ll feel like I’ve truly weighed all the tradeoffs for our school community.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 8):
+----------------------------------------
+Yes—here is the minimum‑disruption schedule that keeps Balboa HS at 9:30 AM and caps every start time at ≤2,100 students.
+
+Summary
+- Load per start time: 7:50 AM = 1,856; 8:40 AM = 1,935; 9:30 AM = 2,066
+- Weighted average schedule change (by enrollment): ~28.77 minutes
+- Maximum single‑school shift: 75 minutes (Balboa HS)
+- Note: This is the lowest possible average change among all schedules that keep each slot ≤2,100 with Balboa at 9:30.
+
+Full schedule (all schools)
+Start | School | Level | Enroll | Current | Shift
+7:50 AM | Galileo HS | HS | 1,851 | 8:00 AM | 10 min earlier
+7:50 AM | Transition Training Center (Access) | HS | 5 | 8:00 AM | 10 min earlier
+8:40 AM | Everett MS | MS | 709 | 8:00 AM | 40 min later
+8:40 AM | Lick (James) MS | MS | 466 | 8:30 AM | 10 min later
+8:40 AM | Cobb (Dr William L) ES | ES | 136 | 8:40 AM | 0 min (no change)
+8:40 AM | Ortega (Jose) PK | PK | 399 | 9:20 AM | 40 min earlier
+8:40 AM | McCoppin (Frank) PK | PK | 225 | 9:20 AM | 40 min earlier
+9:30 AM | Balboa HS | HS | 1,226 | 8:15 AM | 75 min later
+9:30 AM | Muir (John) PK | PK | 242 | 9:30 AM | 0 min (no change)
+9:30 AM | Lawton K-8 (K-5) | K8 | 598 | 9:30 AM | 0 min (no change)
+
+Totals by time slot
+- 7:50 AM: 1,856 students (Galileo 1,851; TTC 5)
+- 8:40 AM: 1,935 students (Everett 709; Lick 466; Cobb 136; Ortega 399; McCoppin 225)
+- 9:30 AM: 2,066 students (Balboa 1,226; Muir 242; Lawton 598)
+
+If you’d like, I can also provide a quick comparison chart showing how the average change rises as we push more students away from crowded slots, so you can share the tradeoffs visually with your community.
+
+----------------------------------------
+DECISION AGENT (Turn 9):
+----------------------------------------
+Thanks for your patience and all the careful recaps. This schedule is really instructive, but to be honest, I feel uneasy about changing schedules by this much across the district—it’s definitely a bigger average shift than I would like to bring to my colleagues and student families.
+
+I keep coming back to this preference: having Balboa at 9:30 AM is a top priority, but—if there’s any way at all to keep the overall average schedule change at or below 21.5 minutes for the district, that’s where I most want to be, even if it means accepting a more crowded early slot or one time considerably above 2,100 students.
+
+If you can confirm (or show again in table form) the precise schedule where Balboa is at 9:30 AM and the districtwide average schedule shift is as small as possible—even if there’s a big crowd at a single tier—I’ll consider that to be the compelling option to present. Thanks for walking through all of this with me.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 9):
+----------------------------------------
+Absolutely—here is the minimum‑disruption schedule with Balboa HS at 9:30 AM. This is the configuration that yields the smallest possible weighted average schedule change across the district, even though it crowds the 7:50 AM tier.
+
+Summary
+- Load per start time (students): 7:50 AM = 2,565; 8:40 AM = 602; 9:30 AM = 2,690
+- Weighted average schedule change (by enrollment): 21.94 minutes
+- Maximum single‑school shift: 75 minutes (Balboa HS)
+
+Full schedule (by start time)
+Start   | School                                | Level | Enroll | Current | Shift
+7:50 AM | Galileo HS                            | HS    | 1,851  | 8:00 AM | 10 min earlier
+7:50 AM | Everett MS                            | MS    |   709  | 8:00 AM | 10 min earlier
+7:50 AM | Transition Training Center (Access)   | HS    |     5  | 8:00 AM | 10 min earlier
+8:40 AM | Lick (James) MS                       | MS    |   466  | 8:30 AM | 10 min later
+8:40 AM | Cobb (Dr William L) ES                | ES    |   136  | 8:40 AM | 0 min (no change)
+9:30 AM | Balboa HS                             | HS    | 1,226  | 8:15 AM | 75 min later
+9:30 AM | Muir (John) PK                        | PK    |   242  | 9:30 AM | 0 min (no change)
+9:30 AM | Lawton K-8 (K-5)                      | K8    |   598  | 9:30 AM | 0 min (no change)
+9:30 AM | Ortega (Jose) PK                      | PK    |   399  | 9:20 AM | 10 min later
+9:30 AM | McCoppin (Frank) PK                   | PK    |   225  | 9:20 AM | 10 min later
+
+Totals by time slot
+- 7:50 AM: 2,565 students (Galileo 1,851; Everett 709; TTC 5)
+- 8:40 AM: 602 students (Lick 466; Cobb 136)
+- 9:30 AM: 2,690 students (Balboa 1,226; Muir 242; Lawton 598; Ortega 399; McCoppin 225)
+
+If you’d like, I can package this and the “all slots ≤2,100” alternative into a one‑page comparison with metrics to support your outreach.
+
+----------------------------------------
+DECISION AGENT (Turn 10):
+----------------------------------------
+Thanks for confirming. The districtwide average change for this schedule sits basically where I want it, but it does lead to a really uneven distribution at the actual bell times.
+
+So while Balboa starting at 9:30 AM with minimal disruption is my clear first choice, part of me is reluctant about just how crowded the 7:50 AM start gets here. If it’s at all possible to get the load at each slot under 2,100 students—even if that means the average change creeps a bit over 21.5 minutes—I’d still like to see that schedule summary one more time (with shifts, totals, and average change for the record) to have the clearest sense of both tradeoff points.
+
+Once I see both those schedules side-by-side, I’ll truly be ready to wrap things up. Thank you for working through all the details with me.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 10):
+----------------------------------------
+Absolutely—below are the two configurations you asked to compare, both keeping Balboa HS at 9:30 AM.
+
+A) Minimum-disruption schedule (lowest possible average change; crowding at 7:50 AM)
+- Loads by start time (students): 7:50 AM = 2,565; 8:40 AM = 602; 9:30 AM = 2,690
+- Weighted average schedule change (by enrollment): 21.94 minutes
+- Max single-school shift: 75 minutes (Balboa HS)
+
+Start | School | Level | Enroll | Current | Shift
+7:50 AM | Galileo HS | HS | 1,851 | 8:00 AM | 10 min earlier
+7:50 AM | Everett MS | MS | 709 | 8:00 AM | 10 min earlier
+7:50 AM | Transition Training Center (Access) | HS | 5 | 8:00 AM | 10 min earlier
+8:40 AM | Lick (James) MS | MS | 466 | 8:30 AM | 10 min later
+8:40 AM | Cobb (Dr William L) ES | ES | 136 | 8:40 AM | 0 min
+9:30 AM | Balboa HS | HS | 1,226 | 8:15 AM | 75 min later
+9:30 AM | Muir (John) PK | PK | 242 | 9:30 AM | 0 min
+9:30 AM | Lawton K-8 (K-5) | K8 | 598 | 9:30 AM | 0 min
+9:30 AM | Ortega (Jose) PK | PK | 399 | 9:20 AM | 10 min later
+9:30 AM | McCoppin (Frank) PK | PK | 225 | 9:20 AM | 10 min later
+
+Totals by time slot
+- 7:50 AM: 2,565 (Galileo 1,851; Everett 709; TTC 5)
+- 8:40 AM: 602 (Lick 466; Cobb 136)
+- 9:30 AM: 2,690 (Balboa 1,226; Muir 242; Lawton 598; Ortega 399; McCoppin 225)
+
+
+B) All time slots ≤2,100 students (best possible average change under that cap)
+- Loads by start time (students): 7:50 AM = 1,856; 8:40 AM = 1,935; 9:30 AM = 2,066
+- Weighted average schedule change (by enrollment): 28.8 minutes
+- Max single-school shift: 75 minutes (Balboa HS)
+
+Start | School | Level | Enroll | Current | Shift
+7:50 AM | Galileo HS | HS | 1,851 | 8:00 AM | 10 min earlier
+7:50 AM | Transition Training Center (Access) | HS | 5 | 8:00 AM | 10 min earlier
+8:40 AM | Everett MS | MS | 709 | 8:00 AM | 40 min later
+8:40 AM | Lick (James) MS | MS | 466 | 8:30 AM | 10 min later
+8:40 AM | Cobb (Dr William L) ES | ES | 136 | 8:40 AM | 0 min
+8:40 AM | Ortega (Jose) PK | PK | 399 | 9:20 AM | 40 min earlier
+8:40 AM | McCoppin (Frank) PK | PK | 225 | 9:20 AM | 40 min earlier
+9:30 AM | Balboa HS | HS | 1,226 | 8:15 AM | 75 min later
+9:30 AM | Muir (John) PK | PK | 242 | 9:30 AM | 0 min
+9:30 AM | Lawton K-8 (K-5) | K8 | 598 | 9:30 AM | 0 min
+
+Totals by time slot
+- 7:50 AM: 1,856 (Galileo 1,851; TTC 5)
+- 8:40 AM: 1,935 (Everett 709; Lick 466; Cobb 136; Ortega 399; McCoppin 225)
+- 9:30 AM: 2,066 (Balboa 1,226; Muir 242; Lawton 598)
+
+If you’d like, I can package these two into a one-page comparison with charts and the exact shift-minute math to support your outreach.

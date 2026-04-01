@@ -1,0 +1,1535 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hi there! I’m the principal at Everett MS, and we’re working on figuring out new school start times for all the public schools in San Francisco. The district wants us all to use just three possible start times: 7:50 AM, 8:40 AM, or 9:30 AM.
+
+We have information for 10 schools — stuff like their names, what grade levels they cover, how many students go there, and their current start times. I’ve heard our main goal is finding times that won’t make transportation a headache for everyone (since too many schools starting at the same time is tough for buses and such), and also avoiding making schools shift their schedules a huge amount if we can help it.
+
+Could you help me put together a way to look at all these things and come up with a set of start times for our district? Here’s what I know so far about the schools:
+
+- Muir (John) PK: PK, 242 kids, 9:30 AM now
+- Ortega (Jose) PK: PK, 399, 9:20 AM now
+- McCoppin (Frank) PK: PK, 225, 9:20 AM now
+- Transition Training Center (Access) HS: HS, 5, 8:00 AM now
+- Balboa HS: HS, 1226, 8:15 AM now
+- Galileo HS: HS, 1851, 8:00 AM now
+- Everett MS: MS, 709, 8:00 AM now
+- Lick (James) MS: MS, 466, 8:30 AM now
+- Cobb (Dr William L) ES: ES, 136, 8:40 AM now
+- Lawton K-8: K-8, 598, 9:30 AM now
+
+Let me know if you need more info! Since I’m at Everett, I care a lot about teens and families not having to get up too early, but obviously we want something that works for everybody. What’s the next step?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Great—thanks for the clear list. Here’s a simple, defensible way to approach this and two concrete draft schedules to react to.
+
+How we’d decide start times (simple model)
+- Inputs per school: level (PK/ES/MS/HS/K-8), enrollment, current start time.
+- Allowed times: 7:50, 8:40, 9:30.
+- Objectives to trade off:
+  1) Balance bus demand across the three times (so routes can be reused and we don’t overload any tier).
+  2) Minimize total schedule shift (students × minutes moved from current time).
+  3) Minimize the number of MS/HS students at 7:50 (teen sleep).
+- One straightforward objective: minimize
+  Balance penalty + Shift penalty + Teen-at-7:50 penalty
+  where
+  - Balance penalty = sum over times of (students at that time − total_students/3)^2
+  - Shift penalty = sum over schools of (enrollment × |new_time − current_time|)
+  - Teen penalty = number of MS/HS students scheduled at 7:50, multiplied by a weight
+- You can tune weights to reflect priorities (e.g., stronger teen-sleep weight if you want to strictly avoid teens at 7:50).
+
+Totals you’re working with
+- Total students: 5,857
+- Ideal per time (for balance): ≈ 1,952 students
+
+Two draft schedules to react to
+Note: With the given mix (one very large HS), completely avoiding teens at 7:50 while staying perfectly balanced is not feasible. The smallest MS (Lick) at 7:50 is the least disruptive way to keep tiers balanced.
+
+Option A (best balance, only one MS at 7:50)
+- 7:50: Lick MS (466), Lawton K-8 (598), Ortega PK (399), McCoppin PK (225), Cobb ES (136) → 1,824
+- 8:40: Balboa HS (1,226), Everett MS (709), Transition Training Center HS (5) → 1,940
+- 9:30: Galileo HS (1,851), Muir PK (242) → 2,093
+Why this works:
+- Good balance by tier (1,824 / 1,940 / 2,093 vs. target 1,952; spread of 269).
+- Only one dedicated MS at 7:50 (Lick, 466 students).
+Tradeoffs to flag:
+- Lawton (K-8) moves earlier by 100 minutes. That’s a significant change and includes some middle grades.
+- Galileo shifts later by 90 minutes.
+- Most others move 40 minutes later or 25–50 minutes earlier.
+
+Option B (slightly looser balance, fewer elementary moves)
+- 7:50: Lick MS (466), Lawton K-8 (598), Ortega PK (399), McCoppin PK (225) → 1,688
+- 8:40: Balboa HS (1,226), Everett MS (709), Cobb ES (136), TTC HS (5) → 2,076
+- 9:30: Galileo HS (1,851), Muir PK (242) → 2,093
+Why consider it:
+- Keeps Cobb at its current 8:40.
+- Still only one MS at 7:50.
+Tradeoffs:
+- Balance is looser (1,688 / 2,076 / 2,093; spread of 405).
+- Lawton still moves 100 minutes earlier; Galileo still +90 minutes later.
+
+Why Lick at 7:50?
+- To balance buses, the 7:50 tier needs more students than PK/ES alone can provide. The least-disruptive teen assignment to 7:50 is the smallest MS (Lick, 466). Putting any larger MS/HS (Everett, Balboa, Galileo) at 7:50 either overloads that tier or makes the other tiers much harder to balance, and puts many more teens early.
+
+What I’d ask you to confirm/tune
+- Teen sleep policy: Is any MS/HS at 7:50 acceptable if needed for operations? Or should we absolutely prohibit MS/HS at 7:50?
+- K-8 treatment: Should K-8 be penalized like MS for 7:50 because of grades 6–8? If yes, we’d shift Lawton to 8:40/9:30 and accept more imbalance or larger moves elsewhere.
+- Max acceptable shift per school: e.g., try to keep any school’s change ≤60 minutes if possible. If 100-minute moves (Lawton) are too large, we can produce variants with tighter shift limits (at the cost of balance).
+- Transportation realities: Rough count of buses, typical route cycle time (pickup → drop → deadhead) for each tier, and whether any routes must serve specific pairs of schools. That lets us convert the “balance” goal into a concrete capacity constraint.
+- Equity/priorities: Any schools or communities we should shield from large time changes? Any programmatic constraints (CTE, athletics, aftercare, crossing guards) we need to respect?
+
+Next steps
+1) Pick weights and guardrails:
+   - Example: strong teen penalty (avoid teens at 7:50 unless unavoidable); soft limit of 60 minutes max shift per school; require tier loads within ±250 students of the target if possible.
+2) Generate 3–5 candidate schedules with metrics:
+   - For each: students per tier; number of MS/HS at 7:50; average and max minutes shifted per student; which schools move ≥60 minutes; narrative tradeoffs.
+3) Stakeholder check:
+   - Share with principals, transportation, labor partners, family advisory groups; flag big changes (e.g., Lawton −100 min).
+4) Iterate and finalize:
+   - Adjust weights/constraints, re-run, and select the plan that best fits district priorities.
+
+If you want, I can:
+- Re-run the model with “no MS/HS at 7:50” as a hard rule and show how much imbalance that creates (and which ES/PK would need to move).
+- Treat K-8 as “teen-like” (avoid 7:50) and propose the best achievable balance under that constraint.
+- Limit any one school’s move to ≤60 minutes and show the best-balanced schedule under that cap.
+
+Tell me your preferences on teen rules, K-8 treatment, and maximum acceptable shift, and I’ll refine the schedule accordingly.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir PK", "PK", 242, 9*60+30),
+    ("Ortega PK", "PK", 399, 9*60+20),
+    ("McCoppin PK", "PK", 225, 9*60+20),
+    ("TTC HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick MS", "MS", 466, 8*60+30),
+    ("Cobb ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+options = [7*60+50, 8*60+40, 9*60+30]  # 7:50, 8:40, 9:30
+opt_names = {7*60+50: "7:50", 8*60+40: "8:40", 9*60+30: "9:30"}
+
+TOTAL = sum(s[2] for s in schools)
+target = TOTAL/3
+
+# weights
+w_balance = 1.0
+w_shift = 1.0
+w_teen = 3.0
+
+best = None
+best_tuple = None
+
+# We'll also store a few near-best solutions
+candidates = []
+
+for choices in product(options, repeat=len(schools)):
+    # compute loads per slot
+    load = {t:0 for t in options}
+    shift_cost = 0
+    teen_early = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        load[t] += n
+        shift_cost += n * abs(t - cur)
+        if t == 7*60+50 and level in ("HS","MS"):
+            teen_early += n
+    sse = sum((load[t]-target)**2 for t in options)
+    obj = w_balance * (sse/1e3) + w_shift * (shift_cost/1e3) + w_teen * teen_early
+
+    if (best is None) or (obj < best):
+        best = obj
+        best_tuple = choices
+
+        # keep a set of top candidates up to N
+    candidates.append((obj, choices, load, shift_cost, teen_early, sse))
+
+# sort candidates
+candidates.sort(key=lambda x: x[0])
+
+# Let's print top 5 distinct patterns with summary and assignment
+N=5
+for i in range(N):
+    obj, choices, load, shift_cost, teen_early, sse = candidates[i]
+    print(f"Rank {i+1} obj={obj:.1f} shift_cost={shift_cost} teen_early={teen_early} load={load} sse={sse:.0f}")
+    for (name, level, n, cur), t in sorted(zip(schools, choices), key=lambda z: (z[1], -z[0][2])):
+        print(f"  {opt_names[t]}: {name} ({level}) {n} (cur {cur//60}:{cur%60:02d})")
+    print()
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir PK", "PK", 242, 9*60+30),
+    ("Ortega PK", "PK", 399, 9*60+20),
+    ("McCoppin PK", "PK", 225, 9*60+20),
+    ("TTC HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick MS", "MS", 466, 8*60+30),
+    ("Cobb ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+options = [7*60+50, 8*60+40, 9*60+30]  # 7:50, 8:40, 9:30
+opt_names = {7*60+50: "7:50", 8*60+40: "8:40", 9*60+30: "9:30"}
+
+TOTAL = sum(s[2] for s in schools)
+target = TOTAL/3
+
+# weights
+w_balance = 1.0
+w_shift = 0.0005  # scale down shift minutes per student
+w_teen = 3.0
+
+best = None
+best_tuple = None
+
+# We'll also store a few near-best solutions
+candidates = []
+
+for choices in product(options, repeat=len(schools)):
+    # compute loads per slot
+    loads = {t:0 for t in options}
+    shift_cost = 0
+    teen_early = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        loads[t] += n
+        shift_cost += n * abs(t - cur)
+        if t == 7*60+50 and level in ("HS","MS"):
+            teen_early += n
+    sse = sum((loads[t]-target)**2 for t in options)
+    obj = w_balance * (sse/1e3) + w_shift * (shift_cost) + w_teen * teen_early
+
+    if (best is None) or (obj < best):
+        best = obj
+        best_tuple = choices
+
+    candidates.append((obj, choices, loads, shift_cost, teen_early, sse))
+
+# sort candidates
+candidates.sort(key=lambda x: x[0])
+
+# Let's print top 5 distinct patterns with summary and assignment
+N=5
+for i in range(N):
+    obj, choices, loads, shift_cost, teen_early, sse = candidates[i]
+    print(f"Rank {i+1} obj={obj:.1f} shift_cost={shift_cost:.0f} teen_early={teen_early} loads={loads} sse={sse:.0f}")
+    for (name, level, n, cur), t in sorted(zip(schools, choices), key=lambda z: (z[1], -z[0][2])):
+        print(f"  {opt_names[t]}: {name} ({level}) {n} (cur {cur//60}:{cur%60:02d})")
+    print()
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir PK", "PK", 242, 9*60+30),
+    ("Ortega PK", "PK", 399, 9*60+20),
+    ("McCoppin PK", "PK", 225, 9*60+20),
+    ("TTC HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick MS", "MS", 466, 8*60+30),
+    ("Cobb ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+options = [7*60+50, 8*60+40, 9*60+30]  # 7:50, 8:40, 9:30
+opt_names = {7*60+50: "7:50", 8*60+40: "8:40", 9*60+30: "9:30"}
+
+TOTAL = sum(s[2] for s in schools)
+target = TOTAL/3
+
+# weights
+w_balance = 1.0
+w_shift = 0.0005  # scale down shift minutes per student
+w_teen = 3.0
+
+best = None
+best_tuple = None
+
+# We'll also store a few near-best solutions
+candidates = []
+
+for choices in product(options, repeat=len(schools)):
+    # compute loads per slot
+    loads = {t:0 for t in options}
+    shift_cost = 0
+    teen_early = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        loads[t] += n
+        shift_cost += n * abs(t - cur)
+        if t == 7*60+50 and level in ("HS","MS"):
+            teen_early += n
+    sse = sum((loads[t]-target)**2 for t in options)
+    obj = w_balance * (sse/1e3) + w_shift * (shift_cost) + w_teen * teen_early
+
+    candidates.append((obj, choices, dict(loads), shift_cost, teen_early, sse))
+
+# sort candidates
+candidates.sort(key=lambda x: x[0])
+
+# Let's print top 5 distinct patterns with summary and assignment
+N=5
+for i in range(N):
+    obj, choices, loads, shift_cost, teen_early, sse = candidates[i]
+    print(f"Rank {i+1} obj={obj:.1f} shift_cost={shift_cost:.0f} teen_early={teen_early} loads={loads} sse={sse:.0f}")
+    for (name, level, n, cur), t in sorted(zip(schools, choices), key=lambda z: (z[1], -z[0][2])):
+        print(f"  {opt_names[t]}: {name} ({level}) {n} (cur {cur//60}:{cur%60:02d})")
+    print()
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir PK", "PK", 242, 9*60+30),
+    ("Ortega PK", "PK", 399, 9*60+20),
+    ("McCoppin PK", "PK", 225, 9*60+20),
+    ("TTC HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick MS", "MS", 466, 8*60+30),
+    ("Cobb ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+options = [7*60+50, 8*60+40, 9*60+30]  # 7:50, 8:40, 9:30
+opt_names = {7*60+50: "7:50", 8*60+40: "8:40", 9*60+30: "9:30"}
+
+TOTAL = sum(s[2] for s in schools)
+target = TOTAL/3
+
+w_balance = 1.0
+w_shift = 0.0005
+w_teen = 3.0
+
+candidates = []
+
+for choices in product(options, repeat=len(schools)):
+    load_by_time = {t:0 for t in options}
+    shift_cost = 0
+    teen_early = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        load_by_time[t] += n
+        shift_cost += n * abs(t - cur)
+        if t == 7*60+50 and level in ("HS","MS"):
+            teen_early += n
+    sse = sum((load_by_time[t]-target)**2 for t in options)
+    obj = w_balance * (sse/1e3) + w_shift * (shift_cost) + w_teen * teen_early
+    candidates.append((obj, choices, dict(load_by_time), shift_cost, teen_early, sse))
+
+candidates.sort(key=lambda x: x[0])
+
+print("Total students:", TOTAL, "Target per slot:", target)
+print("Top 3 patterns:")
+for rank in range(3):
+    obj, choices, load_by_time, shift_cost, teen_early, sse = candidates[rank]
+    print(f"Rank {rank+1}: obj={obj:.2f}, shift_cost={shift_cost:.0f}, teen_early={teen_early}, loads={load_by_time}, sse={sse:.0f}")
+    # Show assignments per time
+    assign = {t:[] for t in options}
+    for (name, level, n, cur), t in zip(schools, choices):
+        assign[t].append((n, f"{name} {level} cur {cur//60}:{cur%60:02d}"))
+    for t in options:
+        print(" ", opt_names[t], sorted(assign[t], reverse=True)[:5])
+    print()
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir PK", "PK", 242, 9*60+30),
+    ("Ortega PK", "PK", 399, 9*60+20),
+    ("McCoppin PK", "PK", 225, 9*60+20),
+    ("TTC HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick MS", "MS", 466, 8*60+30),
+    ("Cobb ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+opt_times = [470, 520, 570]  # 7:50, 8:40, 9:30
+opt_names = {470: "7:50", 520: "8:40", 570: "9:30"}
+
+TOTAL = sum(n for _,_,n,_ in schools)
+T = TOTAL/3.0
+
+w_balance = 1.0
+w_shift = 0.0005
+w_teen = 3.0
+
+best = None
+best_choice = None
+best_summary = None
+
+for choices in product(opt_times, repeat=len(schools)):
+    loads = {t:0 for t in opt_times}
+    shift = 0
+    teen_early = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        loads[t] += n
+        shift += n*abs(t-cur)
+        if t==470 and level in ("HS","MS"):
+            teen_early += n
+    sse = sum((loads[t]-T)**2 for t in opt_times)
+    obj = (sse/1000.0) + w_shift*shift + w_teen*teen_early
+    if best is None or obj<best:
+        best = obj
+        best_choice = choices
+        best_summary = (loads, shift, teen_early, sse)
+
+print(best)
+print(best_choice)
+print(best_summary)
+
+# Build a readable assignment
+loads, shift, teen_early, sse = best_summary
+assign = {t:[] for t in opt_times}
+for (name, level, n, cur), t in zip(schools, best_choice):
+    assign[t].append((n, name, level, cur))
+
+for t in opt_times:
+    print(opt_names[t], sum(n for n,_,_,_ in assign[t]))
+    for item in sorted(assign[t], reverse=True):
+        n,name,level,cur = item
+        print(" ", n, name, level, f"cur {cur//60}:{cur%60:02d}")
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thanks for putting all that together so clearly. This is really helpful for seeing the big picture!
+
+I do have a few thoughts from my spot at Everett:
+
+- For teens, I’d much rather NOT see any middle or high schoolers at 7:50 if we can help it—earlier mornings are really tough for our kids (and honestly, their families too). That being said, I get that there’s only so much wiggle room for balancing things district-wide. So—my instinct is to avoid it unless it’s totally necessary for making bus stuff work. I’m *not* super strict about it to the point of blowing up the whole schedule.
+- For Lawton as a K-8: I supposed if some grades there would have to do the real early start, it isn’t ideal, but I see why that happens.
+- Maximum change: 100 minutes does sound like a giant move, and I wonder if that will be seriously disruptive for Lawton families (especially since it’s basically flipping their morning). Something closer to an hour’s change feels a bit more doable, but again—it’s a lot to juggle!
+
+So I’d love to see what things look like if you can:
+- Keep MS/HS (including Everett) at 8:40 or later, but if truly necessary, put just one (and pick whoever is least upended).
+- Treat K-8 as not-quite as strict as MS/HS but maybe flag it if it ends up on the earliest tier.
+- Shoot for no school shifting more than an hour if it’s at all possible, or at least info for anyone who gets a bigger nudge.
+
+Could you show me—maybe in a simple table—the setups you get if we really try not to have MS/HS at 7:50, but not let the early tiers get completely overloaded either? And flag if anyone has to make a bigger than hour change. Thanks!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Love the guidance—super clear. I built a few candidate schedules around your priorities:
+- Avoid MS/HS at 7:50 if possible. If needed, allow just one MS/HS at 7:50.
+- Treat K-8 as “softer” than MS/HS (flag it if it lands at 7:50).
+- Try to keep shifts ≤60 minutes; if any go over, flag them.
+
+Target balance reference
+- Total students: 5,857 → ideal per tier ≈ 1,952
+- Current times recap:
+  PK: Muir 9:30, Ortega 9:20, McCoppin 9:20
+  ES: Cobb 8:40
+  K-8: Lawton 9:30
+  MS: Everett 8:00, Lick 8:30
+  HS: Galileo 8:00, Balboa 8:15, TTC 8:00
+
+Important feasibility note
+With the 60‑minute shift guardrail, the only non‑teen that can move to 7:50 is Cobb (−50). Lawton and all PKs would exceed 60 minutes if moved to 7:50. So to keep tiers remotely balanced with ≤60 shifts, you’ll likely need exactly one MS/HS at 7:50. Below are three good-faith options, plus one “no teens at 7:50” illustration that requires >60-minute moves and is flagged.
+
+Option B (best balance, one teen at 7:50; all shifts ≤60)
+- Loads by tier: 7:50 = 1,987 | 8:40 = 1,940 | 9:30 = 1,930 (very balanced)
+- Teen @ 7:50: Galileo (1,851 students)
+- K‑8 @ 7:50? No
+- Any shift >60? No
+
+School | Current | New | Shift | Flags
+Galileo HS | 8:00 | 7:50 | −10 | Teen@7:50
+Balboa HS | 8:15 | 8:40 | +25 | —
+Everett MS | 8:00 | 8:40 | +40 | —
+TTC HS | 8:00 | 8:40 | +40 | —
+Lick MS | 8:30 | 9:30 | +60 | —
+Lawton K‑8 | 9:30 | 9:30 | +0 | —
+Muir PK | 9:30 | 9:30 | +0 | —
+Ortega PK | 9:20 | 9:30 | +10 | —
+McCoppin PK | 9:20 | 9:30 | +10 | —
+Cobb ES | 8:40 | 7:50 | −50 | —
+
+Option C (one teen at 7:50, moderate balance; all shifts ≤60)
+- Loads by tier: 7:50 = 1,362 | 8:40 = 2,565 | 9:30 = 1,930
+- Teen @ 7:50: Balboa (1,226 students)
+- K‑8 @ 7:50? No
+- Any shift >60? No
+
+School | Current | New | Shift | Flags
+Balboa HS | 8:15 | 7:50 | −25 | Teen@7:50
+Galileo HS | 8:00 | 8:40 | +40 | —
+Everett MS | 8:00 | 8:40 | +40 | —
+TTC HS | 8:00 | 8:40 | +40 | —
+Lick MS | 8:30 | 9:30 | +60 | —
+Lawton K‑8 | 9:30 | 9:30 | +0 | —
+Muir PK | 9:30 | 9:30 | +0 | —
+Ortega PK | 9:20 | 9:30 | +10 | —
+McCoppin PK | 9:20 | 9:30 | +10 | —
+Cobb ES | 8:40 | 7:50 | −50 | —
+
+Option A (strict teen preference: smallest teen at 7:50; all shifts ≤60, but imbalanced)
+- Loads by tier: 7:50 = 602 | 8:40 = 3,791 | 9:30 = 1,464
+- Teen @ 7:50: Lick (466 students)
+- K‑8 @ 7:50? No
+- Any shift >60? No
+
+School | Current | New | Shift | Flags
+Lick MS | 8:30 | 7:50 | −40 | Teen@7:50
+Galileo HS | 8:00 | 8:40 | +40 | —
+Balboa HS | 8:15 | 8:40 | +25 | —
+Everett MS | 8:00 | 8:40 | +40 | —
+TTC HS | 8:00 | 8:40 | +40 | —
+Lawton K‑8 | 9:30 | 9:30 | +0 | —
+Muir PK | 9:30 | 9:30 | +0 | —
+Ortega PK | 9:20 | 9:30 | +10 | —
+McCoppin PK | 9:20 | 9:30 | +10 | —
+Cobb ES | 8:40 | 7:50 | −50 | —
+
+Option D (no teens at 7:50; requires >60 shifts; still somewhat imbalanced)
+- Loads by tier: 7:50 = 1,600 | 8:40 = 2,565 | 9:30 = 1,692
+- Teen @ 7:50: none
+- K‑8 @ 7:50? Yes (Lawton)
+- Any shift >60? Yes: Lawton (−100), Muir (−100), Ortega (−90), McCoppin (−90), Balboa to 9:30 (+75)
+
+School | Current | New | Shift | Flags
+Lawton K‑8 | 9:30 | 7:50 | −100 | >60, K‑8@7:50
+Muir PK | 9:30 | 7:50 | −100 | >60
+Ortega PK | 9:20 | 7:50 | −90 | >60
+McCoppin PK | 9:20 | 7:50 | −90 | >60
+Cobb ES | 8:40 | 7:50 | −50 | —
+Galileo HS | 8:00 | 8:40 | +40 | —
+Everett MS | 8:00 | 8:40 | +40 | —
+TTC HS | 8:00 | 8:40 | +40 | —
+Balboa HS | 8:15 | 9:30 | +75 | >60
+Lick MS | 8:30 | 9:30 | +60 | —
+
+How these align with your priorities
+- Teen sleep: Options B and C each put only one MS/HS at 7:50. A uses the smallest teen at 7:50 but creates a very heavy 8:40 tier; D has zero teens at 7:50 but requires multiple >60-minute moves and puts K‑8 early.
+- Balance for transportation: B is excellent (near-perfect loads). C is moderate. A and D are meaningfully imbalanced.
+- Shift limits: B and C keep every school ≤60 minutes. A also ≤60 but with poor balance. D breaks the 60-minute guardrail for several schools and flags them.
+
+My quick read
+- If “bus balance” and “≤60-minute shifts” are hard guardrails, Option B is the cleanest operationally—but it puts a very large HS (Galileo) at 7:50.
+- If you want the one early teen to be smaller while still keeping ≤60-minute shifts, Option C (Balboa at 7:50) is a reasonable compromise, but transportation will face a heavy 8:40 tier.
+- If you want to strictly avoid any teens at 7:50, you’ll need to accept multiple >60-minute moves (Option D) and early K‑8, and you’ll still have imbalance.
+
+Next step suggestions
+- Tell me which of B or C better fits your comfort on teen impact vs. operational balance. I can then:
+  - Fine-tune by capping the 8:40 load (e.g., require each tier within ±300 of 1,952) and re-optimize.
+  - Add soft penalties for putting K‑8 at 7:50.
+  - Enforce a hard cap on “students at 7:50” to control how many teens are early (e.g., ≤1,300).
+- If you’d like a community-friendly summary, I can produce one-page snapshots for your cabinet/stakeholders with just: tier loads, who moves ≥60 minutes (none in B/C), and who’s at 7:50.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, 9*60+30),
+    ("Ortega (Jose) PK", "PK", 399, 9*60+20),
+    ("McCoppin (Frank) PK", "PK", 225, 9*60+20),
+    ("Transition Training Center (Access) HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick (James) MS", "MS", 466, 8*60+30),
+    ("Cobb (Dr William L) ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+opt_times = [7*60+50, 8*60+40, 9*60+30]  # 470, 520, 570
+opt_names = {470: "7:50", 520: "8:40", 570: "9:30"}
+
+TOTAL = sum(n for _,_,n,_ in schools)
+T = TOTAL/3.0
+
+# Helper: compute minutes shift for one assignment
+
+def eval_assignment(choices):
+    loads = {t:0 for t in opt_times}
+    shifts = {}
+    teen_early = 0
+    k8_early = False
+    for (name, level, n, cur), t in zip(schools, choices):
+        loads[t] += n
+        shift = abs(t-cur)
+        shifts[name] = shift
+        if t==470 and level in ("HS","MS"):
+            teen_early += n
+        if t==470 and level == "K-8":
+            k8_early = True
+    sse = sum((loads[t]-T)**2 for t in opt_times)
+    return loads, shifts, teen_early, k8_early, sse
+
+# Phase 1: enforce no MS/HS at 7:50; try to keep all shifts <=60.
+
+best_phase1 = []
+for choices in product(opt_times, repeat=len(schools)):
+    loads, shifts, teen_early, k8_early, sse = eval_assignment(choices)
+    if teen_early != 0:
+        continue  # no MS/HS at 7:50
+    if max(shifts.values()) > 60:  # strictly keep <=60
+        continue
+    # objective: prioritize balance (sse) then smaller total shift
+    total_shift = sum(shifts.values())
+    best_phase1.append((sse, total_shift, choices, loads, shifts, teen_early, k8_early))
+
+best_phase1.sort(key=lambda x: (x[0], x[1]))
+len(best_phase1)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, 9*60+30),
+    ("Ortega (Jose) PK", "PK", 399, 9*60+20),
+    ("McCoppin (Frank) PK", "PK", 225, 9*60+20),
+    ("Transition Training Center (Access) HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick (James) MS", "MS", 466, 8*60+30),
+    ("Cobb (Dr William L) ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+opt_times = [470, 520, 570]  # 7:50, 8:40, 9:30
+opt_names = {470: "7:50", 520: "8:40", 570: "9:30"}
+
+TOTAL = sum(n for _,_,n,_ in schools)
+T = TOTAL/3.0
+
+# Helper: compute minutes shift for one assignment
+
+def eval_assignment(choices):
+    loads = {t:0 for t in opt_times}
+    shifts = {}
+    teen_early = 0
+    k8_early = False
+    for (name, level, n, cur), t in zip(schools, choices):
+        loads[t] += n
+        shift = abs(t-cur)
+        shifts[name] = shift
+        if t==470 and level in ("HS","MS"):
+            teen_early += n
+        if t==470 and level == "K-8":
+            k8_early = True
+    sse = sum((loads[t]-T)**2 for t in opt_times)
+    return loads, shifts, teen_early, k8_early, sse
+
+# Phase 1: enforce no MS/HS at 7:50; try to keep all shifts <=60.
+
+best_phase1 = []
+for choices in product(opt_times, repeat=len(schools)):
+    loads, shifts, teen_early, k8_early, sse = eval_assignment(choices)
+    if teen_early != 0:
+        continue  # no MS/HS at 7:50
+    if max(shifts.values()) > 60:  # strictly keep <=60
+        continue
+    # objective: prioritize balance (sse) then smaller total shift
+    total_shift = sum(shifts.values())
+    best_phase1.append((sse, total_shift, choices, loads, shifts, teen_early, k8_early))
+
+best_phase1.sort(key=lambda x: (x[0], x[1]))
+print("Found candidates (no teens at 7:50, all shifts <=60):", len(best_phase1))
+if best_phase1:
+    for i in range(min(5, len(best_phase1))):
+        sse, total_shift, choices, loads, shifts, teen_early, k8_early = best_phase1[i]
+        print(i+1, "loads:", loads, "sse=", round(sse), "k8_early=", k8_early)
+        for (name, level, n, cur), t in zip(schools, choices):
+            print(" ", name, level, "->", opt_names[t], "shift", shifts[name])
+        print()
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Thanks for putting all these scenarios side by side. It’s super helpful seeing everything laid out like that with the highlights for shifts and how balanced things are.
+
+I took another look through B, and even though Everett is at 8:40 (which I like better than earlier, for sure), it seems there’s still something not quite right about it for our families—especially with Galileo having to start at the crack of dawn! I’d really like to see if there’s something we could do to push Everett even later, or maybe smooth things out around that average schedule change or those big tier numbers. 
+
+Is there a way to show me what would happen if Everett ended up on the later side instead? Or maybe if you can show some ideas where Everett goes later—but the transportation balance and average shift don’t get too wild? Even just a couple different tables would be helpful, especially ones where the peak number of students at any one time drops lower and we could at least see if the overall change number looks a little better too.
+
+Basically, I’m wondering if there left are any schedules that help Everett slide later but don’t break everything else. If anything jumps out, could you pop it into a table like before? Thanks a ton!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Love that direction—let’s see what it takes to put Everett later without blowing up bus balance or shifts.
+
+Key feasibility note
+- With the 60‑minute shift guardrail for everyone else, the only non‑teen that can move to 7:50 is Cobb ES (−50). PKs and Lawton would be ≥90 minutes earlier, which we’ve been trying to avoid.
+- That means, if Everett is moved to 9:30, the only way to keep tiers reasonably balanced with ≤60-minute shifts for others is to put one large teen school at 7:50. The cleanest version is Galileo at 7:50.
+
+Below are two workable options with Everett at 9:30, plus one “policy stretch” variant.
+
+Option E1 — Best peak/balance with Everett at 9:30 (one teen at 7:50)
+- Tier loads: 7:50 = 1,987 | 8:40 = 1,939 | 9:30 = 1,931
+- Peak tier load: 1,987
+- Avg shift per student: ~24 minutes
+- Teens at 7:50: Galileo (1,851 students)
+- Any >60-minute shifts? Yes: Everett +90 (flag)
+- K‑8 at 7:50? No
+
+School | Current | New | Shift | Flags
+Galileo HS | 8:00 | 7:50 | −10 | Teen@7:50
+Cobb ES | 8:40 | 7:50 | −50 | —
+Balboa HS | 8:15 | 8:40 | +25 | —
+Lick MS | 8:30 | 8:40 | +10 | —
+TTC HS | 8:00 | 8:40 | +40 | —
+Muir PK | 9:30 | 8:40 | −50 | —
+Everett MS | 8:00 | 9:30 | +90 | >60
+Lawton K‑8 | 9:30 | 9:30 | +0 | —
+Ortega PK | 9:20 | 9:30 | +10 | —
+McCoppin PK | 9:20 | 9:30 | +10 | —
+
+Option E2 — Lower average shift (still Everett at 9:30), but higher peak
+- Change from E1: keep Cobb at 8:40 (no move), so 7:50 = Galileo only
+- Tier loads: 7:50 = 1,851 | 8:40 = 2,075 | 9:30 = 1,931
+- Peak tier load: 2,075
+- Avg shift per student: ~23 minutes (a bit lower than E1)
+- Teens at 7:50: Galileo (1,851 students)
+- Any >60-minute shifts? Yes: Everett +90 (flag)
+- K‑8 at 7:50? No
+
+School | Current | New | Shift | Flags
+Galileo HS | 8:00 | 7:50 | −10 | Teen@7:50
+Cobb ES | 8:40 | 8:40 | +0 | —
+Balboa HS | 8:15 | 8:40 | +25 | —
+Lick MS | 8:30 | 8:40 | +10 | —
+TTC HS | 8:00 | 8:40 | +40 | —
+Muir PK | 9:30 | 8:40 | −50 | —
+Everett MS | 8:00 | 9:30 | +90 | >60
+Lawton K‑8 | 9:30 | 9:30 | +0 | —
+Ortega PK | 9:20 | 9:30 | +10 | —
+McCoppin PK | 9:20 | 9:30 | +10 | —
+
+Optional E3 — If you’re willing to allow two teen schools at 7:50 (avoids Galileo at 7:50)
+- Tier loads: 7:50 = 1,828 | 8:40 = 2,098 | 9:30 = 1,931
+- Peak tier load: 2,098
+- Avg shift per student: ~36 minutes (worse than E1/E2)
+- Teens at 7:50: Balboa + Lick (1,692 total); Galileo 8:40
+- Any >60-minute shifts? Yes: Everett +90 (flag)
+- K‑8 at 7:50? No
+
+School | Current | New | Shift | Flags
+Balboa HS | 8:15 | 7:50 | −25 | Teen@7:50
+Lick MS | 8:30 | 7:50 | −40 | Teen@7:50
+Cobb ES | 8:40 | 7:50 | −50 | —
+Galileo HS | 8:00 | 8:40 | +40 | —
+Muir PK | 9:30 | 8:40 | −50 | —
+TTC HS | 8:00 | 8:40 | +40 | —
+Everett MS | 8:00 | 9:30 | +90 | >60
+Lawton K‑8 | 9:30 | 9:30 | +0 | —
+Ortega PK | 9:20 | 9:30 | +10 | —
+McCoppin PK | 9:20 | 9:30 | +10 | —
+
+What this shows
+- To place Everett at 9:30 while keeping shifts ≤60 for others and the tiers reasonably balanced, the best option operationally is E1 (Galileo at 7:50). Peak load stays very close to the ideal, and average shift is moderate. The tradeoff is Galileo’s early start and Everett’s +90 move.
+- If you want to squeeze average shift down slightly, E2 does that, but pushes the 8:40 peak higher.
+- Avoiding Galileo at 7:50 without moving PKs/K‑8 by >60 requires two teen schools at 7:50 (E3), which increases the peak and the average shift—likely not worth it.
+
+Questions to decide next
+- Are you comfortable with Everett’s +90 move if it gets Everett to 9:30 and keeps balance strong? If not, I can also show “Everett at 9:30 with a 60‑minute cap on Everett too”—but that will force much worse balance or multiple >60 moves for PK/K‑8.
+- Between E1 and E2, do you prefer tighter peak/balance (E1) or slightly lower average shift (E2)?
+- If the community strongly opposes Galileo at 7:50, should we explore the “two teen schools at 7:50” family (like E3) in more detail for a stakeholder tradeoff conversation?
+
+If you pick the direction (E1 vs. E2 vs. an alternative rule), I can finalize one-page summaries for each, including tier loads, teen-at-7:50 counts, and a map of >60-minute moves (currently only Everett in E1/E2).
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir PK", "PK", 242, 9*60+30),
+    ("Ortega PK", "PK", 399, 9*60+20),
+    ("McCoppin PK", "PK", 225, 9*60+20),
+    ("TTC HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick MS", "MS", 466, 8*60+30),
+    ("Cobb ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+opt_times = [7*60+50, 8*60+40, 9*60+30]  # 470, 520, 570
+opt_names = {470: "7:50", 520: "8:40", 570: "9:30"}
+
+TOTAL = sum(n for _,_,n,_ in schools)
+T = TOTAL/3.0
+
+# helper
+
+def eval_choices(choices):
+    loads = {t:0 for t in opt_times}
+    shifts = {}
+    teen_early = 0
+    k8_early = False
+    over60 = []
+    for (name, level, n, cur), t in zip(schools, choices):
+        loads[t] += n
+        shift = abs(t - cur)
+        shifts[name] = shift
+        if t == 470 and level in ("HS","MS"):
+            teen_early += n
+        if t == 470 and level == "K-8":
+            k8_early = True
+        if shift > 60:
+            over60.append(name)
+    sse = sum((loads[t]-T)**2 for t in opt_times)
+    peak_load = max(loads.values())
+    avg_shift_per_student = sum(abs(t-cur)*n for (name,level,n,cur),t in zip(schools, choices)) / TOTAL
+    return loads, shifts, teen_early, k8_early, sse, peak_load, over60, avg_shift_per_student
+
+# constrain Everett to 9:30
+idx_everett = [i for i,s in enumerate(schools) if s[0].startswith("Everett")][0]
+
+best = []
+for choices in product(opt_times, repeat=len(schools)):
+    if choices[idx_everett] != 570:
+        continue
+    loads, shifts, teen_early, k8_early, sse, peak, over60, avg_shift = eval_choices(choices)
+    # allow at most one MS/HS at 7:50 (Everett already at 9:30)
+    if teen_early > 0:
+        # count how many MS/HS schools at 7:50, not students
+        cnt_ms_hs_early = 0
+        for (name, level, n, cur), t in zip(schools, choices):
+            if t==470 and level in ("MS","HS"):
+                cnt_ms_hs_early += 1
+        if cnt_ms_hs_early > 1:
+            continue
+    # keep non-Everett shifts <=60 if possible; we'll keep those and also collect variants with minimal violations
+    non_ev_over60 = [n for n in over60 if n != 'Everett MS']
+    if len(non_ev_over60) > 0:
+        continue
+    # objective: balance (sse), low peak, low avg shift, minimize teen_early students
+    obj = (sse/1000.0) + 0.002*peak + 0.1*avg_shift + 0.0001*teen_early
+    best.append((obj, choices, loads, shifts, teen_early, k8_early, sse, peak, avg_shift))
+
+best.sort(key=lambda x: x[0])
+print("Found options with Everett at 9:30 and no other >60 shifts:", len(best))
+for rank in range(min(6, len(best))):
+    obj, choices, loads, shifts, teen_early, k8_early, sse, peak, avg_shift = best[rank]
+    print(f"Rank {rank+1}: peak={peak}, loads={{{k:loads[k] for k in opt_times}}}, teen_early={teen_early}, avg_shift={avg_shift:.1f}, sse={sse:.0f}, k8_early={k8_early}")
+    for (name,level,n,cur), t in sorted(zip(schools, choices), key=lambda z: (z[1], -z[0][2])):
+        print(f"  {opt_names[t]}: {name} {level} {n} (cur {cur//60}:{cur%60:02d}) shift {abs(t-cur)}")
+    print()
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir PK", "PK", 242, 9*60+30),
+    ("Ortega PK", "PK", 399, 9*60+20),
+    ("McCoppin PK", "PK", 225, 9*60+20),
+    ("TTC HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick MS", "MS", 466, 8*60+30),
+    ("Cobb ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+OPT = [470, 520, 570]  # 7:50, 8:40, 9:30
+opt_name = {470: "7:50", 520: "8:40", 570: "9:30"}
+
+TOTAL = sum(n for _,_,n,_ in schools)
+T = TOTAL/3.0
+
+# helper
+
+def eval_choices(choices):
+    loads = {t:0 for t in OPT}
+    shifts = {}
+    teen_early = 0
+    k8_early = False
+    over60 = []
+    total_shift_minutes = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        loads[t] += n
+        shift = abs(t - cur)
+        total_shift_minutes += shift * n
+        shifts[name] = shift
+        if t == 470 and level in ("HS","MS"):
+            teen_early += n
+        if t == 470 and level == "K-8":
+            k8_early = True
+        if shift > 60:
+            over60.append(name)
+    sse = sum((loads[t]-T)**2 for t in OPT)
+    peak_load = max(loads.values())
+    avg_shift_per_student = total_shift_minutes / TOTAL
+    return loads, shifts, teen_early, k8_early, sse, peak_load, over60, avg_shift_per_student
+
+# Constrain Everett at 9:30
+idx_ev = [i for i,s in enumerate(schools) if s[0].startswith("Everett")][0]
+
+best = []
+for choices in product(OPT, repeat=len(schools)):
+    if choices[idx_ev] != 570:
+        continue
+    loads, shifts, teen_early, k8_early, sse, peak, over60, avg_shift = eval_choices(choices)
+    # allow at most one MS/HS at 7:50
+    cnt_ms_hs_early = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        if t==470 and level in ("MS","HS"):
+            cnt_ms_hs_early += 1
+    if cnt_ms_hs_early > 1:
+        continue
+    # keep all non-Everett shifts <=60
+    if any(n != 'Everett MS' and s > 60 for n, s in shifts.items()):
+        continue
+    # score: weight balance, peak, avg shift; prefer fewer early teens
+    obj = (sse/1000.0) + 0.003*peak + 0.05*avg_shift + 0.0001*teen_early
+    best.append((obj, choices, loads, shifts, teen_early, k8_early, sse, peak, avg_shift))
+
+best.sort(key=lambda x: x[0])
+print("Found options with Everett at 9:30 and <=60-min shifts for others:", len(best))
+for rank in range(min(5, len(best))):
+    obj, choices, loads, shifts, teen_early, k8_early, sse, peak, avg_shift = best[rank]
+    print(f"Rank {rank+1}: loads={{{k:loads[k] for k in OPT}}}, peak={peak}, avg_shift={avg_shift:.1f}, teen_early={teen_early}, sse={sse:.0f}, k8_early={k8_early}")
+    for (name,level,n,cur), t in sorted(zip(schools, choices), key=lambda z: (z[1], -z[0][2])):
+        print(f"  {opt_name[t]}: {name} {level} {n} (cur {cur//60}:{cur%60:02d}) shift {abs(t-cur)}")
+    print()
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir PK", "PK", 242, 9*60+30),
+    ("Ortega PK", "PK", 399, 9*60+20),
+    ("McCoppin PK", "PK", 225, 9*60+20),
+    ("TTC HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick MS", "MS", 466, 8*60+30),
+    ("Cobb ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+opt = [470, 520, 570]  # 7:50, 8:40, 9:30
+opt_name = {470: "7:50", 520: "8:40", 570: "9:30"}
+
+TOTAL = sum(n for _,_,n,_ in schools)
+T = TOTAL/3.0
+
+# helper
+
+def eval_choices(choices):
+    loads = {t:0 for t in opt}
+    shifts = {}
+    teen_early = 0
+    k8_early = False
+    over60 = []
+    total_shift_minutes = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        loads[t] += n
+        shift = abs(t - cur)
+        total_shift_minutes += shift * n
+        shifts[name] = shift
+        if t == 470 and level in ("HS","MS"):
+            teen_early += n
+        if t == 470 and level == "K-8":
+            k8_early = True
+        if shift > 60:
+            over60.append(name)
+    sse = sum((loads[t]-T)**2 for t in opt)
+    peak_load = max(loads.values())
+    avg_shift_per_student = total_shift_minutes / TOTAL
+    return loads, shifts, teen_early, k8_early, sse, peak_load, over60, avg_shift_per_student
+
+# Constrain Everett at 9:30
+idx_ev = [i for i,s in enumerate(schools) if s[0].startswith("Everett")][0]
+
+best = []
+for choices in product(opt, repeat=len(schools)):
+    if choices[idx_ev] != 570:
+        continue
+    loads, shifts, teen_early, k8_early, sse, peak, over60, avg_shift = eval_choices(choices)
+    # allow at most one MS/HS at 7:50
+    cnt_ms_hs_early = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        if t==470 and level in ("MS","HS"):
+            cnt_ms_hs_early += 1
+    if cnt_ms_hs_early > 1:
+        continue
+    # keep all non-Everett shifts <=60
+    if any(n != 'Everett MS' and s > 60 for n, s in shifts.items()):
+        continue
+    # score: weight balance, peak, avg shift; prefer fewer early teens
+    obj = (sse/1000.0) + 0.003*peak + 0.05*avg_shift + 0.0001*teen_early
+    best.append((obj, choices, loads, shifts, teen_early, k8_early, sse, peak, avg_shift))
+
+best.sort(key=lambda x: x[0])
+print("Found options with Everett at 9:30 and <=60-min shifts for others:", len(best))
+for rank in range(min(5, len(best))):
+    obj, choices, loads, shifts, teen_early, k8_early, sse, peak, avg_shift = best[rank]
+    print(f"Rank {rank+1}: loads={{{k:loads[k] for k in opt}}}, peak={peak}, avg_shift={avg_shift:.1f}, teen_early={teen_early}, sse={sse:.0f}, k8_early={k8_early}")
+    for (name,level,n,cur), t in sorted(zip(schools, choices), key=lambda z: (z[1], -z[0][2])):
+        print(f"  {opt_name[t]}: {name} {level} {n} (cur {cur//60}:{cur%60:02d}) shift {abs(t-cur)}")
+    print()
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir PK", "PK", 242, 9*60+30),
+    ("Ortega PK", "PK", 399, 9*60+20),
+    ("McCoppin PK", "PK", 225, 9*60+20),
+    ("TTC HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick MS", "MS", 466, 8*60+30),
+    ("Cobb ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+OPT = [470, 520, 570]  # 7:50, 8:40, 9:30
+opt_name = {470: "7:50", 520: "8:40", 570: "9:30"}
+
+TOTAL = sum(n for _,_,n,_ in schools)
+T = TOTAL/3.0
+
+# helper
+
+def eval_choices(choices):
+    loads = {t:0 for t in OPT}
+    shifts = {}
+    teen_early = 0
+    k8_early = False
+    over60 = []
+    total_shift_minutes = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        loads[t] += n
+        shift = abs(t - cur)
+        total_shift_minutes += shift * n
+        shifts[name] = shift
+        if t == 470 and level in ("HS","MS"):
+            teen_early += n
+        if t == 470 and level == "K-8":
+            k8_early = True
+        if shift > 60:
+            over60.append(name)
+    sse = sum((loads[t]-T)**2 for t in OPT)
+    peak_load = max(loads.values())
+    avg_shift_per_student = total_shift_minutes / TOTAL
+    return loads, shifts, teen_early, k8_early, sse, peak_load, over60, avg_shift_per_student
+
+# Constrain Everett at 9:30
+idx_ev = [i for i,s in enumerate(schools) if s[0].startswith("Everett")][0]
+
+best = []
+for choices in product(OPT, repeat=len(schools)):
+    if choices[idx_ev] != 570:
+        continue
+    loads, shifts, teen_early, k8_early, sse, peak, over60, avg_shift = eval_choices(choices)
+    # allow at most one MS/HS at 7:50
+    cnt_ms_hs_early = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        if t==470 and level in ("MS","HS"):
+            cnt_ms_hs_early += 1
+    if cnt_ms_hs_early > 1:
+        continue
+    # keep all non-Everett shifts <=60
+    if any(n != 'Everett MS' and s > 60 for n, s in shifts.items()):
+        continue
+    # score: weight balance, peak, avg shift; prefer fewer early teens
+    obj = (sse/1000.0) + 0.003*peak + 0.05*avg_shift + 0.0001*teen_early
+    best.append((obj, choices, loads, shifts, teen_early, k8_early, sse, peak, avg_shift))
+
+best.sort(key=lambda x: x[0])
+print("Found options with Everett at 9:30 and <=60-min shifts for others:", len(best))
+for rank in range(min(5, len(best))):
+    obj, choices, loads, shifts, teen_early, k8_early, sse, peak, avg_shift = best[rank]
+    print(f"Rank {rank+1}: loads={{{k:loads[k] for k in OPT}}}, peak={peak}, avg_shift={avg_shift:.1f}, teen_early={teen_early}, sse={sse:.0f}, k8_early={k8_early}")
+    for (name,level,n,cur), t in sorted(zip(schools, choices), key=lambda z: (z[1], -z[0][2])):
+        print(f"  {opt_name[t]}: {name} {level} {n} (cur {cur//60}:{cur%60:02d}) shift {abs(t-cur)}")
+    print()
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+# Data
+schools = [
+    ("Muir PK", "PK", 242, 9*60+30),
+    ("Ortega PK", "PK", 399, 9*60+20),
+    ("McCoppin PK", "PK", 225, 9*60+20),
+    ("TTC HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick MS", "MS", 466, 8*60+30),
+    ("Cobb ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+TIMES = [470, 520, 570]  # 7:50, 8:40, 9:30
+TNAME = {470: "7:50", 520: "8:40", 570: "9:30"}
+
+TOTAL = sum(n for _,_,n,_ in schools)
+TARGET = TOTAL/3.0
+
+# Helpers
+
+def analyze(choices):
+    loads = {t:0 for t in TIMES}
+    shifts = {}
+    teen_early_students = 0
+    early_k8 = False
+    total_shift_minutes = 0
+    ms_hs_early_count = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        loads[t] += n
+        shift = abs(t-cur)
+        shifts[name] = shift
+        total_shift_minutes += shift * n
+        if t==470 and level in ("MS","HS"):
+            teen_early_students += n
+            ms_hs_early_count += 1
+        if t==470 and level=="K-8":
+            early_k8 = True
+    sse = sum((loads[t]-TARGET)**2 for t in TIMES)
+    peak = max(loads.values())
+    avg_shift = total_shift_minutes / TOTAL
+    return loads, shifts, teen_early_students, early_k8, sse, peak, avg_shift, ms_hs_early_count
+
+# Constraints for this search:
+# - Put Everett at 9:30
+# - Keep all other schools' shifts <=60; allow Everett to exceed
+# - Allow at most one MS/HS at 7:50 (none preferred)
+
+idx_ev = [i for i,s in enumerate(schools) if s[0].startswith("Everett")][0]
+
+cands = []
+for choices in product(TIMES, repeat=len(schools)):
+    if choices[idx_ev] != 570:
+        continue
+    loads, shifts, teen_early, early_k8, sse, peak, avg_shift, ms_hs_early_ct = analyze(choices)
+    # shift guardrail for non-Everett
+    if any(name != 'Everett MS' and shift > 60 for name, shift in shifts.items()):
+        continue
+    # at most one MS/HS at 7:50
+    if ms_hs_early_ct > 1:
+        continue
+    # score: prioritize lower peak, then balance (sse), then avg shift, then early teens
+    score = (0.005*peak) + (sse/2000.0) + (0.05*avg_shift) + (0.0001*teen_early)
+    cands.append((score, choices, loads, shifts, teen_early, early_k8, sse, peak, avg_shift, ms_hs_early_ct))
+
+cands.sort(key=lambda x: x[0])
+print("Candidates with Everett at 9:30 (others <=60 shift), count:", len(cands))
+for i in range(min(6, len(cands))):
+    score, choices, loads, shifts, teen_early, early_k8, sse, peak, avg_shift, ms_hs_early_ct = cands[i]
+    print(f"Rank {i+1}: peak={peak}, loads={loads}, avg_shift={avg_shift:.1f}, teen_early={teen_early}, sse={sse:.0f}, early_k8={early_k8}")
+    # Show per-time assignment compactly
+    per = {t:[] for t in TIMES}
+    for (name, level, n, cur), t in zip(schools, choices):
+        per[t].append((n, f"{name} {level}", abs(t-cur)))
+    for t in TIMES:
+        print(TNAME[t], sorted(per[t], reverse=True))
+    print()
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+# Data
+schools = [
+    ("Muir PK", "PK", 242, 9*60+30),
+    ("Ortega PK", "PK", 399, 9*60+20),
+    ("McCoppin PK", "PK", 225, 9*60+20),
+    ("TTC HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick MS", "MS", 466, 8*60+30),
+    ("Cobb ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+TIMES = [470, 520, 570]  # 7:50, 8:40, 9:30
+TNAME = {470: "7:50", 520: "8:40", 570: "9:30"}
+
+TOTAL = sum(n for _,_,n,_ in schools)
+TARGET = TOTAL/3.0
+
+# Helpers
+
+def analyze(choices):
+    loads = {t:0 for t in TIMES}
+    shifts = {}
+    teen_early_students = 0
+    early_k8 = False
+    total_shift_minutes = 0
+    ms_hs_early_count = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        loads[t] += n
+        shift = abs(t-cur)
+        shifts[name] = shift
+        total_shift_minutes += shift * n
+        if t==470 and level in ("MS","HS"):
+            teen_early_students += n
+            ms_hs_early_count += 1
+        if t==470 and level=="K-8":
+            early_k8 = True
+    sse = sum((loads[t]-TARGET)**2 for t in TIMES)
+    peak = max(loads.values())
+    avg_shift = total_shift_minutes / TOTAL
+    return loads, shifts, teen_early_students, early_k8, sse, peak, avg_shift, ms_hs_early_count
+
+# Constraints for this search:
+# - Put Everett at 9:30
+# - Keep all other schools' shifts <=60; allow Everett to exceed
+# - Allow at most one MS/HS at 7:50 (none preferred)
+
+idx_ev = next(i for i,s in enumerate(schools) if s[0].startswith("Everett"))
+
+cands = []
+for choices in product(TIMES, repeat=len(schools)):
+    if choices[idx_ev] != 570:
+        continue
+    loads, shifts, teen_early, early_k8, sse, peak, avg_shift, ms_hs_early_ct = analyze(choices)
+    if any(name != 'Everett MS' and shift > 60 for name, shift in shifts.items()):
+        continue
+    if ms_hs_early_ct > 1:
+        continue
+    score = (0.005*peak) + (sse/2000.0) + (0.05*avg_shift) + (0.0001*teen_early)
+    cands.append((score, choices, loads, shifts, teen_early, early_k8, sse, peak, avg_shift, ms_hs_early_ct))
+
+cands.sort(key=lambda x: x[0])
+print("Candidates with Everett at 9:30 (others <=60 shift), count:", len(cands))
+for i in range(min(6, len(cands))):
+    score, choices, loads, shifts, teen_early, early_k8, sse, peak, avg_shift, ms_hs_early_ct = cands[i]
+    print(f"Rank {i+1}: peak={peak}, loads={loads}, avg_shift={avg_shift:.1f}, teen_early={teen_early}, sse={sse:.0f}, early_k8={early_k8}")
+    per = {t:[] for t in TIMES}
+    for (name, level, n, cur), t in zip(schools, choices):
+        per[t].append((n, name, level, abs(t-cur)))
+    for t in TIMES:
+        print(TNAME[t], sorted(per[t], reverse=True))
+    print()
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+Wow, thanks for laying out all those details—this is getting much closer to what I'm hoping for! Bringing Everett to 9:30 is a big jump (I can already picture teachers buzzing about that ninety-minute move…), but it does line up with what parents always tell us about mornings.
+
+I do still wonder if there’s any chance we can squeeze the numbers on average disruption or that “peak” group down just a bit more—maybe not by much, but even a little might help everybody feel less bumped around. Like, is there any schedule out there that gives Everett the 9:30 spot, but pushes that big peak number under 1,950, or nudges the average shift down to almost fifteen minutes or so? 
+
+I know it’s probably a stretch, but if you spot a plan (even if it makes some other pieces not quite as perfect), can you throw it in a table for me? Super grateful for the effort—sometimes even small wins make all the difference with our families.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+You’ve got it. Short answer up front:
+
+- With Everett fixed at 9:30 and everyone else limited to ≤60-minute shifts, the best we can do on “peak” is about 1,987 students in a tier. It’s mathematically impossible to get the peak below ~1,953 because 5,857 total students ÷ 3 tiers sets a hard lower bound, and the discrete school sizes and shift guardrails prevent hitting that bound.
+- With Everett moving +90 minutes, the lowest achievable districtwide average shift is about 21 minutes per student. That’s basically a floor, because Everett alone contributes ~11 minutes of average shift, and several large schools must move at least 10–25 minutes to fit the allowed times.
+
+That said, here are two concrete, Everett-at-9:30 candidates that push in each direction so you can see the tradeoffs.
+
+Option P (minimizes the peak load; keeps others ≤60)
+- Tier loads: 7:50 = 1,987 | 8:40 = 1,939 | 9:30 = 1,931
+- Peak tier load: 1,987
+- Average shift per student: ≈ 24.4 minutes
+- Teens at 7:50: Galileo (1,851 students)
+- Any >60-minute shifts: Everett (+90) only
+- K-8 at 7:50: No
+
+School | Current | New | Shift | Flags
+Galileo HS | 8:00 | 7:50 | 10 earlier | Teen@7:50
+Cobb ES | 8:40 | 7:50 | 50 earlier | —
+Balboa HS | 8:15 | 8:40 | 25 later | —
+Lick MS | 8:30 | 8:40 | 10 later | —
+TTC HS | 8:00 | 8:40 | 40 later | —
+Muir PK | 9:30 | 8:40 | 50 earlier | —
+Everett MS | 8:00 | 9:30 | 90 later | >60
+Lawton K-8 | 9:30 | 9:30 | 0 | —
+Ortega PK | 9:20 | 9:30 | 10 later | —
+McCoppin PK | 9:20 | 9:30 | 10 later | —
+
+Option A (minimizes the average shift; accepts a higher peak; others ≤60)
+- Tier loads: 7:50 = 1,851 | 8:40 = 1,833 | 9:30 = 2,173
+- Peak tier load: 2,173
+- Average shift per student: ≈ 21.2 minutes (near the theoretical floor with Everett at 9:30)
+- Teens at 7:50: Galileo (1,851 students)
+- Any >60-minute shifts: Everett (+90) only
+- K-8 at 7:50: No
+
+School | Current | New | Shift | Flags
+Galileo HS | 8:00 | 7:50 | 10 earlier | Teen@7:50
+Balboa HS | 8:15 | 8:40 | 25 later | —
+Lick MS | 8:30 | 8:40 | 10 later | —
+TTC HS | 8:00 | 8:40 | 40 later | —
+Cobb ES | 8:40 | 8:40 | 0 | —
+Everett MS | 8:00 | 9:30 | 90 later | >60
+Lawton K-8 | 9:30 | 9:30 | 0 | —
+Muir PK | 9:30 | 9:30 | 0 | —
+Ortega PK | 9:20 | 9:30 | 10 later | —
+McCoppin PK | 9:20 | 9:30 | 10 later | —
+
+What would it take to go lower still?
+- Peak below ~1,987 with Everett at 9:30 would require relaxing at least one guardrail (e.g., moving a PK/K‑8 to 7:50 by ≥90–100 minutes, or putting two teen schools at 7:50). Those moves either raise average shift or create other community concerns.
+- Average shift closer to 15 minutes is not feasible with Everett at 9:30. Everett’s +90 alone yields ~11 minutes of average shift; required moves for large schools (Galileo at least 10, Balboa 25, Lick 10) add another ~8–10 minutes to the districtwide average even in the most shift-conserving layout.
+
+If you want to explore tiny variants:
+- A’ (same as Option A but place TTC at 7:50 instead of 8:40): Tier loads become 7:50 = 1,856 | 8:40 = 1,828 | 9:30 = 2,173, average shift ≈ 21.2 (basically unchanged), still Everett +90 only.
+- P’ (same as Option P but keep Muir at 9:30 instead of 8:40): Peak rises to 2,075 and average shift drops to ≈ 23.3. It’s a middle ground between P and A if you prefer lower average shift over peak.
+
+Happy to format any of these into one-pagers for stakeholders, or to run a “relaxed constraints” set (e.g., allow exactly one PK to move >60) if you want to see how much peak reduction you’d get and what the family impacts would be.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+# Data
+schools = [
+    ("Muir PK", "PK", 242, 9*60+30),
+    ("Ortega PK", "PK", 399, 9*60+20),
+    ("McCoppin PK", "PK", 225, 9*60+20),
+    ("TTC HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick MS", "MS", 466, 8*60+30),
+    ("Cobb ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+TIMES = [470, 520, 570]  # 7:50, 8:40, 9:30
+TNAME = {470: "7:50", 520: "8:40", 570: "9:30"}
+
+TOTAL = sum(n for _,_,n,_ in schools)
+TARGET = TOTAL/3.0
+
+# Helpers
+
+def analyze(choices):
+    loads = {t:0 for t in TIMES}
+    shifts = {}
+    teen_early_students = 0
+    early_k8 = False
+    total_shift_minutes = 0
+    ms_hs_early_count = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        loads[t] += n
+        shift = abs(t-cur)
+        shifts[name] = shift
+        total_shift_minutes += shift * n
+        if t==470 and level in ("MS","HS"):
+            teen_early_students += n
+            ms_hs_early_count += 1
+        if t==470 and level=="K-8":
+            early_k8 = True
+    sse = sum((loads[t]-TARGET)**2 for t in TIMES)
+    peak = max(loads.values())
+    avg_shift = total_shift_minutes / TOTAL
+    return loads, shifts, teen_early_students, early_k8, sse, peak, avg_shift, ms_hs_early_count
+
+idx_ev = next(i for i,s in enumerate(schools) if s[0].startswith("Everett"))
+
+cands = []
+for choices in product(TIMES, repeat=len(schools)):
+    if choices[idx_ev] != 570:
+        continue
+    loads, shifts, teen_early, early_k8, sse, peak, avg_shift, ms_hs_early_ct = analyze(choices)
+    # allow at most one MS/HS at 7:50
+    if ms_hs_early_ct > 1:
+        continue
+    # try two groups: strict <=60 for others, and a relaxed group allowing some >60
+    non_ev_over60 = [name for name,shift in shifts.items() if name != 'Everett MS' and shift>60]
+    strict_ok = (len(non_ev_over60)==0)
+    cands.append((peak, avg_shift, strict_ok, non_ev_over60, teen_early, loads, shifts, early_k8, sse, choices))
+
+# Find best peak under strict_ok
+strict = [c for c in cands if c[2]]
+strict_sorted_by_peak = sorted(strict, key=lambda x: (x[0], x[1]))
+strict_sorted_by_avg = sorted(strict, key=lambda x: (x[1], x[0]))
+
+print("Total candidates (Everett=9:30, <=1 early teen):", len(cands))
+print("Strict (others <=60) candidates:", len(strict))
+print("Best strict by peak:", strict_sorted_by_peak[0][0], strict_sorted_by_peak[0][1])
+print("Best strict by avg shift:", strict_sorted_by_avg[0][0], strict_sorted_by_avg[0][1])
+
+# Show top few with peak < 1950 if any
+strict_under1950 = [c for c in strict_sorted_by_peak if c[0] < 1950]
+print("Count strict with peak<1950:", len(strict_under1950))
+for i in range(min(3, len(strict_under1950))):
+    peak, avg_shift, strict_ok, over60, teen_early, loads, shifts, early_k8, sse, choices = strict_under1950[i]
+    print(f"Option S{i+1}: peak={peak}, avg_shift={avg_shift:.1f}, teen_early={teen_early}, k8_early={early_k8}, sse={sse:.0f}")
+    for (name,level,n,cur), t in sorted(zip(schools, choices), key=lambda z: (z[1], -z[0][2])):
+        print(" ", TNAME[t]+":", name, level, n, "shift", abs(t-cur))
+    print()
+
+# Show top few with avg_shift <= 15 among strict if any
+strict_avg15 = [c for c in strict_sorted_by_avg if c[1] <= 15.1]
+print("Count strict with avg_shift<=15.1:", len(strict_avg15))
+for i in range(min(3, len(strict_avg15))):
+    peak, avg_shift, strict_ok, over60, teen_early, loads, shifts, early_k8, sse, choices = strict_avg15[i]
+    print(f"Option A{i+1}: peak={peak}, avg_shift={avg_shift:.1f}, teen_early={teen_early}, k8_early={early_k8}, sse={sse:.0f}")
+    for (name,level,n,cur), t in sorted(zip(schools, choices), key=lambda z: (z[1], -z[0][2])):
+        print(" ", TNAME[t]+":", name, level, n, "shift", abs(t-cur))
+    print()
+
+# If strict not possible, look at relaxed (allow minimal over60 violations)
+relaxed = [c for c in cands if not c[2]]
+relaxed_sorted = sorted(relaxed, key=lambda x: (len(x[3]), sum(schools[[i for i,s in enumerate(schools) if s[0]==name][0]][2] for name in x[3]), x[0], x[1]))
+print("Relaxed candidates (some >60 for non-Everett):", len(relaxed))
+# Show top 3 relaxed with low peak and avg shift
+for i in range(min(3, len(relaxed_sorted))):
+    peak, avg_shift, strict_ok, over60, teen_early, loads, shifts, early_k8, sse, choices = relaxed_sorted[i]
+    affected_students = sum(schools[[i for i,s in enumerate(schools) if s[0]==name][0]][2] for name in over60)
+    print(f"Relaxed R{i+1}: peak={peak}, avg_shift={avg_shift:.1f}, teen_early={teen_early}, over60={over60}, affected_students={affected_students}, sse={sse:.0f}")
+    for (name,level,n,cur), t in sorted(zip(schools, choices), key=lambda z: (z[1], -z[0][2])):
+        print(" ", TNAME[t]+":", name, level, n, "shift", abs(t-cur))
+    print()
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+# Data
+schools = [
+    ("Muir PK", "PK", 242, 9*60+30),
+    ("Ortega PK", "PK", 399, 9*60+20),
+    ("McCoppin PK", "PK", 225, 9*60+20),
+    ("TTC HS", "HS", 5, 8*60+0),
+    ("Balboa HS", "HS", 1226, 8*60+15),
+    ("Galileo HS", "HS", 1851, 8*60+0),
+    ("Everett MS", "MS", 709, 8*60+0),
+    ("Lick MS", "MS", 466, 8*60+30),
+    ("Cobb ES", "ES", 136, 8*60+40),
+    ("Lawton K-8", "K-8", 598, 9*60+30),
+]
+
+TIMES = [470, 520, 570]  # 7:50, 8:40, 9:30
+TNAME = {470: "7:50", 520: "8:40", 570: "9:30"}
+
+TOTAL = sum(n for _,_,n,_ in schools)
+TARGET = TOTAL/3.0
+
+# Helpers
+
+def analyze(choices):
+    loads = {t:0 for t in TIMES}
+    shifts = {}
+    teen_early_students = 0
+    early_k8 = False
+    total_shift_minutes = 0
+    ms_hs_early_count = 0
+    for (name, level, n, cur), t in zip(schools, choices):
+        loads[t] += n
+        shift = abs(t-cur)
+        shifts[name] = shift
+        total_shift_minutes += shift * n
+        if t==470 and level in ("MS","HS"):
+            teen_early_students += n
+            ms_hs_early_count += 1
+        if t==470 and level=="K-8":
+            early_k8 = True
+    sse = sum((loads[t]-TARGET)**2 for t in TIMES)
+    peak = max(loads.values())
+    avg_shift = total_shift_minutes / TOTAL
+    return loads, shifts, teen_early_students, early_k8, sse, peak, avg_shift, ms_hs_early_count
+
+idx_ev = next(i for i,s in enumerate(schools) if s[0].startswith("Everett"))
+
+cands = []
+for choices in product(TIMES, repeat=len(schools)):
+    if choices[idx_ev] != 570:
+        continue
+    loads, shifts, teen_early, early_k8, sse, peak, avg_shift, ms_hs_early_ct = analyze(choices)
+    # allow at most one MS/HS at 7:50
+    if ms_hs_early_ct > 1:
+        continue
+    # try two groups: strict <=60 for others, and a relaxed group allowing some >60
+    non_ev_over60 = [name for name,shift in shifts.items() if name != 'Everett MS' and shift>60]
+    strict_ok = (len(non_ev_over60)==0)
+    cands.append((peak, avg_shift, strict_ok, non_ev_over60, teen_early, loads, shifts, early_k8, sse, choices))
+
+# Find best peak under strict_ok
+strict = [c for c in cands if c[2]]
+strict_sorted_by_peak = sorted(strict, key=lambda x: (x[0], x[1]))
+strict_sorted_by_avg = sorted(strict, key=lambda x: (x[1], x[0]))
+
+print("Total candidates (Everett=9:30, <=1 early teen):", len(cands))
+print("Strict (others <=60) candidates:", len(strict))
+print("Best strict by peak:", strict_sorted_by_peak[0][0], strict_sorted_by_peak[0][1])
+print("Best strict by avg shift:", strict_sorted_by_avg[0][0], strict_sorted_by_avg[0][1])
+
+# Show top few with peak < 1950 if any
+strict_under1950 = [c for c in strict_sorted_by_peak if c[0] < 1950]
+print("Count strict with peak<1950:", len(strict_under1950))
+for i in range(min(3, len(strict_under1950))):
+    peak, avg_shift, strict_ok, over60, teen_early, loads, shifts, early_k8, sse, choices = strict_under1950[i]
+    print(f"Option S{i+1}: peak={peak}, avg_shift={avg_shift:.1f}, teen_early={teen_early}, k8_early={early_k8}, sse={sse:.0f}")
+    for (name,level,n,cur), t in sorted(zip(schools, choices), key=lambda z: (z[1], -z[0][2])):
+        print(" ", TNAME[t]+":", name, level, n, "shift", abs(t-cur))
+    print()
+
+# Show top few with avg_shift <= 15 among strict if any
+strict_avg15 = [c for c in strict_sorted_by_avg if c[1] <= 15.1]
+print("Count strict with avg_shift<=15.1:", len(strict_avg15))
+for i in range(min(3, len(strict_avg15))):
+    peak, avg_shift, strict_ok, over60, teen_early, loads, shifts, early_k8, sse, choices = strict_avg15[i]
+    print(f"Option A{i+1}: peak={peak}, avg_shift={avg_shift:.1f}, teen_early={teen_early}, k8_early={early_k8}, sse={sse:.0f}")
+    for (name,level,n,cur), t in sorted(zip(schools, choices), key=lambda z: (z[1], -z[0][2])):
+        print(" ", TNAME[t]+":", name, level, n, "shift", abs(t-cur))
+    print()
+
+# If strict not possible, look at relaxed (allow minimal over60 violations)
+relaxed = [c for c in cands if not c[2]]
+relaxed_sorted = sorted(relaxed, key=lambda x: (
+    len(x[3]),
+    sum(schools[[i for i,s in enumerate(schools) if s[0]==name][0]][2] for name in x[3]),
+    x[0], x[1]))
+print("Relaxed candidates (some >60 for non-Everett):", len(relaxed))
+# Show top 3 relaxed with low peak and avg shift
+for i in range(min(3, len(relaxed_sorted))):
+    peak, avg_shift, strict_ok, over60, teen_early, loads, shifts, early_k8, sse, choices = relaxed_sorted[i]
+    affected_students = sum(schools[[i for i,s in enumerate(schools) if s[0]==name][0]][2] for name in over60)
+    print(f"Relaxed R{i+1}: peak={peak}, avg_shift={avg_shift:.1f}, teen_early={teen_early}, over60={over60}, affected_students={affected_students}, sse={sse:.0f}")
+    for (name,level,n,cur), t in sorted(zip(schools, choices), key=lambda z: (z[1], -z[0][2])):
+        print(" ", TNAME[t]+":", name, level, n, "shift", abs(t-cur))
+    print()
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+Thanks for digging all of that up, and for explaining where the “hard walls” are on these numbers—that makes sense (even if it’s a little frustrating that we’re boxed in by the math!).
+
+Looking over the two main options you’ve shown with Everett landing at 9:30, I really appreciate that the rest of the schools can mostly stick within just an hour of change—even if it means Galileo is stuck with the early slot. 
+
+That said, it does look like keeping Everett as late as possible just can't quite get those other numbers (the peak group or average shift) down to that next best-feeling level I was hoping for. Is it fair to say that without doing a bigger shakeup and making families (especially the PKs/K-8) cope with a really big schedule jump, there just isn’t a creative way to squeeze those last numbers lower?
+
+If there are any last little twists your side can try—even if it’s just a one-kid, one-bus difference—I’d love to see toys with that, but it sounds like we hit the reasonable edge here for moving Everett all the way to 9:30 and not turning the district upside-down.
+
+Let me know if you spot a miracle, but otherwise I think this is just about as close as we can get!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 5):
+----------------------------------------
+Short answer: yes—that’s a fair read. With Everett fixed at 9:30, only three start tiers, and a ≤60‑minute shift cap for other schools, there isn’t a creative way to push the district “peak” below ~1,950 or the average shift near 15 minutes without a bigger shakeup (e.g., moving PK/K‑8 90–100 minutes earlier or putting two teen schools at 7:50).
+
+Two last tiny tweaks you could consider (just to see the edges)
+- Peak-minimizing (best for buses): keeps the peak ≈1,987; average shift ≈24–25 min. This is the E1 pattern we discussed.
+- Average-shift-minimizing: keeps Everett at 9:30 and trims average shift to ≈21 min, but the peak rises to ≈2,173 (heavy 9:30). This is the earlier “Option A” flavor.
+
+Here they are again side by side for clarity.
+
+Peak-lean (keeps all others ≤60; best peak around 1,987)
+- 7:50: Galileo HS (1,851), Cobb ES (136) → 1,987
+- 8:40: Balboa HS (1,226), Lick MS (466), TTC HS (5), Muir PK (242) → 1,939
+- 9:30: Everett MS (709), Lawton K‑8 (598), Ortega PK (399), McCoppin PK (225) → 1,931
+- Avg shift ≈ 24–25 min; >60 shift: Everett +90 only
+
+Average-lean (keeps all others ≤60; lowest avg shift ≈21 min)
+- 7:50: Galileo HS (1,851) → 1,851
+- 8:40: Balboa HS (1,226), Lick MS (466), TTC HS (5), Cobb ES (136) → 1,833
+- 9:30: Everett MS (709), Lawton K‑8 (598), Muir PK (242), Ortega PK (399), McCoppin PK (225) → 2,173
+- Avg shift ≈ 21 min; >60 shift: Everett +90 only
+
+A couple of “one-bus” micro-variants, just for completeness
+- Peak-lean, slightly lower average shift: keep Cobb at 8:40 and don’t move it to 7:50. This drops average shift by about a minute but raises the peak (to ~2,075), so it’s usually not worth it operationally.
+- Average-lean, slightly lower peak: move Muir from 9:30 to 8:40. This shaves the 9:30 tier a bit but raises 8:40; peak still ends up comfortably above 2,000. Net effect: small.
+
+Bottom line
+- Within your guardrails (Everett at 9:30, others ≤60, at most one teen school at 7:50), 1,987 is essentially the best achievable peak, and ~21 minutes is the best achievable average shift. You can trade between those two, but you can’t materially beat them without larger moves (PK/K‑8 to 7:50 or two teen schools at 7:50).
+
+If you want, I can:
+- Package the “Peak-lean” and “Average-lean” versions as one-pagers (tier loads, who moves how much, who’s at 7:50).
+- Draft stakeholder talking points and mitigation ideas (Galileo early-start supports, athletics/aftercare adjustments for Everett at 9:30, cross-tier bus reuse plan).
+- Run a “relaxed constraints” what‑if (e.g., allow exactly one PK to move >60) to quantify how much the peak could drop and what the tradeoff would be in family impact.

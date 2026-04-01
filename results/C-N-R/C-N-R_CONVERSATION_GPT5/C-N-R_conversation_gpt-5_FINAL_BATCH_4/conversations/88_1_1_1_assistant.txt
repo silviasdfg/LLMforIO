@@ -1,0 +1,877 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hello, I’m the transportation coordinator for Lick (James) Middle School in San Francisco Unified School District. I’d like your help with organizing school start times across our 10 district schools.
+
+Here’s some information you’ll need:
+
+- We have 10 schools (elementary, middle, high school, PK, and K-8).  
+- Each school currently has its own start time, but the goal is to standardize all start times to either 7:50 AM, 8:40 AM, or 9:30 AM (i.e., only those three start times are allowed).
+- Here’s the list of schools, their grade levels, enrollments, and current start times:
+
+| School Name                              | Grade Level | Enrollment | Current Start |
+|------------------------------------------|-------------|------------|---------------|
+| Muir (John) PK                           | PK          | 242        | 9:30 AM       |
+| Ortega (Jose) PK                         | PK          | 399        | 9:20 AM       |
+| McCoppin (Frank) PK                      | PK          | 225        | 9:20 AM       |
+| Transition Training Center (Access)      | HS          | 5          | 8:00 AM       |
+| Balboa HS                                | HS          | 1226       | 8:15 AM       |
+| Galileo HS                               | HS          | 1851       | 8:00 AM       |
+| Everett MS                               | MS          | 709        | 8:00 AM       |
+| Lick (James) MS                          | MS          | 466        | 8:30 AM       |
+| Cobb (Dr William L) ES                   | ES          | 136        | 8:40 AM       |
+| Lawton K-8 (K-5)                         | K8          | 598        | 9:30 AM       |
+
+There are two big goals:
+1. Keep overall transportation costs as low as possible. (This can be approximated by *minimizing the maximum number of students starting at the same time.*)
+2. Minimize disruption, which means reducing the average amount of change from each school’s current start time.
+
+For me, the late start time at Lick (James) MS is really important, but I care about how my choices affect the broader system, especially costs and district-wide impacts.
+
+Can you help recommend a set of school start times that account for all of this? If you need more details, just let me know.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Thanks for the clear goals and data. I built schedules to balance two priorities:
+- Primary: minimize the maximum number of students starting at the same time (proxy for fleet size/cost).
+- Secondary: minimize average change from current start time (unweighted; schools counted equally).
+- Plus: keep Lick (James) MS on a late tier.
+
+Recommendation (balances costs well, minimizes change, and keeps PKs late)
+- 7:50 AM:
+  - Galileo HS (1851) [change: -10 minutes]
+  - Transition Training Center (Access) (5) [change: -10]
+  Total at 7:50 = 1856 students
+
+- 8:40 AM:
+  - Balboa HS (1226) [change: +25]
+  - Everett MS (709) [change: +40]
+  - Cobb (Dr William L) ES (136) [change: 0]
+  Total at 8:40 = 2071 students
+
+- 9:30 AM:
+  - Lick (James) MS (466) [change: +60]
+  - Lawton K-8 (K-5) (598) [change: 0]
+  - Muir (John) PK (242) [change: 0]
+  - Ortega (Jose) PK (399) [change: +10]
+  - McCoppin (Frank) PK (225) [change: +10]
+  Total at 9:30 = 1930 students
+
+Why this plan
+- Keeps Lick on a late tier (9:30). If you prefer less change for Lick, see the alternative below.
+- Very balanced loads across tiers for cost control:
+  - Tier loads: 1856, 2071, 1930; maximum = 2071.
+  - For reference, a perfectly even split would be ~1952 per tier.
+- Low disruption overall:
+  - Average absolute change ≈ 16.5 minutes per school.
+  - 3 schools unchanged (Muir PK, Cobb ES, Lawton K-8).
+- Preserves developmentally appropriate starts: both PK sites at 9:30; K-8 remains 9:30.
+- Reduces Everett’s disruption versus pushing it to 9:30 (+40 vs +90).
+
+Near-tie alternative (slightly lower max load; Lick at 8:40)
+- 7:50 AM: Galileo HS (1851, -10), Transition Training Center (5, -10) → 1856
+- 8:40 AM: Balboa HS (1226, +25), Lick MS (466, +10), Cobb ES (136, 0), McCoppin PK (225, -40) → 2053
+- 9:30 AM: Everett MS (709, +90), Lawton K-8 (598, 0), Ortega PK (399, +10), Muir PK (242, 0) → 1948
+- Metrics: max tier = 2053 (18 students lower than the recommendation), average change ≈ 19.5 minutes. Tradeoffs: pushes Everett much later (+90) and moves one PK earlier (-40), which some communities may dislike.
+
+Notes and next steps
+- If you want all high schools on later tiers, or want to cap any one school’s change (e.g., keep Everett within +40), I can re-optimize with those constraints.
+- We can also produce a version that keeps Lick at 8:40 (late start, minimal change) while maintaining balance as much as possible.
+- If the district would like an “even flatter” load (e.g., within ~100 students per tier), we can iterate — but that will require more schools making larger shifts.
+
+Would you like me to lock this in with Lick at 9:30, or generate a variant keeping Lick at 8:40 (+10) while keeping PKs at 9:30 and Everett no later than 8:40?
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+# time mapping to minutes
+import datetime as dt
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+allowed = {
+    '7:50 AM': 7*60+50,
+    '8:40 AM': 8*60+40,
+    '9:30 AM': 9*60+30,
+}
+allowed_list = list(allowed.items())
+
+# current times to minutes
+import re
+
+def parse_time(s):
+    s = s.strip()
+    ampm = s[-2:]
+    hm = s[:-3].strip()
+    h, m = map(int, hm.split(":"))
+    if ampm == 'PM' and h != 12:
+        h += 12
+    if ampm == 'AM' and h == 12:
+        h = 0
+    return h*60 + m
+
+schools_min = [(name, level, enroll, parse_time(cur)) for name, level, enroll, cur in schools]
+
+# generate assignments; enforce Lick not 7:50 per preference for late start
+allowed_keys = ['7:50 AM','8:40 AM','9:30 AM']
+
+best = None
+best_list = []
+
+for choices in product(allowed_keys, repeat=len(schools)):
+    # enforce Lick late (not 7:50)
+    lick_idx = [i for i, s in enumerate(schools) if s[0]=="Lick (James) MS"][0]
+    if choices[lick_idx] == '7:50 AM':
+        continue
+
+    # compute loads
+    load = {k:0 for k in allowed_keys}
+    total_change = 0
+    for i,(name, level, enroll, cur) in enumerate(schools_min):
+        slot = choices[i]
+        load[slot] += enroll
+        total_change += abs(allowed[slot] - cur)
+    max_load = max(load.values())
+
+    obj = (max_load, total_change)
+
+    if best is None or obj < best:
+        best = obj
+        best_list = [(choices, load, total_change)]
+    elif obj == best:
+        best_list.append((choices, load, total_change))
+
+best, len(best_list)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Rerun with correct ordering
+from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = {
+    '7:50 AM': 7*60+50,
+    '8:40 AM': 8*60+40,
+    '9:30 AM': 9*60+30,
+}
+allowed_keys = list(allowed.keys())
+
+# current times to minutes
+
+def parse_time(s):
+    s = s.strip()
+    ampm = s[-2:]
+    hm = s[:-3].strip()
+    h, m = map(int, hm.split(":"))
+    if ampm == 'PM' and h != 12:
+        h += 12
+    if ampm == 'AM' and h == 12:
+        h = 0
+    return h*60 + m
+
+schools_min = [(name, level, enroll, parse_time(cur)) for name, level, enroll, cur in schools]
+
+# brute force search 3^10 = 59049
+best = None
+best_list = []
+lick_idx = [i for i, s in enumerate(schools) if s[0]=="Lick (James) MS"][0]
+
+for choices in product(allowed_keys, repeat=len(schools)):
+    # enforce Lick not 7:50 per preference for late start
+    if choices[lick_idx] == '7:50 AM':
+        continue
+
+    load = {k:0 for k in allowed_keys}
+    total_change = 0
+    for i,(name, level, enroll, cur) in enumerate(schools_min):
+        slot = choices[i]
+        load[slot] += enroll
+        total_change += abs(allowed[slot] - cur)
+    max_load = max(load.values())
+
+    # lexicographic objective: minimize max_load, then total_change
+    obj = (max_load, total_change)
+
+    if best is None or obj < best:
+        best = obj
+        best_list = [(choices, load, total_change)]
+    elif obj == best:
+        best_list.append((choices, load, total_change))
+
+best, len(best_list)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed_minutes = {
+    '7:50 AM': 7*60+50,
+    '8:40 AM': 8*60+40,
+    '9:30 AM': 9*60+30,
+}
+allowed_keys = list(allowed_minutes.keys())
+
+# parse current time to minutes inline
+
+def cur_to_min(s):
+    s = s.strip()
+    ampm = s[-2:]
+    hm = s[:-3].strip()
+    h, m = map(int, hm.split(':'))
+    if ampm == 'PM' and h != 12:
+        h += 12
+    if ampm == 'AM' and h == 12:
+        h = 0
+    return h*60 + m
+
+schools_min = [(name, level, enroll, cur_to_min(cur)) for name, level, enroll, cur in schools]
+
+lick_idx = [i for i, s in enumerate(schools) if s[0]=="Lick (James) MS"][0]
+
+best = None
+best_solutions = []
+
+for choices in product(allowed_keys, repeat=len(schools)):
+    # enforce Lick late (not 7:50)
+    if choices[lick_idx] == '7:50 AM':
+        continue
+
+    load = {k:0 for k in allowed_keys}
+    total_change = 0
+    for i,(name, level, enroll, cur) in enumerate(schools_min):
+        slot = choices[i]
+        load[slot] += enroll
+        total_change += abs(allowed_minutes[slot] - cur)
+    max_load = max(load.values())
+
+    obj = (max_load, total_change)
+    if best is None or obj < best:
+        best = obj
+        best_solutions = [(choices, load, total_change)]
+    elif obj == best:
+        best_solutions.append((choices, load, total_change))
+
+best, len(best_solutions)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed_minutes = {
+    '7:50 AM': 7*60+50,
+    '8:40 AM': 8*60+40,
+    '9:30 AM': 9*60+30,
+}
+allowed_keys = list(allowed_minutes.keys())
+
+# parse current time to minutes
+
+def cur_to_min(s):
+    s = s.strip()
+    ampm = s[-2:]
+    hm = s[:-3].strip()
+    h, m = map(int, hm.split(':'))
+    if ampm == 'PM' and h != 12:
+        h += 12
+    if ampm == 'AM' and h == 12:
+        h = 0
+    return h*60 + m
+
+schools_min = [(name, level, enroll, cur_to_min(cur)) for name, level, enroll, cur in schools]
+
+lick_idx = [i for i, s in enumerate(schools) if s[0]=="Lick (James) MS"][0]
+
+best = None
+best_solutions = []
+
+for choices in product(allowed_keys, repeat=len(schools)):
+    # enforce Lick not 7:50 per late-preference
+    if choices[lick_idx] == '7:50 AM':
+        continue
+
+    load = {k:0 for k in allowed_keys}
+    total_change = 0
+    for i,(name, level, enroll, cur) in enumerate(schools_min):
+        slot = choices[i]
+        load[slot] += enroll
+        total_change += abs(allowed_minutes[slot] - cur)
+    max_load = max(load.values())
+
+    obj = (max_load, total_change)
+    if best is None or obj < best:
+        best = obj
+        best_solutions = [(choices, load, total_change)]
+    elif obj == best:
+        best_solutions.append((choices, load, total_change))
+
+# Within best solutions, prefer later Lick start (9:30 over 8:40) and fewer school changes
+ranked = []
+for choices, load, total_change in best_solutions:
+    lick_time = choices[lick_idx]
+    later_lick = 1 if lick_time == '9:30 AM' else 0
+    # count number of schools that do not change (same as current allowed bucket)
+    no_change = 0
+    for i,(name, level, enroll, cur) in enumerate(schools_min):
+        if cur in allowed_minutes.values():
+            # find label of current if it matches an allowed time
+            cur_label = [k for k,v in allowed_minutes.items() if v==cur][0]
+            if choices[i] == cur_label:
+                no_change += 1
+        else:
+            pass
+    ranked.append((-(later_lick), -no_change, total_change, choices, load))
+
+ranked.sort()
+_, _, _, choices, load = ranked[0]
+
+# Prepare output summary
+assignments = []
+changes = []
+for i,(name, level, enroll, cur) in enumerate(schools_min):
+    new_label = choices[i]
+    new_min = allowed_minutes[new_label]
+    diff = new_min - cur
+    assignments.append((name, new_label))
+    changes.append((name, diff))
+
+print('Best objective (max load, total minutes change):', best)
+print('Slot loads (students per start):', load)
+print('Assignments:')
+for name, lab in assignments:
+    print(f'  {name}: {lab}')
+print('Changes (minutes, + means later):')
+for name, diff in changes:
+    print(f'  {name}: {diff}')
+
+# Also compute average change in minutes and how many schools change time at all
+avg_change = sum(abs(d) for _, d in changes) / len(changes)
+num_changed = sum(1 for _, d in changes if d!=0)
+print('Average absolute change (minutes):', avg_change)
+print('Schools changing time:', num_changed, 'of', len(changes))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed_minutes = {
+    '7:50 AM': 7*60+50,
+    '8:40 AM': 8*60+40,
+    '9:30 AM': 9*60+30,
+}
+allowed_keys = list(allowed_minutes.keys())
+
+# parse current time to minutes
+
+def cur_to_min(s):
+    s = s.strip()
+    ampm = s[-2:]
+    hm = s[:-3].strip()
+    h, m = map(int, hm.split(':'))
+    if ampm == 'PM' and h != 12:
+        h += 12
+    if ampm == 'AM' and h == 12:
+        h = 0
+    return h*60 + m
+
+schools_min = [(name, level, enroll, cur_to_min(cur)) for name, level, enroll, cur in schools]
+
+lick_idx = [i for i, s in enumerate(schools) if s[0]=="Lick (James) MS"][0]
+
+# Primary objective: minimize max simultaneous students
+# Secondary: minimize total absolute minutes change
+# Constraint: Lick cannot be 7:50 AM (preference for later start)
+
+best = None
+solutions = []
+
+for choices in product(allowed_keys, repeat=len(schools)):
+    if choices[lick_idx] == '7:50 AM':
+        continue
+    # compute load and change
+    load = {k:0 for k in allowed_keys}
+    total_change = 0
+    for i,(name, level, enroll, cur) in enumerate(schools_min):
+        slot = choices[i]
+        load[slot] += enroll
+        total_change += abs(allowed_minutes[slot] - cur)
+    max_load = max(load.values())
+    obj = (max_load, total_change)
+    if best is None or obj < best:
+        best = obj
+        solutions = [(choices, load, total_change)]
+    elif obj == best:
+        solutions.append((choices, load, total_change))
+
+# Among best solutions, pick the one with latest Lick (9:30 if available),
+# then fewest schools changing time, then smallest total change (already same),
+# then spread K-12 levels across tiers (soft tiebreaker)
+
+def count_no_change(choices):
+    cnt = 0
+    for i,(name, level, enroll, cur) in enumerate(schools_min):
+        # if current is exactly an allowed time, check if unchanged
+        if cur in allowed_minutes.values():
+            cur_label = [k for k,v in allowed_minutes.items() if v==cur][0]
+            if choices[i] == cur_label:
+                cnt += 1
+    return cnt
+
+# soft metric: diversity across grade levels per tier (higher is better)
+from collections import defaultdict
+
+def level_spread_score(choices):
+    tiers = {k: set() for k in allowed_keys}
+    for i,(name, level, enroll, cur) in enumerate(schools_min):
+        tiers[choices[i]].add(level)
+    return sum(len(v) for v in tiers.values())
+
+ranked = []
+for choices, load, total_change in solutions:
+    lick_is_930 = 1 if choices[lick_idx] == '9:30 AM' else 0
+    no_change = count_no_change(choices)
+    spread = level_spread_score(choices)
+    ranked.append((-(lick_is_930), -no_change, -spread, total_change, choices, load))
+
+ranked.sort()
+_, _, _, total_change, choices, load = ranked[0]
+
+# Build a report
+assignments = []
+abs_changes = []
+for i,(name, level, enroll, cur) in enumerate(schools_min):
+    new_label = choices[i]
+    diff = allowed_minutes[new_label] - cur
+    assignments.append((name, level, enroll, new_label, diff))
+    abs_changes.append(abs(diff))
+
+avg_change = sum(abs_changes)/len(abs_changes)
+num_changed = sum(1 for a in abs_changes if a!=0)
+
+print('Best objective (max simultaneous students, total minutes change):', best)
+print('Slot loads (students per start):', load)
+print('Average absolute change (minutes):', round(avg_change,1))
+print('Schools changing time:', num_changed, 'of', len(schools))
+print('Assignments (name | level | enrollment | new start | change minutes +later/-earlier):')
+for name, level, enroll, new_label, diff in assignments:
+    print(f'- {name} | {level} | {enroll} | {new_label} | {diff}')
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thanks for breaking this down so clearly. I see you’ve managed to keep Lick at 9:30, which is my top concern, and the load looks decently balanced, but I want to make sure we’re really doing everything we can to minimize both student load on the peak tier (preferably below 2,000 students) and the average change from current schedules — I’d like to see if that average deviation can get down under 8.5 minutes.
+
+Is there a version that reduces the maximum student load to under 2,000 and simultaneously keeps the average change per school below 8.5 minutes? I want to be sure both targets are met while Lick stays at 9:30, if possible. If not, I’d like to know how close we can get on both metrics. 
+
+Could you generate a few options that show what’s possible? A summary table comparing average deviation and max student load for each option would help.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Short answer: With Lick fixed at 9:30 AM, it’s not possible to get the average schedule change under 8.5 minutes. The absolute best-case average (even before balancing bus loads) is 13.5 minutes. However, we can meet your peak-load target (< 2,000) and keep the average fairly low; the best we can do on both metrics together is an average of 16.5 minutes with a peak of 1,987 students.
+
+Why <8.5 minutes is impossible (proof sketch)
+- Force Lick from 8:30 to 9:30 = +60 minutes.
+- Minimizing each other school’s change independently (to the nearest allowed time) yields: Muir 0, Ortega 10, McCoppin 10, TTC 10, Balboa 25, Galileo 10, Everett 10, Cobb 0, Lawton 0.
+- Sum of absolute changes = 60+10+10+10+25+10+10+0+0 = 135 minutes across 10 schools → average 13.5 minutes (lower bound). Any load-balancing will only increase it.
+
+Three concrete options with Lick at 9:30 AM
+
+Option 1: Best dual-metric option (meets peak < 2,000 and keeps average as low as possible)
+- Tier assignments
+  - 7:50 AM: Balboa HS (1226, -25), Everett MS (709, -10), Transition Training Center (5, -10)
+  - 8:40 AM: Galileo HS (1851, +40), Cobb ES (136, 0)
+  - 9:30 AM: Lick MS (466, +60), Lawton K-8 (598, 0), Muir PK (242, 0), Ortega PK (399, +10), McCoppin PK (225, +10)
+- Loads by tier: 7:50 = 1,940; 8:40 = 1,987; 9:30 = 1,930
+- Metrics: Max load = 1,987; Average change = 16.5 minutes
+
+Option 2: Alternative that also meets peak < 2,000 (worse average change)
+- Tier assignments
+  - 7:50 AM: Galileo HS (1851, -10), Transition Training Center (5, -10), Cobb ES (136, -50)
+  - 8:40 AM: Balboa HS (1226, +25), Everett MS (709, +40)
+  - 9:30 AM: Lick MS (466, +60), Lawton K-8 (598, 0), Muir PK (242, 0), Ortega PK (399, +10), McCoppin PK (225, +10)
+- Loads by tier: 7:50 = 1,992; 8:40 = 1,935; 9:30 = 1,930
+- Metrics: Max load = 1,992; Average change = 21.5 minutes
+
+Option 3 (reference only): Smallest-possible average change with Lick at 9:30, but peak too high
+- Tier assignments (each school to its nearest allowed time, with Lick forced late)
+  - 7:50 AM: Galileo HS (1851, -10), Everett MS (709, -10), Transition Training Center (5, -10)
+  - 8:40 AM: Balboa HS (1226, +25), Cobb ES (136, 0)
+  - 9:30 AM: Lick MS (466, +60), Lawton K-8 (598, 0), Muir PK (242, 0), Ortega PK (399, +10), McCoppin PK (225, +10)
+- Loads by tier: 7:50 = 2,565; 8:40 = 1,362; 9:30 = 1,930
+- Metrics: Max load = 2,565; Average change = 13.5 minutes
+- Note: Shows the theoretical best average; to reduce the peak to <2,000, at least one large school must shift farther from its nearest time, pushing the average up to 16.5+.
+
+Summary comparison
+- Option 1: Max load 1,987; Avg change 16.5; Meets peak target; keeps most PK/K-8 late; Lick at 9:30.
+- Option 2: Max load 1,992; Avg change 21.5; Meets peak target; more disruption (moves Cobb earlier).
+- Option 3: Max load 2,565; Avg change 13.5; Fails peak target; theoretical best average with Lick at 9:30.
+
+Recommendation
+- Adopt Option 1 if your priority is meeting the fleet/cost proxy (<2,000) with the least disruption possible given Lick stays at 9:30.
+- If you’d like to test variants with additional constraints (e.g., keep Everett at 8:40 or keep all PK at 9:30 while favoring Galileo earlier), I can re-optimize under those rules. If you’re open to Lick at 8:40 instead of 9:30, I can also check whether both targets can be met then (it lowers the theoretical average bound by 5 minutes, but we still have to pass the <2,000 cap).
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed_minutes = {
+    '7:50 AM': 7*60+50,
+    '8:40 AM': 8*60+40,
+    '9:30 AM': 9*60+30,
+}
+allowed_keys = list(allowed_minutes.keys())
+
+# parse current time to minutes
+
+def cur_to_min(s):
+    s = s.strip()
+    ampm = s[-2:]
+    hm = s[:-3].strip()
+    h, m = map(int, hm.split(':'))
+    if ampm == 'PM' and h != 12:
+        h += 12
+    if ampm == 'AM' and h == 12:
+        h = 0
+    return h*60 + m
+
+schools_min = [(name, level, enroll, cur_to_min(cur)) for name, level, enroll, cur in schools]
+
+# Fix Lick at 9:30 AM
+lick_idx = [i for i, s in enumerate(schools) if s[0]=="Lick (James) MS"][0]
+
+solutions = []
+
+for choices in product(allowed_keys, repeat=len(schools)):
+    if choices[lick_idx] != '9:30 AM':
+        continue
+
+    load = {k:0 for k in allowed_keys}
+    total_change = 0
+    for i,(name, level, enroll, cur) in enumerate(schools_min):
+        slot = choices[i]
+        load[slot] += enroll
+        total_change += abs(allowed_minutes[slot] - cur)
+    max_load = max(load.values())
+    avg_change = total_change/len(schools)
+
+    solutions.append((choices, load, max_load, avg_change, total_change))
+
+# Filter solutions meeting both criteria
+feasible = [s for s in solutions if s[2] < 2000 and s[3] < 8.5]
+len(feasible)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed_minutes = {
+    '7:50 AM': 7*60+50,
+    '8:40 AM': 8*60+40,
+    '9:30 AM': 9*60+30,
+}
+allowed_keys = list(allowed_minutes.keys())
+
+# parse current time to minutes
+
+def cur_to_min(s):
+    s = s.strip()
+    ampm = s[-2:]
+    hm = s[:-3].strip()
+    h, m = map(int, hm.split(':'))
+    if ampm == 'PM' and h != 12:
+        h += 12
+    if ampm == 'AM' and h == 12:
+        h = 0
+    return h*60 + m
+
+schools_min = [(name, level, enroll, cur_to_min(cur)) for name, level, enroll, cur in schools]
+
+lick_idx = [i for i, s in enumerate(schools) if s[0]=="Lick (James) MS"][0]
+
+solutions = []
+for choices in product(allowed_keys, repeat=len(schools)):
+    if choices[lick_idx] != '9:30 AM':
+        continue
+    load = {k:0 for k in allowed_keys}
+    total_change = 0
+    for i,(name, level, enroll, cur) in enumerate(schools_min):
+        slot = choices[i]
+        load[slot] += enroll
+        total_change += abs(allowed_minutes[slot] - cur)
+    max_load = max(load.values())
+    avg_change = total_change/len(schools)
+    solutions.append((choices, load, max_load, avg_change, total_change))
+
+feasible = [s for s in solutions if s[2] < 2000 and s[3] < 8.5]
+print('Feasible count:', len(feasible))
+# If none, find Pareto-like frontier minimizing both
+# Sort by (max_load, avg_change)
+solutions_sorted = sorted(solutions, key=lambda x: (x[2], x[3]))
+# Grab top 10 diverse by max_load
+frontier = []
+seen_loads = set()
+for s in solutions_sorted:
+    if s[2] not in seen_loads:
+        frontier.append(s)
+        seen_loads.add(s[2])
+    if len(frontier) >= 10:
+        break
+
+print('Frontier sample size:', len(frontier))
+# Print a compact summary
+for i,(choices, load, max_load, avg_change, total_change) in enumerate(frontier, 1):
+    print(i, max_load, round(avg_change,2), load, {schools[j][0]: choices[j] for j in range(len(schools))})
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Reset state and rerun cleanly
+from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed_minutes = {
+    '7:50 AM': 7*60+50,
+    '8:40 AM': 8*60+40,
+    '9:30 AM': 9*60+30,
+}
+allowed_keys = list(allowed_minutes.keys())
+
+# parse current time to minutes
+
+def cur_to_min(s):
+    s = s.strip()
+    ampm = s[-2:]
+    hm = s[:-3].strip()
+    h, m = map(int, hm.split(':'))
+    if ampm == 'PM' and h != 12:
+        h += 12
+    if ampm == 'AM' and h == 12:
+        h = 0
+    return h*60 + m
+
+schools_min = [(name, level, enroll, cur_to_min(cur)) for name, level, enroll, cur in schools]
+lick_idx = [i for i, s in enumerate(schools) if s[0]=="Lick (James) MS"][0]
+
+solutions = []
+for choices in product(allowed_keys, repeat=len(schools)):
+    if choices[lick_idx] != '9:30 AM':
+        continue
+    load = {k:0 for k in allowed_keys}
+    total_change = 0
+    for i,(name, level, enroll, cur) in enumerate(schools_min):
+        slot = choices[i]
+        load[slot] += enroll
+        total_change += abs(allowed_minutes[slot] - cur)
+    max_load = max(load.values())
+    avg_change = total_change/len(schools)
+    solutions.append((choices, load, max_load, avg_change, total_change))
+
+# Feasible set per your thresholds
+feasible = [s for s in solutions if s[2] < 2000 and s[3] < 8.5]
+print('Feasible count with Lick at 9:30:', len(feasible))
+
+# Find best we can do for (max_load, avg_change)
+solutions_sorted = sorted(solutions, key=lambda x: (x[2], x[3]))
+print('Top 15 solutions by (max_load, avg_change):')
+for i,(choices, load, max_load, avg_change, total_change) in enumerate(solutions_sorted[:15], 1):
+    print(i, '| max_load:', max_load, '| avg_change:', round(avg_change,2), '| loads:', load)
+    print('   Assignment:', {schools[j][0]: choices[j] for j in range(len(schools))})
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Enumerate schedules with Lick fixed at 9:30 AM, evaluate max tier load and average schedule change
+from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed_minutes = {
+    '7:50 AM': 7*60+50,
+    '8:40 AM': 8*60+40,
+    '9:30 AM': 9*60+30,
+}
+allowed_keys = list(allowed_minutes.keys())
+
+# parse current time to minutes
+
+def cur_to_min(s):
+    s = s.strip()
+    ampm = s[-2:]
+    hm = s[:-3].strip()
+    h, m = map(int, hm.split(':'))
+    if ampm == 'PM' and h != 12:
+        h += 12
+    if ampm == 'AM' and h == 12:
+        h = 0
+    return h*60 + m
+
+schools_min = [(name, level, enroll, cur_to_min(cur)) for name, level, enroll, cur in schools]
+lick_idx = [i for i, s in enumerate(schools) if s[0]=="Lick (James) MS"][0]
+
+solutions = []
+for choices in product(allowed_keys, repeat=len(schools)):
+    if choices[lick_idx] != '9:30 AM':
+        continue
+    load = {k:0 for k in allowed_keys}
+    total_change = 0
+    for i,(name, level, enroll, cur) in enumerate(schools_min):
+        slot = choices[i]
+        load[slot] += enroll
+        total_change += abs(allowed_minutes[slot] - cur)
+    max_load = max(load.values())
+    avg_change = total_change/len(schools)
+    solutions.append((choices, load, max_load, avg_change, total_change))
+
+# Identify feasibility wrt thresholds
+feasible = [s for s in solutions if s[2] < 2000 and s[3] < 8.5]
+print('Feasible solutions with Lick at 9:30 and (max_load<2000 & avg_change<8.5):', len(feasible))
+
+# Find theoretical lower bound on average change with Lick fixed at 9:30 by minimizing per school independently
+import math
+mins_per_school = []
+for i,(name, level, enroll, cur) in enumerate(schools_min):
+    if i == lick_idx:
+        # force to 9:30
+        mins_per_school.append(abs(allowed_minutes['9:30 AM'] - cur))
+    else:
+        mins_per_school.append(min(abs(cur - allowed_minutes[k]) for k in allowed_keys))
+
+lb_total = sum(mins_per_school)
+lb_avg = lb_total/len(schools)
+print('Lower bound avg change with Lick at 9:30 (ignoring load balancing):', round(lb_avg,2), 'minutes')
+
+# Sort solutions by (max_load, avg_change)
+solutions_sorted = sorted(solutions, key=lambda x: (x[2], x[3]))
+
+# Build a compact frontier: one best solution per distinct max_load bucket (first 8 buckets)
+frontier = []
+seen = set()
+for s in solutions_sorted:
+    max_load = s[2]
+    if max_load not in seen:
+        frontier.append(s)
+        seen.add(max_load)
+    if len(frontier) >= 8:
+        break
+
+# Also pick top 5 with max_load<2000 if any
+under2k = [s for s in solutions_sorted if s[2] < 2000]
+selected_under2k = under2k[:5]
+
+# Print summaries
+
+def summarize(label, sols):
+    print('\n'+label)
+    print('Idx | MaxLoad | AvgChange | LoadsByTier')
+    for idx,(choices, load, max_load, avg_change, total_change) in enumerate(sols, 1):
+        print(f'{idx:>3} | {max_load:>7} | {avg_change:>9.2f} | {load}')
+
+summarize('Pareto-like frontier (by ascending MaxLoad, then AvgChange):', frontier)
+
+if selected_under2k:
+    summarize('Best with MaxLoad<2000:', selected_under2k)
+
+# For the first 3 frontier solutions, print assignments compactly
+print('\nExample assignments for first 3 frontier solutions:')
+for k,(choices, load, max_load, avg_change, total_change) in enumerate(frontier[:3], 1):
+    print(f'-- Option {k} -- MaxLoad {max_load}, AvgChange {avg_change:.2f}')
+    for j,(name, level, enroll, cur) in enumerate(schools_min):
+        print(f'   {name}: {choices[j]}')

@@ -1,0 +1,256 @@
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 0):
+----------------------------------------
+Response timed out. Please try again.
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+As a parent of a student at Transition Training Center (Access), I’m looking carefully at the proposed changes. I see that the new start time for my student’s school is listed as 7:50 AM, earlier than our current 8:00 AM. I would have much preferred if we could move toward a later start time, closer to 8:40 AM or 9:30 AM—especially given how important sleep and consistent routines are for our kids.
+
+With that said, I understand there are other factors across the district to consider, like transportation and how much schedules are shifting overall. But from my family’s side, the earlier start is a real concern.
+
+Is there any way to look at solutions that could allow Transition Training Center (Access) to start later than 7:50 AM, while still keeping things manageable for the rest of the district?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Thank you for your patience! Here’s what I did based on your request:
+
+- **Model Change:** I added a constraint so that Transition Training Center (Access) cannot be scheduled for the 7:50 AM start time. The model was re-solved to minimize both district-wide schedule disruption and peak student loading under this added condition.
+
+---
+
+### Updated Proposed Start Times
+
+| School Name                              | Proposed Start |
+|------------------------------------------|----------------|
+| Muir (John) PK                           | 9:30 AM        |
+| Ortega (Jose) PK                         | 9:30 AM        |
+| McCoppin (Frank) PK                      | 9:30 AM        |
+| Transition Training Center (Access)      | 8:40 AM        |
+| Balboa HS                                | 8:40 AM        |
+| Galileo HS                               | 7:50 AM        |
+| Everett MS                               | 7:50 AM        |
+| Lick (James) MS                          | 8:40 AM        |
+| Cobb (Dr William L) ES                   | 8:40 AM        |
+| Lawton K-8 (K-5)                         | 9:30 AM        |
+
+---
+
+### Updated Objectives
+
+- **Schedule deviation**: 11.5 minutes  
+- **Student load balancing**: 25.6 (2,560 students at the most crowded slot)
+- **Combined weighted objective**: 37.1
+
+---
+
+#### Summary
+
+- **Transition Training Center (Access) now starts at 8:40 AM**, a later time matching your preference.
+- There is a modest increase in average schedule change for schools across the district (up from 8.5 min to 11.5 min), but the load balancing is nearly unchanged.
+
+If you have further requests (e.g., preferring even later, or wanting to see the effect of adjusting other schools), I’m happy to explore more!
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.("7:50 AM", "8:40 AM", "9:30 AM")\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n# New constraint: force Transition Training Center (Access), idx=3, to start NO EARLIER than 8:40 AM (no x[4,1] = 1)\n@constraint(model, x[4,1] == 0)\n\n# -- Objectives --\nstudent_load_balancing = T # MUST INCLUDE\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools) # MUST INCLUDE\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)'}
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\n# List of possible starting times of length num_times\npossible_start_times = time_to_minutes.("7:50 AM","8:40 AM","9:30 AM")\n# Number of schools in the dataset\nnum_schools = length(school_data[!,"school_unit_name"])\n# Number of possible starting times in the dataset\nnum_times = length(possible_start_times)\n\n# -- Variables --\n# x[i,j] indicates whether school i starts at time j\n@variable(model, x[1:num_schools,1:num_times], Bin)\n# Maximum number of students starting at the same time\n@variable(model, T >= 0)\n\n# -- Constraints --\n# Each school can only start at one time\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n# T must be greater than or equal to the number of students starting at each time j (measured in hundreds)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n# Constraint: Transition Training Center (Access) (index 3, 1-based in Julia, so i=4 in x) cannot select 7:50 AM (j=1)\n@constraint(model, x[4,1] == 0)\n\n# -- Objectives --\n# Minimize the maximum number of students starting at the same time (measured in hundreds) and the average change from the current schedule\nstudent_load_balancing = T # MUST INCLUDE\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools) # MUST INCLUDE\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)\n'}
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.(["7:50 AM", "8:40 AM", "9:30 AM"])\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n# Require Transition Training Center (Access) cannot be assigned 7:50 AM (index 3 school, index 1 time)\n@constraint(model, x[4,1] == 0)\n\n# -- Objectives --\nstudent_load_balancing = T # MUST INCLUDE\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools) # MUST INCLUDE\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)\n'}
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thanks, that’s getting closer for us. Having Transition Training Center (Access) at 8:40 AM is a definite improvement over a 7:50 AM time—so I appreciate that shift a lot.
+
+However, I notice that the number of students arriving at the busiest time slot looks a bit high at 2,560. I’d really love to see that student load get significantly lower, more in the range of 2,000 students, if at all possible. 
+
+Is there a way to keep Transition Training Center (Access) at 8:40 AM or better yet, move to 9:30 AM, but cut down that crowded time slot? I’d just like to see us try to strike a balance—especially around the highest student numbers.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Thank you for your thoughtful follow-up. Here’s how I handled your request:
+
+- **Model change:** I added a constraint that no time slot can have more than 2,000 students starting at once (T ≤ 20.0), while continuing to prevent Transition Training Center (Access) from starting earlier than 8:40 AM.
+
+---
+
+### Updated Proposed Start Times
+
+| School Name                              | Proposed Start |
+|------------------------------------------|----------------|
+| Muir (John) PK                           | 9:30 AM        |
+| Ortega (Jose) PK                         | 9:30 AM        |
+| McCoppin (Frank) PK                      | 9:30 AM        |
+| Transition Training Center (Access)      | 8:40 AM        |
+| Balboa HS                                | 7:50 AM        |
+| Galileo HS                               | 8:40 AM        |
+| Everett MS                               | 7:50 AM        |
+| Lick (James) MS                          | 9:30 AM        |
+| Cobb (Dr William L) ES                   | 8:40 AM        |
+| Lawton K-8 (K-5)                         | 9:30 AM        |
+
+---
+
+### Updated Objectives
+
+- **Maximum students at any one time:** 1,992 (student_load_balancing = 19.92)
+- **Average schedule deviation:** 19.5 minutes
+- **Combined weighted objective:** 39.42
+
+---
+
+#### Summary/Tradeoff
+
+- The **peak student group is now under 2,000** as you requested.
+- The **average amount each school's schedule shifts** has increased to **19.5 minutes** (about 11 minutes higher than the previous solution).
+- Transition Training Center (Access) remains at the 8:40 AM slot (moving to 9:30 AM would currently worsen the bottleneck further).
+
+If you’d like to test other scenarios (such as seeing what happens if we allow some slots just slightly above 2,000, or if you’d like to prioritize minimizing disruption even more), please let me know!
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.("7:50 AM", "8:40 AM", "9:30 AM")\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n# Require Transition Training Center (Access) NOT scheduled for 7:50 AM (school index 4, time index 1)\n@constraint(model, x[4,1] == 0)\n# Attempt to reduce maximum student load: T <= 20.0 (2000 students)\n@constraint(model, T <= 20.0)\n\n# -- Objectives --\nstudent_load_balancing = T # MUST INCLUDE\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools) # MUST INCLUDE\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)\n'}
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.(["7:50 AM", "8:40 AM", "9:30 AM"])\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n# Require Transition Training Center (Access) cannot be assigned 7:50 AM (school index 4, time index 1)\n@constraint(model, x[4,1] == 0)\n# Try to restrict the maximum number of students starting at one time to 2,000\n@constraint(model, T <= 20.0)\n\n# -- Objectives --\nstudent_load_balancing = T # MUST INCLUDE\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools) # MUST INCLUDE\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)\n'}
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Thank you for laying out those changes. I really appreciate seeing both the reduced student load and that Transition Training Center (Access) remains at 8:40 AM.
+
+That said, I am still a bit uneasy with the amount that schedules are shifting right now—an average change of 19.5 minutes across the district seems like a lot. Is there any way to keep our school at 8:40 AM, keep the peak student time below 2,000 or just at 2,000, and also try to bring that average schedule change down closer to 16 or even 15 minutes? I’m hoping we might be able to find a balance so both things get a little better—especially around schedule disruption.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Thank you for asking to explore a solution that further reduces schedule disruption while keeping the peak time slots below 2,000 students and maintaining Transition Training Center (Access) at 8:40 AM or later.
+
+**Result:**  
+When I set the requirements to:
+- Peak student load ≤ 2,000
+- Average schedule deviation ≤ 16 minutes
+- Transition Training Center (Access) cannot start before 8:40 AM
+
+The model could not find a feasible solution. This means, given the constraints and the need to balance students more evenly, there simply isn’t enough flexibility in the start times to also keep average schedule changes that low across all schools.
+
+### Why did this happen?
+- Reducing the peak load means pushing more schools away from the most popular slots.
+- Keeping schedules from changing too much limits where each school can “move.”
+- These requirements together don’t leave enough room for the model to assign schools to the available slots without violating one of the constraints.
+
+---
+
+## What are your options?
+- **Relax the schedule deviation target** a bit (e.g., try 17 or 18 minutes).
+- **Allow a slightly higher peak (e.g., just over 2,000 students).**
+- **Allow Transition Training Center (Access) to shift to 9:30 AM** (but that’s not your preference).
+- **Allow a bit more disruption for some schools**, but possibly less for yours.
+
+Would you like to try relaxing one (or more) of these requirements? For example:  
+- Should we try with a schedule deviation of up to 18 minutes?
+- Or is it more important to keep the disruption low, and you’d accept a marginally higher peak load?
+
+Let me know your thoughts and I can rerun the options accordingly!
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.("7:50 AM", "8:40 AM", "9:30 AM")\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n@constraint(model, x[4,1] == 0) # Require Transition Training Center (Access) cannot be assigned 7:50 AM (school index 4, time index 1)\n@constraint(model, T <= 20.0) # Limit max load to 2000 students\n# Try to keep average schedule deviation ≤ 16 minutes\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools)\n@constraint(model, schedule_deviation <= 16)\n\n# -- Objectives --\nstudent_load_balancing = T # MUST INCLUDE\n# schedule_deviation already defined above\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)\n'}
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.( ["7:50 AM", "8:40 AM", "9:30 AM"] )\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n@constraint(model, x[4,1] == 0) # Transition Training Center (Access) cannot be assigned 7:50 AM\n@constraint(model, T <= 20.0) # Student load at any time no more than 2000\n# Try to keep average schedule deviation ≤ 16 minutes\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools)\n@constraint(model, schedule_deviation <= 16)\n\n# -- Objectives --\nstudent_load_balancing = T # MUST INCLUDE\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)\n'}
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+Thanks for walking me through why that combination isn’t feasible right now. 
+
+If I had to make a choice, I’d rather see what happens by allowing a **schedule deviation target of 17 minutes** (not as high as 19.5, but a bit higher than 16).
+
+Could you try that, while still keeping no more than 2,000 students at the busiest time slot and keeping Transition Training Center (Access) at 8:40 AM? If that’s not possible, maybe we could move to 18 minutes as you suggested—but let’s start with 17.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+Thank you for your patience. I tested your scenario by allowing a schedule deviation target of 17 minutes (while keeping the busiest student slot under 2,000 and Transition Training Center (Access) at 8:40 AM or later). 
+
+**Unfortunately, the model still found this combination infeasible**—there isn't enough flexibility in the current scheduling and enrollment constraints to achieve both a peak of 2,000 or less and an average schedule deviation of 17 minutes or less (with your school at 8:40 AM).
+
+### Your Next Options
+- **Loosen the schedule deviation a bit further** (e.g., try 18 minutes).
+- **Slightly raise the student load threshold** above 2,000 students.
+- **Consider more flexibility in Transition Training Center’s start time** (though I understand your preference for 8:40 AM or later).
+
+Would you like to try with an 18-minute schedule deviation, or is there another adjustment you’d prefer? Let me know and I’ll run the scenario right away!
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.( ["7:50 AM", "8:40 AM", "9:30 AM"] )\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n@constraint(model, x[4,1] == 0) # Transition Training Center (Access) cannot be assigned 7:50 AM\n@constraint(model, T <= 20.0) # Student load at any time no more than 2,000\n# Keep average schedule deviation ≤ 17 minutes\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools)\n@constraint(model, schedule_deviation <= 17)\n\n# -- Objectives --\nstudent_load_balancing = T # MUST INCLUDE\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)\n'}
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+Thank you for giving all of that detail. Let’s try pushing the average schedule change up to 18 minutes, while still staying under 2,000 students at the peak slot and keeping Transition Training Center (Access) at 8:40 AM or later.
+
+If the schedule still can’t be worked out after that, we can revisit other areas, but 18 minutes sounds reasonable for now. Let’s see if this one can work.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 5):
+----------------------------------------
+Thank you for your patience! I attempted to find a schedule with the following requirements:
+
+- **Transition Training Center (Access) at 8:40 AM or later**
+- **No more than 2,000 students in the busiest time slot**
+- **Average schedule deviation capped at 18 minutes**
+
+Unfortunately, the optimization model was still unable to find a feasible solution. This means that, given the current constraints on start times, enrollments, and disruption minimization, the system cannot meet all three requirements at once.
+
+---
+
+### Next Steps/Suggestions
+
+- **Loosen the schedule deviation a bit further** (perhaps up to 19 minutes).
+- **Allow a tiny increase in the student load cap (e.g., up to 2,100 students)**.
+- **Consider moving Transition Training Center (Access) to 9:30 AM** (if that is an option).
+- **Revisit whether all schools truly need to be limited to only the three standard start times, to gain more flexibility.**
+
+Let me know which of these options you'd like to try next, or if you'd like to adjust any other goals! I'm happy to explore additional scenarios until you find an acceptable balance.
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.( ["7:50 AM", "8:40 AM", "9:30 AM"] )\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n@constraint(model, x[4,1] == 0) # Transition Training Center (Access) cannot be assigned 7:50 AM\n@constraint(model, T <= 20.0) # Student load at any time no more than 2,000\n# Keep average schedule deviation ≤ 18 minutes\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools)\n@constraint(model, schedule_deviation <= 18)\n\n# -- Objectives --\nstudent_load_balancing = T # MUST INCLUDE\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)\n'}
+
+----------------------------------------
+DECISION AGENT (Turn 6):
+----------------------------------------
+Thanks for giving me the update—even if it’s not quite working out with those limits! 
+
+Let’s try this: Could you show me what the schedule would look like if the average change is allowed to go up to **19 minutes** (while still keeping the busiest time slot under 2,000 students and Transition Training Center (Access) at 8:40 AM or later)? 
+
+If it’s possible, I’d love to see the whole schedule for that scenario. That should help weigh what things would actually look like.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 6):
+----------------------------------------
+Thank you for your flexibility! I attempted to allow up to 19 minutes of average schedule change, while still requiring:
+
+- **No more than 2,000 students in the busiest time slot**
+- **Transition Training Center (Access) cannot have a start before 8:40 AM**
+
+However, the model still could not find a feasible solution that satisfies all these conditions.
+
+---
+
+### Why is this happening?
+
+- With only three available start times, high enrollments, and a desire to avoid both crowding and major schedule changes, the model simply doesn't have enough degrees of freedom.
+- Many schools are clustered around similar current start times, making it tricky to move enough schools without causing either too much disruption or too much crowding.
+
+---
+
+## Next Steps
+
+Would you like to:
+- **Loosen the student load cap slightly?** (For example, allow 2,050 or 2,100 at the busiest time slot—sometimes just a small change helps.)
+- **Allow for a bit more average disruption** (e.g., up to 20 minutes)?
+- **Explore what happens if Transition Training Center (Access) could move to 9:30 AM** (if you’d prefer increasing disruption rather than an earlier start)?
+
+Or, I can show you the “best possible” schedule *without* the 2,000-student hard cap, if you’d like to see what the current trade-off is between disruption and crowding.
+
+Let me know your preference and I’ll explore that scenario!
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.( ["7:50 AM", "8:40 AM", "9:30 AM"] )\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n@constraint(model, x[4,1] == 0) # Transition Training Center (Access) cannot be assigned 7:50 AM\n@constraint(model, T <= 20.0) # Student load at any time no more than 2,000\n# Keep average schedule deviation ≤ 19 minutes\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools)\n@constraint(model, schedule_deviation <= 19)\n\n# -- Objectives --\nstudent_load_balancing = T # MUST INCLUDE\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)\n'}

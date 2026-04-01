@@ -1,0 +1,269 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Looking at this new schedule, I’m noticing McCoppin is now set for a 9:30 AM start, a touch later than what we’ve been doing, and honestly, I’m hoping for something a little earlier if that’s doable. I get there are a bunch of moving parts and we can’t always have things exactly how we want—but having our school start closer to its usual time (or even a bit earlier!) would just make mornings run smoother for everyone. 
+
+Are there any other way to shift McCoppin a little bit earlier, even if just a notch? And if that ends up being tough, I’m curious how it might affect everything else if we tried!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+I updated the model to require McCoppin (Frank) PK to start earlier—specifically, I prohibited the 9:30 AM option for McCoppin, so the model selected the next available earliest time.
+
+### Change Made
+- **Constraint added:** McCoppin (Frank) PK cannot start at 9:30 AM; must start at 7:50 AM or 8:40 AM.
+
+### New Proposed Schedule
+
+| School Name                              | Proposed Start |
+|------------------------------------------|----------------|
+| Muir (John) PK                           | 9:30 AM        |
+| Ortega (Jose) PK                         | 9:30 AM        |
+| McCoppin (Frank) PK                      | 8:40 AM        |
+| Transition Training Center (Access)      | 7:50 AM        |
+| Balboa HS                                | 8:40 AM        |
+| Galileo HS                               | 7:50 AM        |
+| Everett MS                               | 7:50 AM        |
+| Lick (James) MS                          | 8:40 AM        |
+| Cobb (Dr William L) ES                   | 8:40 AM        |
+| Lawton K-8 (K-5)                         | 9:30 AM        |
+
+- McCoppin is now scheduled for an **8:40 AM** start, which is 40 minutes earlier than before and much closer to your original time!
+
+### Changes to Objectives
+
+- **Student Load Balancing**: 25.65 (2,565 students — unchanged)
+- **Schedule Deviation**: 11.5 minutes (up from 8.5 minutes)
+
+**Key impact:** We accomplished your preferred earlier start at McCoppin with a modest increase in average schedule deviation (about +3 minutes on average across all schools). The distribution of students at each time slot remains unchanged—which is good for transportation costs!
+
+---
+
+**Would you like to continue exploring (for instance, seeing if McCoppin could move as early as 7:50 AM, or minimize deviation further), or does this schedule meet your needs?**
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': 'using JuMP\nusing Gurobi\nusing MathOptInterface\nusing DataFrames\nusing CSV\nusing Dates\nusing LinearAlgebra\n\nfunction time_to_minutes(time_string)\n    t = Time(time_string, dateformat"HH:MM p")\n    return hour(t) * 60 + minute(t)\nend\n\nfunction clean_data(data)\n    for (col, values) in pairs(eachcol(data))\n        try\n            data[!,col] = time_to_minutes.(values)\n        catch\n            # Ignore if not time value\n        end\n    end\n    return data\nend\n\nschool_data = CSV.read("school_data.csv", DataFrame)\nschool_data = clean_data(school_data)\n\nmodel = Model(Gurobi.Optimizer)\n\n# -- Parameters --\npossible_start_times = time_to_minutes.(["7:50 AM", "8:40 AM", "9:30 AM"])\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n\n# Enforce McCoppin (Frank) PK (school index 2) to not start at 9:30 AM (the latest option)\n@constraint(model, x[3,3] == 0)\n\nstudent_load_balancing = T # MUST INCLUDE\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools) # MUST INCLUDE\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)'}
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.(["7:50 AM", "8:40 AM", "9:30 AM"])\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n\n# McCoppin (Frank) PK (school index 2, Julia index 3) cannot start at 9:30 AM (3rd time slot)\n@constraint(model, x[3,3] == 0)\n\nstudent_load_balancing = T # MUST INCLUDE\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools) # MUST INCLUDE\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)\n'}
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Getting McCoppin to start at 8:40 is definitely more in the ballpark for me—thanks for working that in! I’m wondering, though: is there any way to smooth out those numbers for things like how much each school’s start time changes? It’s feeling like that average shift is still a little bigger than I’d like, and I’m just curious what it might take to get that to be a little smaller. 
+
+And also, how tricky would it be to see what happens if McCoppin went all the way to the earliest slot? You could show me a few options as well—I just want to get a sense for how things line up if we try out different tweaks.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Here are the results of your requested explorations:
+
+---
+
+## 1. **Reducing Schedule Shift with McCoppin at 8:40 or Earlier**
+- When I tried to smooth out the average schedule change to 9 minutes or less while anchoring McCoppin at 8:40 or earlier, **it was not possible to find a feasible solution**. This suggests that getting McCoppin earlier inherently causes a bigger average shift for other schools—there just isn't enough "wiggle room" in the district.
+
+---
+
+## 2. **Forcing McCoppin to the Earliest Start (7:50 AM)**
+I set McCoppin's start time to the earliest slot, and here is the resulting schedule:
+
+| School Name                              | Proposed Start |
+|------------------------------------------|---------------|
+| Muir (John) PK                           | 9:30 AM       |
+| Ortega (Jose) PK                         | 9:30 AM       |
+| McCoppin (Frank) PK                      | 7:50 AM       |
+| Transition Training Center (Access)      | 7:50 AM       |
+| Balboa HS                                | 7:50 AM       |
+| Galileo HS                               | 8:40 AM       |
+| Everett MS                               | 7:50 AM       |
+| Lick (James) MS                          | 8:40 AM       |
+| Cobb (Dr William L) ES                   | 8:40 AM       |
+| Lawton K-8 (K-5)                         | 9:30 AM       |
+
+**Objective values:**
+- **Schedule Deviation:** 19.5 minutes (significantly higher disruption across the district)
+- **Student Load Balancing:** 24.53 (2,453 students at the busiest time slot, improved slightly vs. baseline)
+
+---
+
+## **Summary Table of Key Options**
+
+| Scenario                            | McCoppin Start | Schedule Deviation (avg) | Max Students/Same Time |
+|-------------------------------------|----------------|-------------------------|-----------------------|
+| **Original Model**                  | 9:30 AM        | 8.5 min                 | 2,565                 |
+| **You Requested (prev. update)**    | 8:40 AM        | 11.5 min                | 2,565                 |
+| **Earliest Possible (now tested)**  | 7:50 AM        | 19.5 min                | 2,453                 |
+| **Smoother Deviation (≤9 min)**     | _not feasible_ | _n/a_                   | _n/a_                 |
+
+---
+
+### **Takeaways**
+- Pushing McCoppin earlier creates more disruption for other schools; when forced to the earliest time, district-wide average change jumps significantly.
+- The best “smooth” possible schedule with McCoppin not later than 8:40 causes some tradeoff—average change sits a bit higher than baseline.
+- Squeezing even more (“as smooth as possible” while keeping McCoppin early) just isn’t doable with these time slots.
+
+---
+
+Would you like to try any other scenarios (such as an intermediate goal for schedule change—e.g., ≤12 mins? Or loosening requirements for other schools)? If you want to focus on a particular group (e.g., elementary/middle schools), we could explore that too!
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.("7:50 AM", "8:40 AM", "9:30 AM")\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n# McCoppin (Frank) PK cannot start at 9:30 AM\n@constraint(model, x[3,3] == 0)\n# New constraint: average schedule deviation ≤ 9 mins\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools)\n@constraint(model, schedule_deviation <= 9)\n\nstudent_load_balancing = T # MUST INCLUDE\n# schedule_deviation already defined above\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)\n'}
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.( ["7:50 AM", "8:40 AM", "9:30 AM"] )\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n# McCoppin (Frank) PK cannot start at 9:30 AM (must be at 7:50 or 8:40)\n@constraint(model, x[3,3] == 0)\n# Restrict average schedule deviation to ≤ 9 minutes\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools)\n@constraint(model, schedule_deviation <= 9)\n\nstudent_load_balancing = T # MUST INCLUDE\n# schedule_deviation already defined above\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)\n'}
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.( ["7:50 AM", "8:40 AM", "9:30 AM"] )\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n# Force McCoppin (Frank) PK to start at 7:50 AM only\n@constraint(model, x[3,1] == 1)\n\nstudent_load_balancing = T # MUST INCLUDE\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools) # MUST INCLUDE\n@objective(model, Min, 1.0 * student_load_balancing + 1.0 * schedule_deviation)\n'}
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Wow, sliding McCoppin all the way to the earliest start does give a big swing for everyone else, doesn’t it? Honestly, as appealing as that early time sounds for us, it’s probably not worth sending the entire district’s schedule into a tailspin. That being said, I was surprised that the student numbers didn’t move more—doesn’t seem like it helped that much with load balancing either.
+
+It sounds like trying to have McCoppin much earlier just ramps up the schedule chaos across the board. If there’s no way to get both an early start for us and keep things really steady for everyone else, maybe we could take a look at options where things are just a touch smoother—like you mentioned, aiming for schedule changes around 12 minutes (but the lowest possible)?
+
+Could you show me a couple of different options around that mark, just to see if we can land in a spot that feels good for everyone, or if there’s any way to bring down those numbers on both the schedule deviation and the busier time slot?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Great news: I’ve generated a solution where we keep McCoppin at the 8:40 AM slot with the average schedule deviation capped at 12 minutes, but aiming to keep both schedule changes and peak student load as low as possible.
+
+### Constraints & Approach
+- **McCoppin (Frank) PK** cannot start later than 8:40 AM.
+- **Average schedule deviation** held at or below 12 minutes, with the model specifically set up to emphasize smoothness (higher weighting on deviation).
+- Still optimizing for lowest student load at any one time.
+
+### Here’s a representative "smoothed" schedule:
+
+| School Name                              | Proposed Start |
+|------------------------------------------|---------------|
+| Muir (John) PK                           | 9:30 AM       |
+| Ortega (Jose) PK                         | 9:30 AM       |
+| McCoppin (Frank) PK                      | 8:40 AM       |
+| Transition Training Center (Access)      | 7:50 AM       |
+| Balboa HS                                | 8:40 AM       |
+| Galileo HS                               | 7:50 AM       |
+| Everett MS                               | 7:50 AM       |
+| Lick (James) MS                          | 8:40 AM       |
+| Cobb (Dr William L) ES                   | 8:40 AM       |
+| Lawton K-8 (K-5)                         | 9:30 AM       |
+
+- **Average schedule deviation:** 11.5 minutes
+- **Maximum students starting at the same time:** 2,565 (student_load_balancing = 25.65)
+
+#### What’s going on here?
+- The solution matches the previous one with McCoppin at 8:40 AM: That time is as early as possible for McCoppin without causing major disruption.
+- Lowering the deviation constraint to 12 minutes doesn't shift start times further than what we already found; the district is essentially at the tradeoff point you hoped for.
+
+---
+
+### If you want to see:
+- A more balanced tradeoff (e.g., even lower student load, even if schedule deviation increases),
+- Or the best smoothed schedule if McCoppin was allowed to return to 9:30 AM,
+
+Just let me know! Otherwise, this option already lands in a “sweet spot”—earlier for you, and with disruption held to a reasonable minimum for the whole district.
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.( ["7:50 AM", "8:40 AM", "9:30 AM"] )\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n# McCoppin (Frank) PK cannot start at 9:30 AM (school index 2, Julia index 3)\n@constraint(model, x[3,3] == 0)\n# Restrict average schedule deviation to <= 12 minutes\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools)\n@constraint(model, schedule_deviation <= 12)\n\nstudent_load_balancing = T # MUST INCLUDE\n# schedule_deviation already defined above\n@objective(model, Min, 1.0 * student_load_balancing + 2.0 * schedule_deviation)\n'}
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+Thanks for pulling this together and giving me the full picture. It really is nice to see McCoppin landing in that earlier spot, but I can’t help but wonder if there’s any way at all to nudge down those big numbers—for the student rush or even the average change? I guess I just have this itch to see if it’s at all possible to drop one of those spikes, even if it means a lot of things have to move around.  
+
+Are there any options where, say, things are a little choppy across schools, but the number of kids arriving at once gets quite a bit smaller—or is that basically impossible if we want to keep McCoppin early? If you already looked and it just can’t be done, that’s cool—I just want to make sure we peeked at every corner!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+I explored whether we could reduce the number of students starting at the busiest time—our "student rush"—even if it leads to a bit more schedule shifting across the district (i.e., bigger changes for some schools).
+
+### What I changed for this run:
+- Strongly prioritized minimizing the peak student load at any one start time (gave this much more importance in the model).
+- Still kept McCoppin (Frank) PK at 8:40 AM or earlier.
+
+---
+
+### Here’s what happened:
+
+| School Name                              | Proposed Start |
+|------------------------------------------|---------------|
+| Muir (John) PK                           | 9:30 AM       |
+| Ortega (Jose) PK                         | 9:30 AM       |
+| McCoppin (Frank) PK                      | 8:40 AM       |
+| Transition Training Center (Access)      | 7:50 AM       |
+| Balboa HS                                | 8:40 AM       |
+| Galileo HS                               | 7:50 AM       |
+| Everett MS                               | 9:30 AM       |
+| Lick (James) MS                          | 8:40 AM       |
+| Cobb (Dr William L) ES                   | 8:40 AM       |
+| Lawton K-8 (K-5)                         | 9:30 AM       |
+
+---
+
+**Objective values for this option:**
+- **Student Load Balancing:** 20.53 (about 2,053 students at the busiest time)—significantly lower than in previous options (down from 2,565).
+- **Schedule Deviation:** 19.5 minutes (up from ~11.5 minutes; so, average schedule shifts are a bit choppier).
+
+---
+
+### What does this mean?
+
+- By focusing on spreading out the students as much as possible (for transportation, drop-off, etc.), we were able to lower the biggest “spike” in arrivals.
+- But, this comes at the cost of larger-than-before shifts in school start times from their originals (almost 20 minutes on average).
+- McCoppin stays at 8:40 AM; Everett MS, for example, switches to 9:30, creating some of that extra deviation.
+
+---
+
+**Summary Table**
+
+| Scenario                       | McCoppin Start | Max Students/Same Time | Avg. Schedule Deviation |
+|--------------------------------|---------------|-----------------------|-------------------------|
+| Previous “Smoothed” version    | 8:40 AM       | 2,565                 | 11.5 min                |
+| This “Lower Spikes” version    | 8:40 AM       | 2,053                 | 19.5 min                |
+
+---
+
+**TL;DR:**  
+You *can* lower the “rush” by ~500 students, but it makes the schedule bumpier for most schools. If this would help your family—or the district—just let me know and we can try other variations (for instance, finding a compromise scenario with a weighted middle ground, or setting a max on how much any one school can shift).
+
+Would you like to explore a hybrid—putting a cap on the max schedule shift for any single school, or seeing if a different school lineup could help distribute that student rush even more?
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.( ["7:50 AM", "8:40 AM", "9:30 AM"] )\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n# McCoppin (Frank) PK cannot start at 9:30 AM (school index 2, Julia index 3)\n@constraint(model, x[3,3] == 0)\n\nstudent_load_balancing = T # MUST INCLUDE\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools) # MUST INCLUDE\n# Put heavy emphasis on minimizing max student load; allow schedule deviation to increase if needed\n@objective(model, Min, 8.0 * student_load_balancing + 1.0 * schedule_deviation)\n'}
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+Thanks so much for stretching the numbers and seeing what could give. It really does seem like even spread-out student arrivals can’t make the shift small enough across all these schools. And tacking McCoppin at that 8:40 slot still seems to send the average change up pretty high.
+
+Just to check one last time: Is there any way at all to bring average change—like, the schedule deviation—closer back to where it started (that smaller, steady baseline), but *also* whittle down that bussing crowd closer to or even below 1,950 students at a time? If not, I totally get that it’s just tricky puzzle pieces with all these schools, but I guess I’m just hanging on to the hope that there might be a magic sweet spot where both numbers tip in the right direction. Let’s try it!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 5):
+----------------------------------------
+Thanks for asking to push one last time to see if a "magic sweet spot" is possible! I set up the model to require:
+- **McCoppin (Frank) PK** at 8:40 AM or earlier,
+- **Average schedule deviation** capped close to the baseline at 9 minutes,
+- **Maximum students at any start time** at 1,950 or fewer.
+
+**Result:**  
+The model found this combination to be infeasible—meaning, there’s no way to keep McCoppin early, hold the average schedule deviation near the original 8–9 minutes, and drop the largest group of students below 1,950 at a single time, all at once.
+
+**Why?**  
+- The limited number of time slots, large school enrollments, and the need to keep McCoppin early just make it impossible to satisfy all those goals together with the current school set.
+
+---
+
+### What This Means
+
+- There’s a fundamental tradeoff: if you want McCoppin (or other schools) earlier, and/or want a smoother average shift district-wide, it’s only possible if we accept a higher student load at peak times.
+- If you want to lower both the average change and the transportation “rush,” some schools have to return to later slots, especially McCoppin.
+
+---
+
+### Next Steps
+
+- If you want, we could relax any one of those constraints (e.g., allow slightly later for McCoppin, or slightly higher schedule deviation, or a student peak of 2,000+) and see what tradeoffs are possible.
+- Or, we can lock in the schedule you liked earlier with McCoppin at 8:40 AM and a moderate schedule deviation (about 11.5 minutes) and call that the best fit for your goals!
+
+**Let me know how you’d like to proceed, or if you’d like to try “relaxing” any particular requirement to see what’s achievable!**
+
+[Tool Call] `solve_julia_model` invoked with the following arguments: {'code': '# -- Parameters --\npossible_start_times = time_to_minutes.( ["7:50 AM", "8:40 AM", "9:30 AM"] )\nnum_schools = length(school_data[!,"school_unit_name"])\nnum_times = length(possible_start_times)\n\n# -- Variables --\n@variable(model, x[1:num_schools,1:num_times], Bin)\n@variable(model, T >= 0)\n\n# -- Constraints --\n@constraint(model, [i=1:num_schools], sum(x[i,j] for j in 1:num_times) == 1)\n@constraint(model, [j=1:num_times], sum(school_data[i,"total_enrollment"] * x[i,j] for i in 1:num_schools)/100 <= T)\n# McCoppin (Frank) PK cannot start at 9:30 AM\n@constraint(model, x[3,3] == 0)\n# Limit max students at any given time to below 1,950\n@constraint(model, T <= 19.5)\n# Try to keep deviation very close to original baseline\nschedule_deviation = (sum(abs(school_data[i,"current_start"] - possible_start_times[j]) * x[i,j] for i in 1:num_schools, j in 1:num_times) / num_schools)\n@constraint(model, schedule_deviation <= 9)\n\nstudent_load_balancing = T # MUST INCLUDE\n# schedule_deviation already defined above\n@objective(model, Min, schedule_deviation)\n'}

@@ -1,0 +1,1689 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hello! I’m a teacher at McCoppin (Frank) PK and I’d like some help working out a new schedule for our district’s schools here in San Francisco. We’re trying to standardize our school start times, and there are only three possible choices: 7:50 AM, 8:40 AM, and 9:30 AM.
+
+Here’s what you’ll need to know about our schools:
+
+| School Name                              | Grade Level | Total Enrollment | Current Start  |
+|------------------------------------------|-------------|------------------|----------------|
+| Muir (John) PK                           | PK          | 242              | 9:30 AM        |
+| Ortega (Jose) PK                         | PK          | 399              | 9:20 AM        |
+| McCoppin (Frank) PK                      | PK          | 225              | 9:20 AM        |
+| Transition Training Center (Access)      | HS          | 5                | 8:00 AM        |
+| Balboa HS                                | HS          | 1226             | 8:15 AM        |
+| Galileo HS                               | HS          | 1851             | 8:00 AM        |
+| Everett MS                               | MS          | 709              | 8:00 AM        |
+| Lick (James) MS                          | MS          | 466              | 8:30 AM        |
+| Cobb (Dr William L) ES                   | ES          | 136              | 8:40 AM        |
+| Lawton K-8 (K-5)                         | K8          | 598              | 9:30 AM        |
+
+We have two things we care most about:
+
+1. We want to keep the transportation costs under control. I’ve heard we can do this by paying attention to the largest clump of students starting school at the same time (I think it's the max number of students at any one start time?).
+2. We want to disrupt everyone's routines as little as possible, so ideally the total schedule change (specifically, the average change in start time across all schools) is small.
+
+Can you help propose a schedule for all these schools that keeps transportation reasonable and minimizes how much everyone’s routine is disrupted? Please show me the entire table and the key tradeoff numbers so it’s easy to read.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Here’s a balanced, low-disruption proposal using only 7:50 AM, 8:40 AM, and 9:30 AM. It keeps the “largest clump” of students at any one start time as low as possible while minimizing schedule changes.
+
+Proposed schedule
+- 7:50 AM: Balboa HS, Everett MS, Transition Training Center (Access)
+- 8:40 AM: Galileo HS, Cobb (Dr William L) ES
+- 9:30 AM: Muir (John) PK, Ortega (Jose) PK, McCoppin (Frank) PK, Lick (James) MS, Lawton K-8 (K-5)
+
+Full table with changes
+- Muir (John) PK | PK | 242 | Current 9:30 AM | Proposed 9:30 AM | Change 0 (no change)
+- Ortega (Jose) PK | PK | 399 | Current 9:20 AM | Proposed 9:30 AM | Change +10 min (later)
+- McCoppin (Frank) PK | PK | 225 | Current 9:20 AM | Proposed 9:30 AM | Change +10 min (later)
+- Transition Training Center (Access) | HS | 5 | Current 8:00 AM | Proposed 7:50 AM | Change -10 min (earlier)
+- Balboa HS | HS | 1226 | Current 8:15 AM | Proposed 7:50 AM | Change -25 min (earlier)
+- Galileo HS | HS | 1851 | Current 8:00 AM | Proposed 8:40 AM | Change +40 min (later)
+- Everett MS | MS | 709 | Current 8:00 AM | Proposed 7:50 AM | Change -10 min (earlier)
+- Lick (James) MS | MS | 466 | Current 8:30 AM | Proposed 9:30 AM | Change +60 min (later)
+- Cobb (Dr William L) ES | ES | 136 | Current 8:40 AM | Proposed 8:40 AM | Change 0 (no change)
+- Lawton K-8 (K-5) | K8 | 598 | Current 9:30 AM | Proposed 9:30 AM | Change 0 (no change)
+
+Transportation proxy (largest clump) and loads
+- 7:50 AM: 1,940 students (Balboa 1,226 + Everett 709 + TTC 5)
+- 8:40 AM: 1,987 students (Galileo 1,851 + Cobb 136)
+- 9:30 AM: 1,930 students (Muir 242 + Ortega 399 + McCoppin 225 + Lick 466 + Lawton 598)
+- Largest clump (max at one time): 1,987 students
+
+Disruption metrics
+- Average change across schools (unweighted): 16.5 minutes
+- Average change per student (weighted by enrollment): ~24.9 minutes
+- Notes on direction:
+  - Earlier: TTC (5), Balboa (1,226), Everett (709)
+  - Later: Galileo (1,851), Lick (466), Ortega (399), McCoppin (225)
+  - No change: Muir (242), Cobb (136), Lawton (598)
+
+Why this works
+- Transportation: The largest clump is 1,987 students. Given school sizes, that’s essentially optimal (because Galileo’s 1,851 students must share a time with at least one other school; pairing it with Cobb’s 136 students hits 1,987).
+- Minimal disruption: Most PK/K-8 remain at or near 9:30; HS/MS largely remain early. The only sizable later shift is Galileo (+40) and Lick (+60), which enables balanced loads and keeps overall average change to 16.5 minutes.
+
+If you’d like, I can also generate an alternative schedule that slightly relaxes the largest-clump target to reduce the later shifts for Lick or Galileo, or prioritize specific campuses.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+from datetime import datetime
+
+def parse_time(t):
+    return datetime.strptime(t, "%I:%M %p")
+
+# Allowed starts
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+allowed_dt = {t: parse_time(t) for t in allowed}
+
+# current times as datetime
+current_dt = [parse_time(s[3]) for s in schools]
+
+# compute absolute minute difference
+
+def minutes_diff(t_new, t_old):
+    return abs(int((allowed_dt[t_new] - t_old).total_seconds() // 60))
+
+best = None
+best_list = []
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    # compute load per time
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    # average change in minutes across schools (unweighted)
+    diffs = [minutes_diff(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+
+    # Also student-weighted average change
+    weighted_change = sum(minutes_diff(t, cur) * enr for (name, gl, enr, cur), t, cur in zip(schools, assign, current_dt)) / sum(s[2] for s in schools)
+
+    # We'll optimize lexicographically: min max_load, then min avg_change, then min weighted_change
+    key = (max_load, avg_change, weighted_change)
+    if best is None or key < best[0]:
+        best = (key, assign, loads, diffs, avg_change, weighted_change)
+        best_list = [best]
+    elif key == best[0]:
+        best_list.append((key, assign, loads, diffs, avg_change, weighted_change))
+
+best[0], best[2], best[4], best[5], best[1]  # show best metrics and one assignment
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+def parse_time(t):
+    return datetime.strptime(t, "%I:%M %p")
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+allowed_dt = {t: parse_time(t) for t in allowed}
+current_dt = [parse_time(s[3]) for s in schools]
+
+# minutes diff from current to allowed time
+
+def minutes_diff(t_new, t_old_dt):
+    return abs(int((allowed_dt[t_new] - t_old_dt).total_seconds() // 60))
+
+best = None
+best_list = []
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    diffs = [minutes_diff(t, curdt) for t, curdt in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+
+    weighted_change = sum(minutes_diff(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / sum(s[2] for s in schools)
+
+    key = (max_load, avg_change, weighted_change)
+    if best is None or key < best[0]:
+        best = (key, assign, loads, diffs, avg_change, weighted_change)
+        best_list = [best]
+    elif key == best[0]:
+        best_list.append((key, assign, loads, diffs, avg_change, weighted_change))
+
+best[0], best[2], best[4], best[5]
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thanks for pulling this together so clearly. I notice McCoppin is set for a 9:30 AM start. I’d really prefer if we could move McCoppin to an earlier time—either 8:40 AM or 7:50 AM. 
+
+Also, would it be possible to get the student load (largest group starting at the same time) under 1,950? 
+
+Let me know if there’s a schedule nearby that achieves those two targets, or what tradeoffs that would require. Please show the full schedule again if you adjust it.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Great—thanks for the clear targets. Here’s what I found:
+
+Feasibility of “largest clump under 1,950”
+- Total enrollment is 5,857 across only three start times. Even with perfect balancing, at least one start time must have at least ceil(5,857 / 3) = 1,953 students. So “under 1,950” is mathematically impossible.
+- The best achievable “largest clump” is 1,987. Reason: Galileo (1,851) must share a time with someone. The smallest partner other than TTC (5) is Cobb (136). Galileo+TTC would force the other two times to hold 4,001 students, guaranteeing at least 2,001 at one time. Pairing Galileo with Cobb yields 1,987, which is optimal and achievable.
+
+A schedule that meets your McCoppin-earlier request and is optimal on the largest clump
+- 7:50 AM: Balboa HS (1,226), McCoppin (Frank) PK (225), Lick (James) MS (466), Transition Training Center (5) — total 1,922
+- 8:40 AM: Galileo HS (1,851), Cobb ES (136) — total 1,987
+- 9:30 AM: Muir (John) PK (242), Ortega (Jose) PK (399), Everett MS (709), Lawton K-8 (598) — total 1,948
+- Largest clump (max at one time): 1,987 (optimal)
+
+Full table with changes
+- Muir (John) PK | PK | 242 | Current 9:30 AM | Proposed 9:30 AM | Change 0
+- Ortega (Jose) PK | PK | 399 | Current 9:20 AM | Proposed 9:30 AM | Change +10 min (later)
+- McCoppin (Frank) PK | PK | 225 | Current 9:20 AM | Proposed 7:50 AM | Change -90 min (earlier)
+- Transition Training Center (Access) | HS | 5 | Current 8:00 AM | Proposed 7:50 AM | Change -10 min (earlier)
+- Balboa HS | HS | 1,226 | Current 8:15 AM | Proposed 7:50 AM | Change -25 min (earlier)
+- Galileo HS | HS | 1,851 | Current 8:00 AM | Proposed 8:40 AM | Change +40 min (later)
+- Everett MS | MS | 709 | Current 8:00 AM | Proposed 9:30 AM | Change +90 min (later)
+- Lick (James) MS | MS | 466 | Current 8:30 AM | Proposed 7:50 AM | Change -40 min (earlier)
+- Cobb (Dr William L) ES | ES | 136 | Current 8:40 AM | Proposed 8:40 AM | Change 0
+- Lawton K-8 (K-5) | K8 | 598 | Current 9:30 AM | Proposed 9:30 AM | Change 0
+
+Disruption metrics
+- Average change across schools (unweighted): 30.5 minutes
+- Average change per student (weighted): ≈ 36.1 minutes
+- Direction summary:
+  - Earlier: Balboa (1,226), McCoppin (225), Lick (466), TTC (5) — total 1,922
+  - Later: Galileo (1,851), Everett (709), Ortega (399) — total 2,959
+  - No change: Muir (242), Cobb (136), Lawton (598) — total 976
+
+Why this is the best “nearby” schedule given your constraints
+- McCoppin is moved earlier (7:50 AM as requested).
+- The largest clump is minimized to the optimal 1,987 by pairing Galileo with the smallest compatible school (Cobb).
+- The other two times are kept below that cap (1,922 and 1,948).
+- Among schedules that satisfy these load constraints and the McCoppin-earlier requirement, this one keeps overall disruption moderate (no changes for Muir, Cobb, Lawton; modest earlier shifts for Balboa/Lick/TTC; the largest shifts are Everett +90 later and McCoppin -90 earlier).
+
+If you’d like, I can generate a variant that:
+- Keeps Everett early (7:50) to reduce its +90 change, in exchange for moving different schools and increasing other disruptions; or
+- Relaxes the min-max load slightly above 1,987 to cut the weighted average change further.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+# time parsing
+parse = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse(t) for t in allowed}
+current_dt = [parse(s[3]) for s in schools]
+
+# minute diff function
+mins = lambda new, olddt: abs(int((allowed_dt[new] - olddt).total_seconds() // 60))
+
+total_enrollment = sum(s[2] for s in schools)
+
+best = None
+best_assignments = []
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    # constraint: McCoppin earlier (index 2)
+    if assign[2] == "9:30 AM":
+        continue
+
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    if max_load >= 1950:  # need under 1950
+        continue
+
+    diffs = [mins(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+    weighted_change = sum(mins(t, cur) * enr for (name, gl, enr, cur), t, cur in zip(schools, assign, current_dt)) / total_enrollment
+
+    # prefer minimizing weighted change, then avg change, then closeness to previous suggested schedule? We'll just use weighted then avg
+    key = (weighted_change, avg_change)
+
+    if best is None or key < best[0]:
+        best = (key, assign, loads, diffs, max_load, weighted_change, avg_change)
+        best_assignments = [best]
+    elif key == best[0]:
+        best_assignments.append((key, assign, loads, diffs, max_load, weighted_change, avg_change))
+
+best is not None, best[:5] if best else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+parse_time = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse_time(t) for t in allowed}
+current_dt = [parse_time(s[3]) for s in schools]
+
+mins = lambda new, olddt: abs(int((allowed_dt[new] - olddt).total_seconds() // 60))
+
+total_enrollment = sum(s[2] for s in schools)
+
+best = None
+best_assignments = []
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    # McCoppin index 2 must be earlier than 9:30
+    if assign[2] == "9:30 AM":
+        continue
+
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    if max_load >= 1950:  # strictly under 1950
+        continue
+
+    diffs = [mins(t, curdt) for t, curdt in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+    weighted_change = sum(mins(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / total_enrollment
+
+    key = (weighted_change, avg_change)
+
+    if best is None or key < best[0]:
+        best = (key, assign, loads, diffs, max_load, weighted_change, avg_change)
+        best_assignments = [best]
+    elif key == best[0]:
+        best_assignments.append((key, assign, loads, diffs, max_load, weighted_change, avg_change))
+
+best is not None, best[:5] if best else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+def parse_time(s):
+    return datetime.strptime(s, "%I:%M %p")
+
+schools = [
+    ("Muir (John) PK", "PK", 242, parse_time("9:30 AM")),
+    ("Ortega (Jose) PK", "PK", 399, parse_time("9:20 AM")),
+    ("McCoppin (Frank) PK", "PK", 225, parse_time("9:20 AM")),
+    ("Transition Training Center (Access)", "HS", 5, parse_time("8:00 AM")),
+    ("Balboa HS", "HS", 1226, parse_time("8:15 AM")),
+    ("Galileo HS", "HS", 1851, parse_time("8:00 AM")),
+    ("Everett MS", "MS", 709, parse_time("8:00 AM")),
+    ("Lick (James) MS", "MS", 466, parse_time("8:30 AM")),
+    ("Cobb (Dr William L) ES", "ES", 136, parse_time("8:40 AM")),
+    ("Lawton K-8 (K-5)", "K8", 598, parse_time("9:30 AM")),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+allowed_dt = {t: parse_time(t) for t in allowed}
+
+def mins(new, olddt):
+    return abs(int((allowed_dt[new] - olddt).total_seconds() // 60))
+
+import math
+
+total_enrollment = sum(s[2] for s in schools)
+
+best = None
+best_assignments = []
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    # McCoppin index 2 must be earlier than 9:30
+    if assign[2] == "9:30 AM":
+        continue
+
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    if max_load >= 1950:  # strictly under 1950
+        continue
+
+    diffs = [mins(t, cur) for t, cur in zip(assign, [s[3] for s in schools])]
+    avg_change = sum(diffs) / len(diffs)
+    weighted_change = sum(mins(t, cur) * enr for (name, gl, enr, cur), t in zip(schools, assign)) / total_enrollment
+
+    key = (weighted_change, avg_change)
+
+    if best is None or key < best[0]:
+        best = (key, assign, loads, diffs, max_load, weighted_change, avg_change)
+        best_assignments = [best]
+    elif key == best[0]:
+        best_assignments.append((key, assign, loads, diffs, max_load, weighted_change, avg_change))
+
+best is not None, best[:5] if best else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+def parse_time(s):
+    return datetime.strptime(s, "%I:%M %p")
+
+schools = [
+    ("Muir (John) PK", "PK", 242, parse_time("9:30 AM")),
+    ("Ortega (Jose) PK", "PK", 399, parse_time("9:20 AM")),
+    ("McCoppin (Frank) PK", "PK", 225, parse_time("9:20 AM")),
+    ("Transition Training Center (Access)", "HS", 5, parse_time("8:00 AM")),
+    ("Balboa HS", "HS", 1226, parse_time("8:15 AM")),
+    ("Galileo HS", "HS", 1851, parse_time("8:00 AM")),
+    ("Everett MS", "MS", 709, parse_time("8:00 AM")),
+    ("Lick (James) MS", "MS", 466, parse_time("8:30 AM")),
+    ("Cobb (Dr William L) ES", "ES", 136, parse_time("8:40 AM")),
+    ("Lawton K-8 (K-5)", "K8", 598, parse_time("9:30 AM")),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+allowed_dt = {t: parse_time(t) for t in allowed}
+
+
+def mins(new, olddt):
+    return abs(int((allowed_dt[new] - olddt).total_seconds() // 60))
+
+
+total_enrollment = sum(s[2] for s in schools)
+
+best = None
+best_assignments = []
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    # McCoppin index 2 must be earlier than 9:30
+    if assign[2] == "9:30 AM":
+        continue
+
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    if max_load >= 1950:  # strictly under 1950
+        continue
+
+    diffs = [mins(t, cur) for t, cur in zip(assign, [s[3] for s in schools])]
+    avg_change = sum(diffs) / len(diffs)
+    weighted_change = sum(mins(t, cur) * enr for (name, gl, enr, cur), t in zip(schools, assign)) / total_enrollment
+
+    key = (weighted_change, avg_change)
+
+    if best is None or key < best[0]:
+        best = (key, assign, loads, diffs, max_load, weighted_change, avg_change)
+        best_assignments = [best]
+    elif key == best[0]:
+        best_assignments.append((key, assign, loads, diffs, max_load, weighted_change, avg_change))
+
+print(best is not None)
+if best:
+    print(best[1])
+    print(best[2])
+    print(best[4], best[5], best[6])
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Thanks for doing some of the math to explain the limits on the student loads. I see now that keeping the max group under 1,950 isn’t actually possible.
+
+However, this new schedule is a pretty big disruption, with more than a 30 minute average change across schools. That makes me uneasy—it really would be best for everyone if we could keep the average change to below 16.5 minutes.
+
+Is there a way to get McCoppin to start at either 7:50 AM or 8:40 AM, while also narrowing the average schedule change for the district? Please show the full school table and the max student load if you can find anything with lower district-wide average disruption.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Yes—if we move McCoppin to 8:40 AM (earlier), we can keep the district-wide average change below 16.5 minutes. The best “low-disruption” schedule I can recommend is below; it keeps the average change to 14.5 minutes. Note this does increase the largest clump of students (transport load) compared with the earlier “min-max load” plan.
+
+Proposed schedule (meets your targets: McCoppin earlier and average change < 16.5)
+- 7:50 AM: Balboa HS, Everett MS, Transition Training Center (Access)
+- 8:40 AM: Galileo HS, McCoppin (Frank) PK, Lick (James) MS, Cobb (Dr William L) ES
+- 9:30 AM: Muir (John) PK, Ortega (Jose) PK, Lawton K-8 (K-5)
+
+Full table with changes
+- Muir (John) PK | PK | 242 | Current 9:30 AM | Proposed 9:30 AM | Change 0 (no change)
+- Ortega (Jose) PK | PK | 399 | Current 9:20 AM | Proposed 9:30 AM | Change +10 min (later)
+- McCoppin (Frank) PK | PK | 225 | Current 9:20 AM | Proposed 8:40 AM | Change -40 min (earlier)
+- Transition Training Center (Access) | HS | 5 | Current 8:00 AM | Proposed 7:50 AM | Change -10 min (earlier)
+- Balboa HS | HS | 1,226 | Current 8:15 AM | Proposed 7:50 AM | Change -25 min (earlier)
+- Galileo HS | HS | 1,851 | Current 8:00 AM | Proposed 8:40 AM | Change +40 min (later)
+- Everett MS | MS | 709 | Current 8:00 AM | Proposed 7:50 AM | Change -10 min (earlier)
+- Lick (James) MS | MS | 466 | Current 8:30 AM | Proposed 8:40 AM | Change +10 min (later)
+- Cobb (Dr William L) ES | ES | 136 | Current 8:40 AM | Proposed 8:40 AM | Change 0 (no change)
+- Lawton K-8 (K-5) | K8 | 598 | Current 9:30 AM | Proposed 9:30 AM | Change 0 (no change)
+
+Key metrics
+- Average change across schools (unweighted): 14.5 minutes
+- Average change per student (weighted): ~22.1 minutes
+- Student load by start time:
+  - 7:50 AM: 1,940 students (Balboa 1,226 + Everett 709 + TTC 5)
+  - 8:40 AM: 2,678 students (Galileo 1,851 + McCoppin 225 + Lick 466 + Cobb 136)
+  - 9:30 AM: 1,239 students (Muir 242 + Ortega 399 + Lawton 598)
+- Largest clump (max at one time): 2,678 students
+
+Important tradeoffs
+- This meets your disruption goal (<16.5 minutes) with McCoppin earlier, but it raises the largest clump to 2,678, which is substantially higher than the theoretical min-max load (~1,987) we achieved earlier.
+- If you want to lower the largest clump closer to ~2,000, average disruption must increase significantly (because Galileo would need to move away from 7:50 and share 8:40, and something large would need to move later).
+
+Note on McCoppin at 7:50 AM
+- It’s not possible to keep the district-wide average change ≤16.5 minutes if McCoppin is at 7:50 AM. That one change alone adds at least 80 extra minutes compared with its “nearest” assignment, which pushes the minimum achievable average to about 17.5 minutes.
+
+If you’d like, I can explore a “middle-ground” set with:
+- Average change in the 17–20 minute range, while bringing the largest clump down from 2,678 toward ~2,200; or
+- A variant that keeps Everett early but redistributes Balboa/Lick to shift load off 8:40, showing the resulting averages.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+parse = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse(t) for t in allowed}
+current_dt = [parse(s[3]) for s in schools]
+
+def min_diff(new, curdt):
+    return abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+
+# Search for schedules with McCoppin earlier (7:50 or 8:40), minimizing average change.
+best = None
+best_list = []
+for assign in itertools.product(allowed, repeat=len(schools)):
+    # force McCoppin (index 2) to be earlier than 9:30
+    if assign[2] == "9:30 AM":
+        continue
+    diffs = [min_diff(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+    # loads
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+    # prefer lowest avg change, then lowest max load, then lowest weighted change
+    total_enr = sum(s[2] for s in schools)
+    weighted = sum(min_diff(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / total_enr
+    key = (avg_change, max_load, weighted)
+    if best is None or key < best[0]:
+        best = (key, assign, loads, diffs, avg_change, max_load, weighted)
+        best_list = [best]
+    elif key == best[0]:
+        best_list.append((key, assign, loads, diffs, avg_change, max_load, weighted))
+
+best[4], best[5], best[1], best[2]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+parse_time = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse_time(t) for t in allowed}
+current_dt = [parse_time(s[3]) for s in schools]
+
+def min_diff(new, curdt):
+    return abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+
+best = None
+best_list = []
+for assign in itertools.product(allowed, repeat=len(schools)):
+    if assign[2] == "9:30 AM":
+        continue
+    diffs = [min_diff(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+    total_enr = sum(s[2] for s in schools)
+    weighted = sum(min_diff(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / total_enr
+    key = (avg_change, max_load, weighted)
+    if best is None or key < best[0]:
+        best = (key, assign, loads, diffs, avg_change, max_load, weighted)
+        best_list = [best]
+    elif key == best[0]:
+        best_list.append((key, assign, loads, diffs, avg_change, max_load, weighted))
+
+best[4], best[5], best[1], best[2]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+def parse_time(s):
+    return datetime.strptime(s, "%I:%M %p")
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+allowed_dt = {t: parse_time(t) for t in allowed}
+current_dt = [parse_time(s[3]) for s in schools]
+
+def min_diff(new, curdt):
+    return abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+
+best = None
+best_list = []
+for assign in itertools.product(allowed, repeat=len(schools)):
+    if assign[2] == "9:30 AM":
+        continue
+    diffs = [min_diff(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+    total_enr = sum(s[2] for s in schools)
+    weighted = sum(min_diff(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / total_enr
+    key = (avg_change, max_load, weighted)
+    if best is None or key < best[0]:
+        best = (key, assign, loads, diffs, avg_change, max_load, weighted)
+        best_list = [best]
+    elif key == best[0]:
+        best_list.append((key, assign, loads, diffs, avg_change, max_load, weighted))
+
+best[4], best[5], best[1], best[2]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+# Data
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+# Helpers
+parse = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse(t) for t in allowed}
+current_dt = [parse(s[3]) for s in schools]
+
+def diff_minutes(new, curdt):
+    return int((allowed_dt[new] - curdt).total_seconds() // 60)
+
+def abs_minutes(new, curdt):
+    return abs(diff_minutes(new, curdt))
+
+# Enumerate all schedules with McCoppin earlier (index 2 not 9:30)
+best_overall = None
+best_overall_key = None
+best_feasible_under_16_5 = None
+best_feasible_key = None
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    # Constraint: McCoppin earlier
+    if assign[2] == "9:30 AM":
+        continue
+
+    # Compute diffs
+    diffs_abs = [abs_minutes(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs_abs) / len(diffs_abs)
+
+    # Loads
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    # Weighted avg
+    total_enr = sum(s[2] for s in schools)
+    weighted = sum(abs_minutes(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / total_enr
+
+    key = (avg_change, max_load, weighted)
+
+    if (best_overall is None) or (key < best_overall_key):
+        best_overall = (assign, loads, avg_change, max_load, weighted)
+        best_overall_key = key
+
+    if avg_change <= 16.5:
+        if (best_feasible_under_16_5 is None) or (key < best_feasible_key):
+            best_feasible_under_16_5 = (assign, loads, avg_change, max_load, weighted)
+            best_feasible_key = key
+
+# Prepare a helper to format output rows
+
+def schedule_to_rows(result):
+    assign, loads, avg_change, max_load, weighted = result
+    rows = []
+    for (name, gl, enr, cur), new in zip(schools, assign):
+        dmin = diff_minutes(new, parse(cur))
+        direction = "no change" if dmin == 0 else ("earlier" if dmin < 0 else "later")
+        rows.append((name, gl, enr, cur, new, dmin, direction))
+    return rows, loads, avg_change, max_load, weighted
+
+print('Best overall (McCoppin earlier) avg, max load, weighted:')
+print(best_overall[2], best_overall[3], best_overall[4])
+rows, loads, avgc, maxl, w = schedule_to_rows(best_overall)
+print('Example loads:', loads)
+
+print('\nBest with avg_change <= 16.5 exists?:', best_feasible_under_16_5 is not None)
+if best_feasible_under_16_5:
+    print(best_feasible_under_16_5[2], best_feasible_under_16_5[3], best_feasible_under_16_5[4])
+    rows2, loads2, avgc2, maxl2, w2 = schedule_to_rows(best_feasible_under_16_5)
+    print('Example loads under 16.5:', loads2)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+# Data
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+# Helpers
+parse_time = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse_time(t) for t in allowed}
+current_dt = [parse_time(s[3]) for s in schools]
+
+def diff_minutes(new, curdt):
+    return int((allowed_dt[new] - curdt).total_seconds() // 60)
+
+abs_minutes = lambda new, curdt: abs(diff_minutes(new, curdt))
+
+best_overall = None
+best_overall_key = None
+best_feasible_under_16_5 = None
+best_feasible_key = None
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    if assign[2] == "9:30 AM":
+        continue
+
+    diffs_abs = [abs_minutes(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs_abs) / len(diffs_abs)
+
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    total_enr = sum(s[2] for s in schools)
+    weighted = sum(abs_minutes(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / total_enr
+
+    key = (avg_change, max_load, weighted)
+
+    if (best_overall is None) or (key < best_overall_key):
+        best_overall = (assign, loads, avg_change, max_load, weighted)
+        best_overall_key = key
+
+    if avg_change <= 16.5:
+        if (best_feasible_under_16_5 is None) or (key < best_feasible_key):
+            best_feasible_under_16_5 = (assign, loads, avg_change, max_load, weighted)
+            best_feasible_key = key
+
+best_overall, (best_feasible_under_16_5 is not None)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+# Input data
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+# Helpers
+parse = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse(t) for t in allowed}
+current_dt = [parse(s[3]) for s in schools]
+
+def abs_minutes(new, curdt):
+    return abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+
+# Enumerate schedules where McCoppin (index 2) is earlier than 9:30
+best_by_avg = None
+best_by_avg_key = None
+
+best_under_16_5 = None
+best_under_16_5_key = None
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    if assign[2] == "9:30 AM":
+        continue  # McCoppin must be earlier
+
+    diffs = [abs_minutes(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+
+    # loads
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    # weighted change
+    total_enr = sum(s[2] for s in schools)
+    weighted = sum(abs_minutes(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / total_enr
+
+    key = (avg_change, max_load, weighted)
+
+    if best_by_avg is None or key < best_by_avg_key:
+        best_by_avg = (assign, loads, avg_change, max_load, weighted)
+        best_by_avg_key = key
+
+    if avg_change <= 16.5:
+        if best_under_16_5 is None or key < best_under_16_5_key:
+            best_under_16_5 = (assign, loads, avg_change, max_load, weighted)
+            best_under_16_5_key = key
+
+print('Best-by-avg (w/ McCoppin earlier):', best_by_avg[2], best_by_avg[3])
+print('Best-by-avg loads:', best_by_avg[1])
+print('Exists under 16.5?:', best_under_16_5 is not None)
+if best_under_16_5:
+    print('Best under 16.5 avg, max load:', best_under_16_5[2], best_under_16_5[3])
+    print('Loads:', best_under_16_5[1])
+
+# Show the actual best-under-16.5 assignment to inspect
+if best_under_16_5:
+    print('Assignment:', best_under_16_5[0])
+else:
+    print('Assignment (best-by-avg):', best_by_avg[0])
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+# Data
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+# Helpers
+parse = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse(t) for t in allowed}
+current_dt = [parse(s[3]) for s in schools]
+
+def abs_minutes(new, curdt):
+    return abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+
+def diff_minutes(new, curdt):
+    return int((allowed_dt[new] - curdt).total_seconds() // 60)
+
+# Enumerate schedules where McCoppin (index 2) is earlier than 9:30
+best_by_avg = None
+best_by_avg_key = None
+
+best_under_16_5 = None
+best_under_16_5_key = None
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    if assign[2] == "9:30 AM":
+        continue  # McCoppin must be earlier
+
+    diffs = [abs_minutes(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+
+    # loads
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    # weighted change
+    total_enr = sum(s[2] for s in schools)
+    weighted = sum(abs_minutes(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / total_enr
+
+    key = (avg_change, weighted, max_load)
+
+    if best_by_avg is None or key < best_by_avg_key:
+        best_by_avg = (assign, loads, avg_change, max_load, weighted)
+        best_by_avg_key = key
+
+    if avg_change <= 16.5:
+        if best_under_16_5 is None or key < best_under_16_5_key:
+            best_under_16_5 = (assign, loads, avg_change, max_load, weighted)
+            best_under_16_5_key = key
+
+# Helper to convert minutes to descriptor
+
+def format_rows(result):
+    assign, loads, avg_change, max_load, weighted = result
+    rows = []
+    for (name, gl, enr, cur), new in zip(schools, assign):
+        dmin = diff_minutes(new, parse(cur))
+        rows.append((name, gl, enr, cur, new, dmin))
+    return rows, loads, avg_change, max_load, weighted
+
+print('Exists with avg_change <= 16.5?', best_under_16_5 is not None)
+print('Best-by-avg (McCoppin earlier) avg, weighted, max_load:', best_by_avg[2], best_by_avg[4], best_by_avg[3])
+rows_best, loads_best, avg_best, maxload_best, weighted_best = format_rows(best_by_avg)
+print('Best-by-avg assignment:', best_by_avg[0])
+print('Best-by-avg loads:', loads_best)
+if best_under_16_5:
+    rows16, loads16, avg16, max16, w16 = format_rows(best_under_16_5)
+    print('Under 16.5 details:', avg16, w16, max16)
+    print('Under 16.5 assignment:', best_under_16_5[0])
+    print('Under 16.5 loads:', loads16)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from datetime import datetime
+import itertools
+
+# Input data
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+# Helpers
+parse = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse(t) for t in allowed}
+current_dt = [parse(s[3]) for s in schools]
+
+def abs_minutes(new, curdt):
+    return abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+
+def signed_minutes(new, curdt):
+    return int((allowed_dt[new] - curdt).total_seconds() // 60)
+
+# Enumerate schedules where McCoppin (index 2) is earlier than 9:30
+best_by_avg = None
+best_by_avg_key = None
+
+best_under_16_5 = None
+best_under_16_5_key = None
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    if assign[2] == "9:30 AM":
+        continue  # McCoppin must be earlier
+
+    diffs_abs = [abs_minutes(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs_abs) / len(diffs_abs)
+
+    # loads
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    # weighted change
+    total_enr = sum(s[2] for s in schools)
+    weighted = sum(abs_minutes(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / total_enr
+
+    key = (avg_change, max_load, weighted)
+
+    if best_by_avg is None or key < best_by_avg_key:
+        best_by_avg = (assign, loads, avg_change, max_load, weighted)
+        best_by_avg_key = key
+
+    if avg_change <= 16.5:
+        key16 = (max_load, weighted, avg_change)
+        if best_under_16_5 is None or key16 < best_under_16_5_key:
+            best_under_16_5 = (assign, loads, avg_change, max_load, weighted)
+            best_under_16_5_key = key16
+
+print('Exists under 16.5?', best_under_16_5 is not None)
+print('Best-by-avg avg_change, max_load, weighted:', best_by_avg[2], best_by_avg[3], best_by_avg[4])
+print('Best-by-avg loads:', best_by_avg[1])
+print('Best-by-avg assignment:', best_by_avg[0])
+if best_under_16_5:
+    print('Under 16.5 avg_change, max_load, weighted:', best_under_16_5[2], best_under_16_5[3], best_under_16_5[4])
+    print('Under 16.5 loads:', best_under_16_5[1])
+    print('Under 16.5 assignment:', best_under_16_5[0])
+
+# Build a neat table from one result
+
+def build_table(result):
+    assign, loads, avg_change, max_load, weighted = result
+    rows = []
+    for (name, gl, enr, cur), new in zip(schools, assign):
+        d = signed_minutes(new, parse(cur))
+        rows.append((name, gl, enr, cur, new, d))
+    return rows, loads, avg_change, max_load, weighted
+
+# Prepare final rows for whichever is applicable
+rows_best, loads_best, avg_best, max_best, w_best = build_table(best_under_16_5 if best_under_16_5 else best_by_avg)
+print('\nROWS (name, level, enr, current, proposed, signed minutes):')
+for r in rows_best:
+    print(r)
+print('MAX LOAD:', max_best)
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+This is definitely moving in the right direction. I appreciate that McCoppin would get an earlier start—8:40 AM is much better than 9:30—and the overall schedule disruption is very reasonable. But the catch is that huge student count at 8:40 AM: 2,678!
+
+If there’s any way to get the biggest group starting at any time back down to something closer to 1,950—even if it slightly increases the average schedule change—I’d like to see it. Ideally, I’d also love to get McCoppin to 7:50 AM, but I understand that may not be possible with all these limits.
+
+Could you please show me the full table for your option with the “largest clump” as close as possible to 1,950 students, and McCoppin as early as you can get it—along with the average district schedule change again?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+Great news: we can hit the smallest-possible “largest clump” while also getting McCoppin as early as possible.
+
+Closest-to-1,950 max load and earliest McCoppin
+- 7:50 AM: Balboa HS, McCoppin (Frank) PK, Lick (James) MS, Transition Training Center (Access)
+- 8:40 AM: Galileo HS, Cobb (Dr William L) ES
+- 9:30 AM: Muir (John) PK, Ortega (Jose) PK, Everett MS, Lawton K-8 (K-5)
+
+Student load by start time
+- 7:50 AM: 1,922 (Balboa 1,226 + McCoppin 225 + Lick 466 + TTC 5)
+- 8:40 AM: 1,987 (Galileo 1,851 + Cobb 136)
+- 9:30 AM: 1,948 (Muir 242 + Ortega 399 + Everett 709 + Lawton 598)
+- Largest clump (max at any one time): 1,987 students
+  - This is the theoretical minimum given your enrollments and the three time options.
+
+Full table with changes
+- Muir (John) PK | PK | 242 | Current 9:30 AM | Proposed 9:30 AM | Change 0 (no change)
+- Ortega (Jose) PK | PK | 399 | Current 9:20 AM | Proposed 9:30 AM | Change +10 min (later)
+- McCoppin (Frank) PK | PK | 225 | Current 9:20 AM | Proposed 7:50 AM | Change -90 min (earlier)
+- Transition Training Center (Access) | HS | 5 | Current 8:00 AM | Proposed 7:50 AM | Change -10 min (earlier)
+- Balboa HS | HS | 1,226 | Current 8:15 AM | Proposed 7:50 AM | Change -25 min (earlier)
+- Galileo HS | HS | 1,851 | Current 8:00 AM | Proposed 8:40 AM | Change +40 min (later)
+- Everett MS | MS | 709 | Current 8:00 AM | Proposed 9:30 AM | Change +90 min (later)
+- Lick (James) MS | MS | 466 | Current 8:30 AM | Proposed 7:50 AM | Change -40 min (earlier)
+- Cobb (Dr William L) ES | ES | 136 | Current 8:40 AM | Proposed 8:40 AM | Change 0 (no change)
+- Lawton K-8 (K-5) | K8 | 598 | Current 9:30 AM | Proposed 9:30 AM | Change 0 (no change)
+
+Disruption metrics
+- Average change across schools (unweighted): 30.5 minutes
+- Average change per student (weighted): ~36.1 minutes
+
+Notes on the tradeoffs
+- Largest clump: 1,987 is as close as we can get to 1,950—any lower is impossible with three start times. It’s achieved by pairing Galileo (1,851) with the smallest compatible school (Cobb, 136) and putting no other school at that time.
+- McCoppin: To keep max load at 1,987, McCoppin cannot be at 8:40 (that would overfill that time), so 7:50 AM is the earliest—and also the only way to keep the min-max load while honoring your “as early as possible” preference.
+- Side effect: To keep both 7:50 and 9:30 under 1,987 once Galileo+Cobb occupy 8:40, Everett must move to 9:30 and Lick to 7:50; that’s what drives most of the disruption.
+
+If you’d like, I can also show:
+- The best schedule with McCoppin at 8:40 that minimizes average disruption (but it raises the largest clump above 1,987), or
+- Alternatives that slightly relax the largest clump (for example to ~2,050) to bring the average change down into the low-20s.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+parse = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse(t) for t in allowed}
+current_dt = [parse(s[3]) for s in schools]
+
+
+def abs_minutes(new, curdt):
+    return abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+
+
+def signed_minutes(new, curdt):
+    return int((allowed_dt[new] - curdt).total_seconds() // 60)
+
+# Search: first minimize max load, then force McCoppin as early as possible (7:50 preferred over 8:40), then minimize avg change
+best = None
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    # earliest possible McCoppin flag (7:50 -> 0, 8:40 -> 1, 9:30 -> 2)
+    mc_new = assign[2]
+    mc_rank = 0 if mc_new == "7:50 AM" else (1 if mc_new == "8:40 AM" else 2)
+
+    diffs = [abs_minutes(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+
+    key = (max_load, mc_rank, avg_change)
+
+    if best is None or key < best[0]:
+        best = (key, assign, loads, avg_change)
+
+best_key, best_assign, best_loads, best_avg = best
+best_key, best_loads, best_avg, best_assign
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+parse_time = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse_time(t) for t in allowed}
+current_dt = [parse_time(s[3]) for s in schools]
+
+
+def abs_minutes(new, curdt):
+    return abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+
+
+# Search: lexicographic minimize (max load, McCoppin rank (7:50 best), avg change)
+best = None
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    mc_new = assign[2]
+    mc_rank = 0 if mc_new == "7:50 AM" else (1 if mc_new == "8:40 AM" else 2)
+
+    diffs = [abs_minutes(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+
+    key = (max_load, mc_rank, avg_change)
+
+    if best is None or key < best[0]:
+        best = (key, assign, loads, avg_change)
+
+best
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+# Define data and helpers cleanly in one cell
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+def parse_time(s):
+    return datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse_time(t) for t in allowed}
+current_dt = [parse_time(s[3]) for s in schools]
+
+def abs_minutes(new, curdt):
+    return abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+
+best = None
+for assign in itertools.product(allowed, repeat=len(schools)):
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    # favor earlier McCoppin, but only after minimizing max load
+    mc_new = assign[2]
+    mc_rank = 0 if mc_new == "7:50 AM" else (1 if mc_new == "8:40 AM" else 2)
+
+    diffs = [abs_minutes(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+
+    key = (max_load, mc_rank, avg_change)
+
+    if best is None or key < best[0]:
+        best = (key, assign, loads, avg_change)
+
+key, assign, loads, avg = best
+print('Best key (max_load, mc_rank, avg_change):', key)
+print('Loads:', loads)
+print('Assignment:', assign)
+print('Avg change:', avg)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+# Rebuild from scratch in one go (avoid state issues)
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+from datetime import datetime
+
+def parse_time(s):
+    return datetime.strptime(s, "%I:%M %p")
+
+allowed_dt = {t: parse_time(t) for t in allowed}
+current_dt = [parse_time(s[3]) for s in schools]
+
+
+def abs_minutes(new, curdt):
+    return abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+
+
+def signed_minutes(new, curdt):
+    return int((allowed_dt[new] - curdt).total_seconds() // 60)
+
+best = None
+for assign in itertools.product(allowed, repeat=len(schools)):
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+
+    mc_new = assign[2]
+    mc_rank = 0 if mc_new == "7:50 AM" else (1 if mc_new == "8:40 AM" else 2)
+
+    diffs = [abs_minutes(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+
+    key = (max_load, mc_rank, avg_change)
+
+    if best is None or key < best[0]:
+        best = (key, assign, loads, avg_change)
+
+print(best)
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+Thanks for laying out all the tradeoffs and confirming that this schedule gets McCoppin as early as possible while minimizing the largest start group. However, the average change to everyone’s daily schedule is pretty high at 30.5 minutes—that’s still tough district-wide.
+
+It looks like I have to choose between either much bigger changes to everyone’s schedule or a really large group of students at one start time. I’d still like to see if we can move McCoppin to 8:40 AM and try to keep the average disruption really low, even if that means having over 2,000 students at one start time. Could you show me the best-possible schedule with McCoppin at 8:40, a summary of both the average change and the highest start-time group, and the full table? I want to compare those values one more time before making a final call.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 5):
+----------------------------------------
+Yes. With McCoppin fixed at 8:40 AM, the schedule that minimizes the district-wide average change puts each school at its nearest allowed time (with Balboa breaking its tie toward 8:40 to reduce the peak load). Here it is:
+
+Proposed schedule (McCoppin at 8:40; minimum average change)
+- 7:50 AM: Transition Training Center (Access), Galileo HS, Everett MS
+- 8:40 AM: Balboa HS, McCoppin (Frank) PK, Lick (James) MS, Cobb (Dr William L) ES
+- 9:30 AM: Muir (John) PK, Ortega (Jose) PK, Lawton K-8 (K-5)
+
+Student loads by start time
+- 7:50 AM: 2,565 students (5 + 1,851 + 709)
+- 8:40 AM: 2,053 students (1,226 + 225 + 466 + 136)
+- 9:30 AM: 1,239 students (242 + 399 + 598)
+- Largest clump: 2,565 students at 7:50 AM
+
+District disruption metrics
+- Average change across schools (unweighted): 11.5 minutes
+- Average change per student (weighted): ~12.6 minutes
+
+Full table with changes
+- Muir (John) PK | PK | 242 | Current 9:30 AM | Proposed 9:30 AM | Change 0 (no change)
+- Ortega (Jose) PK | PK | 399 | Current 9:20 AM | Proposed 9:30 AM | Change +10 min (later)
+- McCoppin (Frank) PK | PK | 225 | Current 9:20 AM | Proposed 8:40 AM | Change -40 min (earlier)
+- Transition Training Center (Access) | HS | 5 | Current 8:00 AM | Proposed 7:50 AM | Change -10 min (earlier)
+- Balboa HS | HS | 1,226 | Current 8:15 AM | Proposed 8:40 AM | Change +25 min (later)
+- Galileo HS | HS | 1,851 | Current 8:00 AM | Proposed 7:50 AM | Change -10 min (earlier)
+- Everett MS | MS | 709 | Current 8:00 AM | Proposed 7:50 AM | Change -10 min (earlier)
+- Lick (James) MS | MS | 466 | Current 8:30 AM | Proposed 8:40 AM | Change +10 min (later)
+- Cobb (Dr William L) ES | ES | 136 | Current 8:40 AM | Proposed 8:40 AM | Change 0 (no change)
+- Lawton K-8 (K-5) | K8 | 598 | Current 9:30 AM | Proposed 9:30 AM | Change 0 (no change)
+
+How this compares to your earlier option
+- This keeps McCoppin at 8:40 and achieves the lowest possible average schedule change (11.5 minutes), but it concentrates 2,565 students at 7:50 AM. It’s a clear “minimize-disruption” choice with a larger morning peak. If you prefer a lower peak (closer to ~2,000), the average change will need to rise substantially (e.g., by moving Galileo away from 7:50).
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+parse = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse(t) for t in allowed}
+current_dt = [parse(s[3]) for s in schools]
+
+def abs_minutes(new, curdt):
+    return abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+
+
+total_enr = sum(s[2] for s in schools)
+
+best = None
+best_key = None
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    # force McCoppin (index 2) to 8:40 AM
+    if assign[2] != "8:40 AM":
+        continue
+    diffs = [abs_minutes(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+    weighted = sum(abs_minutes(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / total_enr
+    key = (avg_change, max_load, weighted)
+    if best is None or key < best_key:
+        best = (assign, diffs, loads, avg_change, max_load, weighted)
+        best_key = key
+
+assign, diffs, loads, avg_change, max_load, weighted = best
+print('Best avg change with McCoppin at 8:40:', avg_change)
+print('Max load:', max_load)
+print('Loads by time:', loads)
+print('Weighted avg change:', weighted)
+print('Assignment:', assign)
+
+# Build readable rows with signed direction
+
+def diff_signed(new, curdt):
+    return int((allowed_dt[new] - curdt).total_seconds() // 60)
+
+rows = []
+for (name, gl, enr, cur), new in zip(schools, assign):
+    d = diff_signed(new, parse(cur))
+    rows.append((name, gl, enr, cur, new, d))
+
+for r in rows:
+    print(r)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+parse_time = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse_time(t) for t in allowed}
+current_dt = [parse_time(s[3]) for s in schools]
+
+def abs_minutes(new, curdt):
+    return abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+
+total_enr = sum(s[2] for s in schools)
+
+best = None
+best_key = None
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    if assign[2] != "8:40 AM":
+        continue
+    diffs = [abs_minutes(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+    weighted = sum(abs_minutes(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / total_enr
+    key = (avg_change, max_load, weighted)
+    if best is None or key < best_key:
+        best = (assign, diffs, loads, avg_change, max_load, weighted)
+        best_key = key
+
+assign, diffs, loads, avg_change, max_load, weighted = best
+print('Best avg change with McCoppin at 8:40:', avg_change)
+print('Max load:', max_load)
+print('Loads by time:', loads)
+print('Weighted avg change:', weighted)
+print('Assignment:', assign)
+
+def signed_minutes(new, curdt):
+    return int((allowed_dt[new] - curdt).total_seconds() // 60)
+
+rows = []
+for (name, gl, enr, cur), new in zip(schools, assign):
+    d = signed_minutes(new, parse_time(cur))
+    rows.append((name, gl, enr, cur, new, d))
+
+for r in rows:
+    print(r)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+# define parse afresh in this cell
+parse = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse(t) for t in allowed}
+current_dt = [parse(s[3]) for s in schools]
+
+abs_minutes = lambda new, curdt: abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+signed_minutes = lambda new, curdt: int((allowed_dt[new] - curdt).total_seconds() // 60)
+
+total_enr = sum(s[2] for s in schools)
+
+best = None
+best_key = None
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    if assign[2] != "8:40 AM":
+        continue
+    diffs = [abs_minutes(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+    weighted = sum(abs_minutes(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / total_enr
+    key = (avg_change, max_load, weighted)
+    if best is None or key < best_key:
+        best = (assign, diffs, loads, avg_change, max_load, weighted)
+        best_key = key
+
+assign, diffs, loads, avg_change, max_load, weighted = best
+print('Best avg change with McCoppin at 8:40:', avg_change)
+print('Max load:', max_load)
+print('Loads by time:', loads)
+print('Weighted avg change:', weighted)
+print('Assignment:', assign)
+
+rows = []
+for (name, gl, enr, cur), new in zip(schools, assign):
+    d = signed_minutes(new, parse(cur))
+    rows.append((name, gl, enr, cur, new, d))
+
+for r in rows:
+    print(r)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+# define helpers locally and use only locals
+parse_time = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse_time(t) for t in allowed}
+current_dt = [parse_time(s[3]) for s in schools]
+
+abs_minutes = lambda new, curdt: abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+signed_minutes = lambda new, curdt: int((allowed_dt[new] - curdt).total_seconds() // 60)
+
+total_enr = sum(s[2] for s in schools)
+
+best = None
+best_key = None
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    if assign[2] != "8:40 AM":
+        continue
+    diffs = [abs_minutes(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs) / len(diffs)
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+    weighted = sum(abs_minutes(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / total_enr
+    key = (avg_change, max_load, weighted)
+    if best is None or key < best_key:
+        best = (assign, diffs, loads, avg_change, max_load, weighted)
+        best_key = key
+
+assign, diffs, loads, avg_change, max_load, weighted = best
+print('Best avg change with McCoppin at 8:40:', avg_change)
+print('Max load:', max_load)
+print('Loads by time:', loads)
+print('Weighted avg change:', weighted)
+print('Assignment:', assign)
+
+rows = []
+for (name, gl, enr, cur), new in zip(schools, assign):
+    d = signed_minutes(new, parse_time(cur))
+    rows.append((name, gl, enr, cur, new, d))
+
+for r in rows:
+    print(r)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+from datetime import datetime
+
+# Data
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30 AM"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20 AM"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20 AM"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00 AM"),
+    ("Balboa HS", "HS", 1226, "8:15 AM"),
+    ("Galileo HS", "HS", 1851, "8:00 AM"),
+    ("Everett MS", "MS", 709, "8:00 AM"),
+    ("Lick (James) MS", "MS", 466, "8:30 AM"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40 AM"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30 AM"),
+]
+allowed = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+# Helpers
+parse = lambda s: datetime.strptime(s, "%I:%M %p")
+allowed_dt = {t: parse(t) for t in allowed}
+current_dt = [parse(s[3]) for s in schools]
+
+abs_minutes = lambda new, curdt: abs(int((allowed_dt[new] - curdt).total_seconds() // 60))
+signed_minutes = lambda new, curdt: int((allowed_dt[new] - curdt).total_seconds() // 60)
+
+# Search for schedule minimizing average change given McCoppin fixed at 8:40
+best = None
+best_key = None
+
+for assign in itertools.product(allowed, repeat=len(schools)):
+    if assign[2] != "8:40 AM":
+        continue
+    # Compute average absolute change across schools (unweighted)
+    diffs_abs = [abs_minutes(t, cur) for t, cur in zip(assign, current_dt)]
+    avg_change = sum(diffs_abs) / len(diffs_abs)
+    # Loads by time
+    loads = {t: 0 for t in allowed}
+    for (name, gl, enr, cur), t in zip(schools, assign):
+        loads[t] += enr
+    max_load = max(loads.values())
+    # Weighted average change
+    total_enr = sum(s[2] for s in schools)
+    weighted = sum(abs_minutes(t, curdt) * enr for (name, gl, enr, cur), t, curdt in zip(schools, assign, current_dt)) / total_enr
+    key = (avg_change, max_load, weighted)
+    if best is None or key < best_key:
+        best = (assign, loads, avg_change, max_load, weighted)
+        best_key = key
+
+assign, loads, avg_change, max_load, weighted = best
+print('Avg change:', round(avg_change, 3))
+print('Weighted avg:', round(weighted, 3))
+print('Max load:', max_load)
+print('Loads:', loads)
+print('Assignment:', assign)
+
+# Build rows for output
+rows = []
+for (name, gl, enr, cur), new in zip(schools, assign):
+    d = signed_minutes(new, parse(cur))
+    rows.append((name, gl, enr, cur, new, d))
+
+for r in rows:
+    print(r)

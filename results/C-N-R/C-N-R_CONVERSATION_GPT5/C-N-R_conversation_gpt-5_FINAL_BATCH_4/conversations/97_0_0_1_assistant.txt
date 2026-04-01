@@ -1,0 +1,1852 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hey there! I’m a teacher over at Lawton K-8 (K-5), and we’re all getting together to try to figure out a new daily schedule for the district. The general idea, from what I understand, is that the district wants every school to start at just a few possible times: 7:50, 8:40, or 9:30. But all the schools currently have different start times!
+
+We’ve got 10 schools in total—some pre-K sites, some high schools, and some elementaries/middles. Lawton K-8, where I am, currently starts classes at 9:30. I can send over the full list of schools, along with their enrollment and start times, if that would help. But in broad strokes, we're hoping to keep the schedule shakeups as gentle as possible for everyone, and also not make transportation even nuttier.
+
+So, could you walk me through how you’d set this up and figure out a schedule that kind of balances all that? Let me know what you need from me!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Great—this is a classic “tiered bell time” problem. The three starts (7:50, 8:40, 9:30) are the tiers, and the goal is to assign each school to one tier to minimize disruption while keeping transportation feasible and equitable.
+
+Here’s how I’d set it up, plus exactly what I’d need from you.
+
+How we’ll approach it
+1) Define the rules and priorities
+- Hard rules:
+  - Every school must be assigned to one of: 7:50, 8:40, or 9:30.
+  - Transportation: a bus can only serve one school per tier; typical AM run must fit within the ~50-minute gap between tiers including unload/buffer and deadhead.
+  - Any immovable constraints (e.g., pre-K licensing windows, contracted program times, union contract limits).
+- Soft preferences (we can weight these and trade off):
+  - Minimize total minutes of change from each school’s current start (weighted by school size).
+  - Keep the number of schools moving tiers as small as possible.
+  - Balance the number of buses needed across the three tiers.
+  - Optional policy preferences (if the district has them): older students later, siblings on same/adjacent tiers, certain programs not on the earliest tier, etc.
+
+2) Create a simple scoring model
+- Disruption score: enrollment-weighted minutes shift to the new tier (e.g., a 400-student school moving 50 minutes = 20,000).
+- Transport score: estimated buses needed per tier and whether route times fit within the 50-minute tier spacing.
+- Equity/policy score: penalties for choices the district wants to avoid (e.g., high schools at 7:50, pre-K too late, sibling misalignment).
+- Objective: minimize a weighted sum of those scores. I can tune weights with you to reflect what matters most.
+
+3) Build a baseline, then iterate
+- Baseline: assign each school to its nearest allowed time.
+- Check transportation:
+  - Estimate buses needed per school (AM): round up[(expected riders) / (bus capacity)] or, if available, use the school’s current AM route count.
+  - Verify each tier’s total routes ≤ available buses per tier and that typical run times fit between tiers.
+- If a tier is overloaded or policy preferences aren’t met, move the lowest-cost schools (by score) to their next-best tiers until constraints are satisfied.
+- Produce 2–3 candidate schedules:
+  - Least-disruption option.
+  - Transportation-minimum option.
+  - Policy-preference option (e.g., older students later, sibling alignment), with trade-offs shown.
+
+What I need from you to get started
+For each of the 10 schools:
+- School name
+- Level/type (pre-K site, K-5, 6-8, 9-12, K-8)
+- Current start time (e.g., 8:05)
+- Enrollment (total; if easy, split by grade bands)
+- AM transportation:
+  - Current number of AM routes serving the school (or a best estimate)
+  - Typical AM route duration (stop-to-school) including unload time (or a best estimate)
+  - Any known deadhead time to/from nearby schools (if known; optional)
+- Constraints/preferences:
+  - Any time(s) the school cannot use (e.g., “cannot start at 7:50”)
+  - Preferred tier, if any
+  - Notes about before/after-school programming or contracted times
+  - For K-8s or feeder pairs, whether sibling alignment is important
+- Your district-level info (if available):
+  - Total bus fleet available in the AM
+  - Typical bus capacity and expected average ridership per route
+  - Whether three consecutive runs per bus are feasible with your route lengths (the 50-minute spacing is tight if routes consistently exceed ~35–40 minutes plus buffers)
+  - Any district policy priorities (e.g., “HS not earlier than 8:40 unless unavoidable”)
+
+If you don’t have all the bus details
+- We can still produce a good first pass using:
+  - Enrollment
+  - Current start times
+  - A simple rule of thumb for buses: expected riders = enrollment × ridership rate (e.g., 45–65% depending on your district), bus capacity (e.g., 71), and average AM run time (e.g., 35–45 minutes).
+- Then transportation can sanity-check and adjust.
+
+What you’ll get back
+- A clean list assigning each school to 7:50, 8:40, or 9:30.
+- The total disruption score and average minutes shifted per school.
+- Estimated buses needed per tier and whether route lengths fit the 50-minute spacing.
+- Highlights of trade-offs (who moved, who stayed, Lawton K-8’s status).
+- If helpful, 2–3 alternate scenarios with different priorities.
+
+Quick notes specific to Lawton K-8
+- If you’re currently at 9:30 and there’s no strong transportation or policy reason to move, you’ll likely stay at 9:30 in the least-disruption plan. The main reason you might move is to balance bus loads or meet a district preference (e.g., aligning with a feeder/partner school).
+
+If you’re ready, send the school list with the columns above (even if a few fields are estimates), and tell me any district preferences you want prioritized. I’ll return a first pass with 2–3 viable schedules and the trade-offs clearly spelled out.
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+That’s super helpful, thanks! Let me pull everything together as best as I can. I don’t have all the bus route nitty-gritty (like exact runs, buffer times, or the capacity detail), but I can definitely give enrollment, what kind of school it is, everyone’s current and proposed times, and what I know about Lawton’s vibe.
+
+Here’s what I’ve got so far. For each school:
+
+| School Name                              | Grade Level | Total Enrollment | Current Start  | Proposed Start |
+|------------------------------------------|-------------|------------------|----------------|----------------|
+| Muir (John) PK                           | PK          | 242              | 9:30 AM        | 9:30 AM        |
+| Ortega (Jose) PK                         | PK          | 399              | 9:20 AM        | 9:30 AM        |
+| McCoppin (Frank) PK                      | PK          | 225              | 9:20 AM        | 9:30 AM        |
+| Transition Training Center (Access)      | HS          | 5                | 8:00 AM        | 7:50 AM        |
+| Balboa HS                                | HS          | 1226             | 8:15 AM        | 7:50 AM        |
+| Galileo HS                               | HS          | 1851             | 8:00 AM        | 8:40 AM        |
+| Everett MS                               | MS          | 709              | 8:00 AM        | 7:50 AM        |
+| Lick (James) MS                          | MS          | 466              | 8:30 AM        | 9:30 AM        |
+| Cobb (Dr William L) ES                   | ES          | 136              | 8:40 AM        | 8:40 AM        |
+| Lawton K-8 (K-5)                         | K8          | 598              | 9:30 AM        | 9:30 AM        |
+
+Big picture for Lawton: We're currently starting at 9:30 AM, and a fair chunk of the staff and families seem interested in something earlier. But, honestly, we're aware other schools and the buses have their own needs so we don't want to make life harder district-wide. If transportation costs or average schedule changes can be made a lot better by nudging Lawton a bit earlier, I think folks at my school would be pretty open.
+
+I don't have route/duration/bus fleet info, so it's just guesswork on bus estimation.
+
+As for constraints: I don’t know of any immovable start time constraints, but of course pre-K licensing things tend to favor late-ish starts, and I’ve never heard folks at Lawton say “absolutely not” to any of the three options.
+
+As for siblings, I'd say it’s always nice if families with multiple kids don’t have their schedule totally split. But it’s not an official rule or anything.
+
+So—could you generate a starter schedule, just using these start windows (7:50, 8:40, 9:30), which keeps changes from super huge but also looks for any big wins with transportation balancing? Honestly, I’m most curious how things would look if Lawton could try an earlier option, but I’m happy to look over anything.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Awesome—thanks for the clean data. Using your proposed times as a baseline, I built a quick first-pass model to quantify two things:
+- Disruption: enrollment-weighted minutes moved from current to proposed.
+- Transport balance: rough AM “load” per tier (expected riders), using typical ridership rates by level (PK ~25%, ES ~60%, MS ~55%, HS ~45%, K-8 ~58%). This isn’t bus counts, but it’s good for relative balance across 7:50 / 8:40 / 9:30.
+
+Baseline (your proposed table)
+Tier assignments
+- 7:50: Transition Training Center (HS, 5); Balboa HS (1226); Everett MS (709)
+- 8:40: Galileo HS (1851); Cobb ES (136)
+- 9:30: Muir PK (242); Ortega PK (399); McCoppin PK (225); Lick MS (466); Lawton K-8 (598)
+
+Disruption
+- Enrollment-weighted average shift ≈ 25 minutes per student
+- Big movers: Galileo (+40), Lick (+60), Balboa (−25), Everett (−10), two PKs (+10)
+
+Estimated AM load (relative)
+- 7:50 ≈ 944 riders
+- 8:40 ≈ 915 riders
+- 9:30 ≈ 820 riders
+Comment: This is quite well balanced across the three tiers given the mix of schools. It spreads the two big high schools across 7:50 and 8:40 and keeps all PK at 9:30.
+
+Lawton-earlier “what‑ifs”
+A) Lawton to 8:40 (others as in baseline)
+- Disruption: ~30 minutes per student (up from ~25)
+- Estimated load:
+  - 7:50 ≈ 944
+  - 8:40 ≈ 1,262
+  - 9:30 ≈ 473
+- Takeaway: This heavily overloads 8:40 and leaves 9:30 very light. Unless your 7:50 runs are consistently short enough that most buses can turn and cover an extra-heavy 8:40, transportation will feel tight. It’s the most likely to stress on-time performance at 8:40.
+
+B) Lawton to 7:50 (others as in baseline)
+- Disruption: ~35 minutes per student (up from ~25)
+- Estimated load:
+  - 7:50 ≈ 1,291
+  - 8:40 ≈ 915
+  - 9:30 ≈ 473
+- Takeaway: Similar imbalance, but now the earliest tier is the heavy one. Still leaves 9:30 underused.
+
+Lower‑disruption alternative (if you keep Lawton at 9:30)
+C) Move Lick MS to 8:40 and move Cobb ES to 9:30 (others as in baseline)
+- Disruption: ~22 minutes per student (down from ~25)
+- Estimated load:
+  - 7:50 ≈ 944
+  - 8:40 ≈ 1,090
+  - 9:30 ≈ 645
+- Takeaway: This cuts Lick’s shift from +60 to +10, making the overall plan gentler. It does concentrate more load at 8:40 and lightens 9:30, but not as dramatically as the Lawton‑earlier moves above. All PKs remain at 9:30.
+
+What this suggests
+- Your baseline proposal is a strong “transport-balanced” starting point. It places one large HS at 7:50 and the other at 8:40, keeps PK at 9:30, and spreads the K-8 and MS in a way that keeps the three tiers fairly even.
+- Moving Lawton earlier, by itself, makes the 8:40 or 7:50 tier too heavy and the 9:30 tier too light. To keep three-tier efficiency, you’d likely need to move one other medium/large school to 9:30 at the same time (which would be a big shift for that school).
+- If the district wants to minimize family disruption, the “Lick to 8:40; Cobb to 9:30” tweak is the cleanest improvement with modest transport side effects.
+- If the district really wants to test Lawton earlier, an operational check is key: can most buses complete a full 7:50 run (drive + unload + deadhead) and still start an 8:40 run on time? If yes, you might stomach a heavy 8:40 tier for a pilot. If not, it will be rough.
+
+My recommendation
+- Start from your baseline proposal.
+- Share the “Lawton to 8:40” stress test with transportation to see if they can support a heavier 8:40 tier given typical AM run times. If they can, pilot Lawton at 8:40 for one term with on-time monitoring.
+- If you’d prefer to reduce overall disruption without moving Lawton, consider the “Lick to 8:40; Cobb to 9:30” tweak.
+
+What would help me refine this
+- Typical AM run time (stop-to-school) and whether three consecutive runs per bus are feasible with your routes (50-minute gaps).
+- AM ridership rate by level for your district (or current AM route counts per school).
+- Any policy guardrails (e.g., “don’t put HS at 7:50” or “avoid 9:30 for MS”).
+- Whether any PK sites could start earlier than 9:30 (often not, but if one could shift to 8:40, it changes the balancing options).
+
+If you’d like, I can turn these into a one-pager with the tier assignments, estimated loads, and disruption for each option, and highlight the specific trade-offs for Lawton.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+
+# compute bus load units per tier for proposed starts
+from collections import defaultdict
+
+tier_map = {"7:50":[], "8:40":[], "9:30":[]}
+for name, level, enroll, cur, prop in schools:
+    tier_map[prop].append((name, level, enroll))
+
+loads = {}
+for tier, lst in tier_map.items():
+    load = sum(enroll * rates[level] for name, level, enroll in lst)
+    loads[tier] = load
+
+loads
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+
+from collections import defaultdict
+
+tier_map = {"7:50":[], "8:40":[], "9:30":[]}
+for name, level, enroll, cur, prop in schools:
+    tier_map[prop].append((name, level, enroll))
+
+loads = {}
+for tier, lst in tier_map.items():
+    load = sum(enroll * rates[level] for name, level, enroll in lst)
+    loads[tier] = load
+
+print(loads)
+
+# calculate disruption (enrollment-weighted minutes shifted from current to proposed)
+
+def to_minutes(t):
+    h, m = t.split(":")
+    return int(h)*60 + int(m)
+
+# map to the 3 reference times for difference
+for name, level, enroll, cur, prop in schools:
+    pass
+
+ref = {"7:50":470, "8:40":520, "9:30":570}
+
+# convert current times to minutes (handle 8:15, 8:00, 8:30, 9:20, 9:30, 8:40)
+cur_list = []
+for name, level, enroll, cur, prop in schools:
+    h = int(cur.split(":")[0])
+    m = int(cur.split(":")[1])
+    cur_min = h*60 + m
+    prop_min = ref[prop]
+    shift = abs(prop_min - cur_min)
+    cur_list.append((name, shift, enroll))
+
+weighted_shift = sum(shift * enroll for name, shift, enroll in cur_list)
+print(weighted_shift)
+
+# also compute average absolute shift per school and enrollment-weighted average
+avg_shift_school = sum(shift for name, shift, enroll in cur_list)/len(cur_list)
+avg_shift_student = weighted_shift / sum(enroll for _,_,enroll in schools)
+print(avg_shift_school, avg_shift_student)
+
+# counts per tier
+print({k: len(v) for k,v in tier_map.items()})
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Thank you so much for laying all of that out so clearly! I think seeing everything lined up like this makes it way easier to wrap my head around the different choices.
+
+For Lawton specifically, there’s definitely a little interest (from us teachers at least) in seeing what things might feel like if we started earlier than 9:30, even though—as you said—it's maybe not quite as smooth for everyone else! The rest of your breakdown makes sense; it looks like if we shift Lawton up to 8:40 or even 7:50, that middle tier especially gets a bit crowded on the bus front.
+
+Out of curiosity, when you mention "transport load" at a given tier, is that basically how many students would need rides all starting at that same time? And the goal is to not have one tier way, way more crowded than the others? (Just want to be sure I’m reading this right.)
+
+Would it be possible for me to see the full table with each school listed out for the “Lawton to 7:50” scenario? Even if it would be tough to make work, I’m just trying to get a sense of exactly how schools look side by side if Lawton went with the earliest option. (The “Lawton to 7:50” option from your summary above.) Sometimes seeing the raw assignments helps my brain, and then we can chat from there! Just make sure it’s got all 10 schools in it, so I can follow along easily. Thank you!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+You’ve got it—“transport load” is a rough estimate of how many students are likely to ride the bus in each tier. It’s not a bus count, but it correlates with how many AM runs you need at that time. The aim is to keep tiers reasonably balanced so buses can be reused across the three starts without one tier becoming a bottleneck.
+
+Here’s the full “Lawton to 7:50” scenario with all 10 schools
+
+- Notes on the estimate: I used typical ridership rates by level (PK ~25%, ES ~60%, MS ~55%, HS ~45%, K-8 ~58%) just to compare tiers.
+
+| School Name                              | Grade Level | Total Enrollment | Current Start | Scenario Start |
+|------------------------------------------|-------------|------------------|---------------|----------------|
+| Muir (John) PK                           | PK          | 242              | 9:30 AM       | 9:30 AM        |
+| Ortega (Jose) PK                         | PK          | 399              | 9:20 AM       | 9:30 AM        |
+| McCoppin (Frank) PK                      | PK          | 225              | 9:20 AM       | 9:30 AM        |
+| Transition Training Center (Access)      | HS          | 5                | 8:00 AM       | 7:50 AM        |
+| Balboa HS                                | HS          | 1226             | 8:15 AM       | 7:50 AM        |
+| Galileo HS                               | HS          | 1851             | 8:00 AM       | 8:40 AM        |
+| Everett MS                               | MS          | 709              | 8:00 AM       | 7:50 AM        |
+| Lick (James) MS                          | MS          | 466              | 8:30 AM       | 9:30 AM        |
+| Cobb (Dr William L) ES                   | ES          | 136              | 8:40 AM       | 8:40 AM        |
+| Lawton K-8 (K-5)                         | K8          | 598              | 9:30 AM       | 7:50 AM        |
+
+Tier summary (estimated AM rider load)
+- 7:50: Transition Training Center, Balboa HS, Everett MS, Lawton K-8 → ≈ 1,291 riders (heaviest tier)
+- 8:40: Galileo HS, Cobb ES → ≈ 915 riders
+- 9:30: Muir PK, Ortega PK, McCoppin PK, Lick MS → ≈ 473 riders (lightest tier)
+
+What this means
+- With Lawton at 7:50, the earliest tier becomes roughly 2.7× the load of the 9:30 tier. That’s the main operational concern—you may need extra AM buses or very short 7:50 routes to make turnarounds work.
+
+If you want, next I can sketch a “Lawton 7:50 but rebalanced” variant—e.g., shifting one medium school from 7:50 or 8:40 into 9:30—to see the least disruptive swap that evens the tiers.
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+This is really helpful—seeing the whole table like this makes it much easier to picture how all the dominoes fall if Lawton starts early! I do see what you’re saying: with Lawton at 7:50, that first tier definitely ends up taking most of the weight, while the last one (9:30) is pretty quiet. That’s a big reason for pause.
+
+I’d love to see how that “rebalanced” version might look—maybe if someone else shifted over to 9:30 so the early side isn’t holding quite as much? If you could sketch that out (again with all schools in a table), I’m curious how much that helps, both with the load for each tier and just in general how wobbly the changes end up for everyone.
+
+Thanks for walking through all this!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+Absolutely—here’s a “rebalanced” Lawton-at-7:50 scenario that evens out the AM transport load. To balance the tiers, I shifted Everett MS to 9:30 (it’s the mid‑sized school that best offsets the early tier without making 8:40 too heavy).
+
+Scenario: Lawton to 7:50 + Everett to 9:30
+
+| School Name                              | Grade Level | Total Enrollment | Current Start | Scenario Start |
+|------------------------------------------|-------------|------------------|---------------|----------------|
+| Muir (John) PK                           | PK          | 242              | 9:30 AM       | 9:30 AM        |
+| Ortega (Jose) PK                         | PK          | 399              | 9:20 AM       | 9:30 AM        |
+| McCoppin (Frank) PK                      | PK          | 225              | 9:20 AM       | 9:30 AM        |
+| Transition Training Center (Access)      | HS          | 5                | 8:00 AM       | 7:50 AM        |
+| Balboa HS                                | HS          | 1226             | 8:15 AM       | 7:50 AM        |
+| Galileo HS                               | HS          | 1851             | 8:00 AM       | 8:40 AM        |
+| Everett MS                               | MS          | 709              | 8:00 AM       | 9:30 AM        |
+| Lick (James) MS                          | MS          | 466              | 8:30 AM       | 9:30 AM        |
+| Cobb (Dr William L) ES                   | ES          | 136              | 8:40 AM       | 8:40 AM        |
+| Lawton K-8 (K-5)                         | K8          | 598              | 9:30 AM       | 7:50 AM        |
+
+Estimated AM rider load by tier (for balance check; not bus counts)
+- 7:50 ≈ 901 riders (TTC, Balboa, Lawton)
+- 8:40 ≈ 915 riders (Galileo, Cobb)
+- 9:30 ≈ 863 riders (Muir, Ortega, McCoppin, Lick, Everett)
+This is very even across tiers (range ≈ 52 riders), versus the unbalanced Lawton‑at‑7:50 version without Everett’s move, which was 1,291 / 915 / 473 (range ≈ 818).
+
+Change “feel” (minutes moved from current)
+- Big shifts: Lawton −100, Everett +90, Lick +60, Galileo +40.
+- Moderate/small: Balboa −25, Ortega +10, McCoppin +10, TTC −10, Cobb 0, Muir 0.
+- Average shift (enrollment‑weighted): ≈ 45 minutes per student in this rebalanced plan, versus ≈ 35 minutes in the unbalanced Lawton‑at‑7:50 plan and ≈ 25 minutes in your original baseline.
+
+How to read this
+- Transport: This rebalance makes the three tiers workable from a fleet-reuse standpoint (assuming typical route lengths), which was the main concern with Lawton moving earlier.
+- Disruption: The trade‑off is that Everett takes a large shift to 9:30. If that’s too steep, we’d need a different balancing move (but most alternatives either don’t fix the load problem or increase disruption elsewhere).
+
+If you want, I can sketch a couple of variations:
+- Keep Lawton at 7:50, try a different school moving to 9:30 (e.g., swap Balboa or a PK site—though those are generally less desirable).
+- Lawton at 8:40 with one or two companion moves to better balance tiers.
+- “Least disruption” alternative that keeps Lawton at 9:30 and improves balance modestly.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+def compute_load(assignments):
+    # assignments: dict school name -> scenario start
+    from collections import defaultdict
+    tier_map = {"7:50":[], "8:40":[], "9:30":[]}
+    for name, level, enroll, cur, _prop in schools:
+        tier_map[assignments[name]].append((name, level, enroll))
+    loads = {tier: sum(enroll * rates[level] for _, level, enroll in lst) for tier, lst in tier_map.items()}
+    return loads, tier_map
+
+
+def disruption(assignments):
+    # enrollment-weighted minutes moved
+    total_enroll = sum(enroll for _,_,enroll,_,_ in schools)
+    weighted = 0
+    per_school = []
+    for name, level, enroll, cur, _prop in schools:
+        cur_h, cur_m = map(int, cur.split(":"))
+        cur_min = cur_h*60 + cur_m
+        new_min = ref[assignments[name]]
+        shift = abs(new_min - cur_min)
+        weighted += shift * enroll
+        per_school.append((name, shift, enroll))
+    avg_per_student = weighted / total_enroll
+    avg_per_school = sum(s for _, s, _ in per_school) / len(per_school)
+    max_mover = max(per_school, key=lambda x: x[1])
+    return avg_per_student, avg_per_school, weighted, sorted(per_school, key=lambda x: -x[1])
+
+# Baseline (user proposed schedule)
+baseline_assign = {name: prop for name, _, _, _, prop in schools}
+# Scenario A: Lawton to 7:50
+lawton_750 = baseline_assign.copy()
+lawton_750["Lawton K-8 (K-5)"] = "7:50"
+# Scenario B (rebalanced): Lawton 7:50 + Everett to 9:30
+rebalance = lawton_750.copy()
+rebalance["Everett MS"] = "9:30"
+
+for label, assign in [("Baseline", baseline_assign), ("Lawton 7:50", lawton_750), ("Rebalanced", rebalance)]:
+    loads, tier_map = compute_load(assign)
+    avg_ps, avg_pschool, weighted, per_school = disruption(assign)
+    print(label)
+    print("Loads:", {k: round(v,1) for k,v in loads.items()})
+    print("Avg shift per student:", round(avg_ps,1), "min; per school:", round(avg_pschool,1), "min; weighted:", round(weighted))
+    print("Top movers:", per_school[:3])
+    print()
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+def compute_load(assignments):
+    tier_map = {"7:50":[], "8:40":[], "9:30":[]}
+    for name, level, enroll, cur, _prop in schools:
+        tier_map[assignments[name]].append((name, level, enroll))
+    loads = {tier: sum(enroll * rates[level] for _, level, enroll in lst) for tier, lst in tier_map.items()}
+    return loads, tier_map
+
+
+def disruption(assignments):
+    total_enroll = sum(enroll for _,_,enroll,_,_ in schools)
+    weighted = 0
+    per_school = []
+    for name, level, enroll, cur, _prop in schools:
+        cur_h, cur_m = map(int, cur.split(":"))
+        cur_min = cur_h*60 + cur_m
+        new_min = ref[assignments[name]]
+        shift = abs(new_min - cur_min)
+        weighted += shift * enroll
+        per_school.append((name, shift, enroll))
+    avg_per_student = weighted / total_enroll
+    avg_per_school = sum(s for _, s, _ in per_school) / len(per_school)
+    return avg_per_student, avg_per_school, weighted, sorted(per_school, key=lambda x: -x[1])
+
+baseline_assign = {name: prop for name, _, _, _, prop in schools}
+lawton_750 = baseline_assign.copy()
+lawton_750["Lawton K-8 (K-5)"] = "7:50"
+
+rebalance = lawton_750.copy()
+# try moving a candidate from 7:50 to 9:30 other than Balboa; Everett is a mid-size mover from 8:00 -> 7:50 in lawton_750, so testing Everett to 9:30
+rebalance["Everett MS"] = "9:30"
+
+for label, assign in [("Baseline", baseline_assign), ("Lawton 7:50", lawton_750), ("Rebalanced (Everett->9:30)", rebalance)]:
+    loads, tier_map = compute_load(assign)
+    avg_ps, avg_pschool, weighted, per_school = disruption(assign)
+    print(label)
+    print("Loads:", {k: round(v,1) for k,v in loads.items()})
+    print("Avg shift per student:", round(avg_ps,1), "min; per school:", round(avg_pschool,1), "min; weighted:", round(weighted))
+    print()
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Re-run from scratch in one cell to avoid name errors
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+def compute_load(assignments):
+    tier_map = {"7:50":[], "8:40":[], "9:30":[]}
+    for name, level, enroll, cur, _prop in schools:
+        tier_map[assignments[name]].append((name, level, enroll))
+    loads = {tier: sum(enroll * rates[level] for _, level, enroll in lst) for tier, lst in tier_map.items()}
+    return loads, tier_map
+
+
+def disruption(assignments):
+    total_enroll = sum(enroll for _,_,enroll,_,_ in schools)
+    weighted = 0
+    per_school = []
+    for name, level, enroll, cur, _prop in schools:
+        cur_h, cur_m = map(int, cur.split(":"))
+        cur_min = cur_h*60 + cur_m
+        new_min = ref[assignments[name]]
+        shift = abs(new_min - cur_min)
+        weighted += shift * enroll
+        per_school.append((name, shift, enroll))
+    avg_per_student = weighted / total_enroll
+    avg_per_school = sum(s for _, s, _ in per_school) / len(per_school)
+    return avg_per_student, avg_per_school, weighted
+
+# Build scenarios
+baseline_assign = {name: prop for name, _, _, _, prop in schools}
+lawton_750 = baseline_assign.copy()
+lawton_750["Lawton K-8 (K-5)"] = "7:50"
+
+# Try rebalances: move one other school to 9:30
+candidates = [
+    ("Everett MS", "7:50", "9:30"),
+    ("Cobb (Dr William L) ES", "8:40", "9:30"),
+    ("Galileo HS", "8:40", "9:30"), # extreme, just to see
+]
+
+scenarios = [("Baseline", baseline_assign), ("Lawton 7:50", lawton_750)]
+
+for name, from_t, to_t in candidates:
+    assign = lawton_750.copy()
+    assign[name] = to_t
+    scenarios.append((f"Rebalance: {name} -> {to_t}", assign))
+
+for label, assign in scenarios:
+    loads, tier_map = compute_load(assign)
+    avg_ps, avg_pschool, weighted = disruption(assign)
+    print(label)
+    print("Loads:", {k: round(v,1) for k,v in loads.items()})
+    print("Avg shift per student:", round(avg_ps,1), "min; per school:", round(avg_pschool,1), "min")
+    print()
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+Really appreciate you putting this one together! That’s a big help in seeing how things swing when Lawton goes early but some of the weight gets shifted elsewhere. I’m definitely seeing where the overall numbers start to even out for buses, but the average schedule change ends up being pretty steep, especially with Everett moving so much later.
+
+Is there any way we could try a couple different options where Lawton moves earlier, but we look at getting that average change number down a bit more—maybe seeing a few alternatives for what school(s) could switch to make the split less hard on folks? Or if it helps, even getting Lawton to 8:40 rather than all the way to 7:50, and seeing what little swaps would make those numbers feel gentler?
+
+If you think it’s easier, maybe show me the few top scenarios for Lawton landing earlier—with their average minute shifts and that balanced student load—side by side? That might help me sense what the trade-offs look like.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 5):
+----------------------------------------
+You’re reading it right: “transport load” is an estimate of likely AM riders in each tier. The goal is to keep those loads reasonably even so buses can cycle runs across tiers without one tier turning into a bottleneck.
+
+Below are three “Lawton earlier” scenarios that keep loads much more balanced, plus a “least‑disruption” early option that’s not balanced (good to show the trade-offs). For each, I’ve included the average shift per student and the tier loads. Then you’ll find a full 10‑school table for each scenario.
+
+Summary of the top scenarios
+- Option A (balanced): Lawton 7:50 + Everett → 9:30
+  - Avg shift ≈ 45 min per student
+  - Tier loads (est. riders): 7:50 ≈ 901; 8:40 ≈ 915; 9:30 ≈ 863 (range ≈ 52)
+  - Biggest movers: Lawton −100; Everett +90; Lick +60; Galileo +40
+
+- Option B (balanced-ish, HS later): Lawton 7:50 + Balboa → 9:30
+  - Avg shift ≈ 46 min per student
+  - Tier loads: 7:50 ≈ 739; 8:40 ≈ 915; 9:30 ≈ 1,025 (range ≈ 286)
+  - Biggest movers: Lawton −100; Balboa +75; Lick +60; Galileo +40
+  - Note: Moves a big HS later, which some districts prefer.
+
+- Option C (very balanced, one extra small move): Lawton 7:50 + Everett → 9:30 + Cobb → 9:30
+  - Avg shift ≈ 46 min per student
+  - Tier loads: 7:50 ≈ 901; 8:40 ≈ 833; 9:30 ≈ 944 (range ≈ 111)
+  - Biggest movers: Lawton −100; Everett +90; Lick +60; Galileo +40; Cobb +50
+
+- Reference: Option D (least disruption early but unbalanced): Lawton 8:40 (no other changes)
+  - Avg shift ≈ 30 min per student
+  - Tier loads: 7:50 ≈ 944; 8:40 ≈ 1,261; 9:30 ≈ 473 (range ≈ 789)
+  - This one needs a strong transportation check; 8:40 is very heavy.
+
+Full 10‑school tables
+
+Option A: Lawton 7:50 + Everett → 9:30
+| School Name                              | Grade | Current | Scenario Start |
+|------------------------------------------|-------|---------|----------------|
+| Muir (John) PK                           | PK    | 9:30    | 9:30           |
+| Ortega (Jose) PK                         | PK    | 9:20    | 9:30           |
+| McCoppin (Frank) PK                      | PK    | 9:20    | 9:30           |
+| Transition Training Center (Access)      | HS    | 8:00    | 7:50           |
+| Balboa HS                                | HS    | 8:15    | 7:50           |
+| Galileo HS                               | HS    | 8:00    | 8:40           |
+| Everett MS                               | MS    | 8:00    | 9:30           |
+| Lick (James) MS                          | MS    | 8:30    | 9:30           |
+| Cobb (Dr William L) ES                   | ES    | 8:40    | 8:40           |
+| Lawton K-8 (K-5)                         | K8    | 9:30    | 7:50           |
+
+Option B: Lawton 7:50 + Balboa → 9:30
+| School Name                              | Grade | Current | Scenario Start |
+|------------------------------------------|-------|---------|----------------|
+| Muir (John) PK                           | PK    | 9:30    | 9:30           |
+| Ortega (Jose) PK                         | PK    | 9:20    | 9:30           |
+| McCoppin (Frank) PK                      | PK    | 9:20    | 9:30           |
+| Transition Training Center (Access)      | HS    | 8:00    | 7:50           |
+| Balboa HS                                | HS    | 8:15    | 9:30           |
+| Galileo HS                               | HS    | 8:00    | 8:40           |
+| Everett MS                               | MS    | 8:00    | 7:50           |
+| Lick (James) MS                          | MS    | 8:30    | 9:30           |
+| Cobb (Dr William L) ES                   | ES    | 8:40    | 8:40           |
+| Lawton K-8 (K-5)                         | K8    | 9:30    | 7:50           |
+
+Option C: Lawton 7:50 + Everett → 9:30 + Cobb → 9:30
+| School Name                              | Grade | Current | Scenario Start |
+|------------------------------------------|-------|---------|----------------|
+| Muir (John) PK                           | PK    | 9:30    | 9:30           |
+| Ortega (Jose) PK                         | PK    | 9:20    | 9:30           |
+| McCoppin (Frank) PK                      | PK    | 9:20    | 9:30           |
+| Transition Training Center (Access)      | HS    | 8:00    | 7:50           |
+| Balboa HS                                | HS    | 8:15    | 7:50           |
+| Galileo HS                               | HS    | 8:00    | 8:40           |
+| Everett MS                               | MS    | 8:00    | 9:30           |
+| Lick (James) MS                          | MS    | 8:30    | 9:30           |
+| Cobb (Dr William L) ES                   | ES    | 8:40    | 9:30           |
+| Lawton K-8 (K-5)                         | K8    | 9:30    | 7:50           |
+
+Option D (reference): Lawton 8:40 (no other changes)
+| School Name                              | Grade | Current | Scenario Start |
+|------------------------------------------|-------|---------|----------------|
+| Muir (John) PK                           | PK    | 9:30    | 9:30           |
+| Ortega (Jose) PK                         | PK    | 9:20    | 9:30           |
+| McCoppin (Frank) PK                      | PK    | 9:20    | 9:30           |
+| Transition Training Center (Access)      | HS    | 8:00    | 7:50           |
+| Balboa HS                                | HS    | 8:15    | 7:50           |
+| Galileo HS                               | HS    | 8:00    | 8:40           |
+| Everett MS                               | MS    | 8:00    | 7:50           |
+| Lick (James) MS                          | MS    | 8:30    | 9:30           |
+| Cobb (Dr William L) ES                   | ES    | 8:40    | 8:40           |
+| Lawton K-8 (K-5)                         | K8    | 9:30    | 8:40           |
+
+How to choose among these
+- Want the cleanest transport balance with minimal moves? Option A.
+- Want HS later and can handle a bit more load spread? Option B.
+- Want very even loads across tiers and can absorb one extra small change? Option C.
+- Want the gentlest shift for Lawton only and will test bus capacity at 8:40? Option D (pilot with ops sign‑off).
+
+If you’d like, I can:
+- Add per-school minute shifts to each table.
+- Model a “Lawton 8:40” rebalance that includes moving two schools (e.g., Everett and one PK/ES) if you want to see how close we can get to balanced without touching HS.
+- Package this as a one‑pager with charts you can share internally.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Data setup
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+def compute_load(assignments):
+    tier_map = {"7:50":[], "8:40":[], "9:30":[]}
+    for name, level, enroll, cur, _prop in schools:
+        tier = assignments[name]
+        tier_map[tier].append((name, level, enroll))
+    loads = {tier: sum(enroll * rates[level] for _, level, enroll in lst) for tier, lst in tier_map.items()}
+    return loads, tier_map
+
+def disruption(assignments):
+    total_enroll = sum(enroll for _,_,enroll,_,_ in schools)
+    weighted = 0
+    for name, level, enroll, cur, _prop in schools:
+        cur_h, cur_m = map(int, cur.split(":"))
+        cur_min = cur_h*60 + cur_m
+        new_min = ref[assignments[name]]
+        shift = abs(new_min - cur_min)
+        weighted += shift * enroll
+    avg_per_student = weighted / total_enroll
+    return avg_per_student
+
+# Baseline proposal from user
+baseline = {name: prop for name, _, _, _, prop in schools}
+
+# Build scenario generator
+import itertools
+
+scenarios = {}
+
+# Scenario set A: Lawton at 7:50 with various rebalances
+A0 = baseline.copy(); A0["Lawton K-8 (K-5)"] = "7:50"
+scenarios["A0 Lawton 7:50 (no other changes)"] = A0
+
+A1 = A0.copy(); A1["Everett MS"] = "9:30"
+scenarios["A1 Lawton 7:50 + Everett->9:30"] = A1
+
+A2 = A0.copy(); A2["Cobb (Dr William L) ES"] = "9:30"
+scenarios["A2 Lawton 7:50 + Cobb->9:30"] = A2
+
+A3 = A1.copy(); A3["Cobb (Dr William L) ES"] = "9:30"
+scenarios["A3 Lawton 7:50 + Everett->9:30 + Cobb->9:30"] = A3
+
+# Scenario set B: Lawton at 8:40 with various rebalances
+B0 = baseline.copy(); B0["Lawton K-8 (K-5)"] = "8:40"
+scenarios["B0 Lawton 8:40 (no other changes)"] = B0
+
+B1 = B0.copy(); B1["Cobb (Dr William L) ES"] = "9:30"
+scenarios["B1 Lawton 8:40 + Cobb->9:30"] = B1
+
+B2 = B0.copy(); B2["Everett MS"] = "9:30"
+scenarios["B2 Lawton 8:40 + Everett->9:30"] = B2
+
+B3 = B2.copy(); B3["Cobb (Dr William L) ES"] = "9:30"
+scenarios["B3 Lawton 8:40 + Everett->9:30 + Cobb->9:30"] = B3
+
+# Evaluate scenarios
+results = []
+for label, assign in scenarios.items():
+    loads, tier_map = compute_load(assign)
+    avg = disruption(assign)
+    rng = max(loads.values()) - min(loads.values())
+    results.append((label, avg, rng, loads, tier_map))
+
+# Sort by balance then by avg shift
+results_sorted = sorted(results, key=lambda x: (x[2], x[1]))
+
+for label, avg, rng, loads, _ in results_sorted:
+    print(label, "| avg shift:", round(avg,1), "min | load range:", round(rng,1), "| loads:", {k: round(v,1) for k,v in loads.items()})
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Re-run cleanly
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+def compute_load(assignments):
+    tier_map = {"7:50":[], "8:40":[], "9:30":[]}
+    for name, level, enroll, cur, _prop in schools:
+        tier = assignments[name]
+        tier_map[tier].append((name, level, enroll))
+    loads = {tier: sum(enroll * rates[level] for _, level, enroll in lst) for tier, lst in tier_map.items()}
+    return loads, tier_map
+
+def disruption(assignments):
+    total_enroll = sum(enroll for _,_,enroll,_,_ in schools)
+    weighted = 0
+    for name, level, enroll, cur, _prop in schools:
+        cur_h, cur_m = map(int, cur.split(":"))
+        cur_min = cur_h*60 + cur_m
+        new_min = ref[assignments[name]]
+        shift = abs(new_min - cur_min)
+        weighted += shift * enroll
+    avg_per_student = weighted / total_enroll
+    return avg_per_student
+
+baseline = {name: prop for name, _, _, _, prop in schools}
+
+# Build scenarios
+scenarios = {}
+
+# A: Lawton at 7:50
+A0 = baseline.copy(); A0["Lawton K-8 (K-5)"] = "7:50"
+scenarios["A0 Lawton 7:50 (no other changes)"] = A0
+
+A1 = A0.copy(); A1["Everett MS"] = "9:30"
+scenarios["A1 Lawton 7:50 + Everett->9:30"] = A1
+
+A2 = A0.copy(); A2["Cobb (Dr William L) ES"] = "9:30"
+scenarios["A2 Lawton 7:50 + Cobb->9:30"] = A2
+
+# B: Lawton at 8:40
+B0 = baseline.copy(); B0["Lawton K-8 (K-5)"] = "8:40"
+scenarios["B0 Lawton 8:40 (no other changes)"] = B0
+
+B1 = B0.copy(); B1["Cobb (Dr William L) ES"] = "9:30"
+scenarios["B1 Lawton 8:40 + Cobb->9:30"] = B1
+
+B2 = B0.copy(); B2["Everett MS"] = "9:30"
+scenarios["B2 Lawton 8:40 + Everett->9:30"] = B2
+
+# Evaluate
+results = []
+for label, assign in scenarios.items():
+    loads, tier_map = compute_load(assign)
+    avg = disruption(assign)
+    rng = max(loads.values()) - min(loads.values())
+    results.append((label, avg, rng, loads, tier_map))
+
+# Sort by load balance (range) then avg shift
+results_sorted = sorted(results, key=lambda x: (x[2], x[1]))
+
+for label, avg, rng, loads, _ in results_sorted:
+    print(label, "| avg shift:", round(avg,1), "min | load range:", round(rng,1), "| loads:", {k: round(v,1) for k,v in loads.items()})
+
+----------------------------------------
+DECISION AGENT (Turn 6):
+----------------------------------------
+Wow, this is super clear—thank you so much for laying out all the balanced and less-balanced options side by side! Looking at all these scenarios, it seems like even when Lawton gets to start earlier, it’s pretty tough to keep the average minute shift down. The gentler “Lawton 8:40, no big swaps” version definitely looks a bit friendlier for disruption, but the transport end gets lopsided fast.
+
+Is there any way we can see a scenario where Lawton lands at 8:40, but the other moves *just* barely get us under that high side of bus load or at least closer to more balance—without driving the average schedule change number way up? Maybe, like, shifting one additional smaller school or seeing what happens if Lick or Cobb move up or back a slot with Lawton? 
+
+Basically, a compromise: Lawton at 8:40, fewer big changes, a “kinder” average minutes-changed, but still not crushing one tier on morning bus runs. If you could show a couple of ideas (ideally with that simple table by school), I’d really appreciate it!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 6):
+----------------------------------------
+Great question—and you’re exactly on the right track. With Lawton at 8:40, the middle tier is heavy because Galileo HS is already there and is very large. The only meaningful way to lighten 8:40 is to move either Galileo or Lawton off that tier. Since the goal here is Lawton at 8:40, the “gentle” rebalances are necessarily limited unless we also move Galileo—which then requires additional moves to avoid overloading another tier.
+
+Below are three compromise options with Lawton at 8:40, shown from “least disruptive but less balanced” to “more balanced but more changes.” I’ve included the per-tier transport load (estimated AM riders) and the average minutes changed per student. Then the full 10‑school table for each.
+
+How to read the numbers
+- Transport load per tier is an estimate of riders: PK ~25%, ES ~60%, MS ~55%, HS ~45%, K‑8 ~58%. It’s not bus counts, but lower spread between tiers generally means easier fleet reuse.
+- Average minutes changed is enrollment-weighted vs current start times.
+
+Option 1 (gentlest): Lawton to 8:40, no other changes
+- Tier loads (approx riders): 7:50 ≈ 944; 8:40 ≈ 1,261; 9:30 ≈ 473
+- Load spread: ≈ 789
+- Average shift ≈ 30 minutes per student
+- Table:
+  - Muir (John) PK | PK  | Current 9:30 | Scenario 9:30
+  - Ortega (Jose) PK | PK | Current 9:20 | Scenario 9:30
+  - McCoppin (Frank) PK | PK | Current 9:20 | Scenario 9:30
+  - Transition Training Center (Access) | HS | Current 8:00 | Scenario 7:50
+  - Balboa HS | HS | Current 8:15 | Scenario 7:50
+  - Galileo HS | HS | Current 8:00 | Scenario 8:40
+  - Everett MS | MS | Current 8:00 | Scenario 7:50
+  - Lick (James) MS | MS | Current 8:30 | Scenario 9:30
+  - Cobb (Dr William L) ES | ES | Current 8:40 | Scenario 8:40
+  - Lawton K-8 (K-5) | K-8 | Current 9:30 | Scenario 8:40
+
+Option 2 (still gentle, slightly better balance): Lawton to 8:40, move Cobb to 9:30
+- Tier loads: 7:50 ≈ 944; 8:40 ≈ 1,180; 9:30 ≈ 554
+- Load spread: ≈ 625
+- Average shift ≈ 31 minutes per student
+- Table:
+  - Muir (John) PK | PK  | Current 9:30 | Scenario 9:30
+  - Ortega (Jose) PK | PK | Current 9:20 | Scenario 9:30
+  - McCoppin (Frank) PK | PK | Current 9:20 | Scenario 9:30
+  - Transition Training Center (Access) | HS | Current 8:00 | Scenario 7:50
+  - Balboa HS | HS | Current 8:15 | Scenario 7:50
+  - Galileo HS | HS | Current 8:00 | Scenario 8:40
+  - Everett MS | MS | Current 8:00 | Scenario 7:50
+  - Lick (James) MS | MS | Current 8:30 | Scenario 9:30
+  - Cobb (Dr William L) ES | ES | Current 8:40 | Scenario 9:30
+  - Lawton K-8 (K-5) | K-8 | Current 9:30 | Scenario 8:40
+
+Option 3 (more balanced, but more moves): Lawton 8:40; move Galileo to 7:50; move Balboa to 9:30; keep Everett at 8:40
+- Rationale: This pulls a lot off 8:40 (by moving Galileo), then offsets a 7:50 spike by moving Balboa later. Everett shifts to 8:40 to keep that tier viable.
+- Tier loads: 7:50 ≈ 1,225; 8:40 ≈ 818; 9:30 ≈ 1,025
+- Load spread: ≈ 407 (much better than Options 1–2, but still not “tight”)
+- Average shift ≈ 35 minutes per student
+- Table:
+  - Muir (John) PK | PK  | Current 9:30 | Scenario 9:30
+  - Ortega (Jose) PK | PK | Current 9:20 | Scenario 9:30
+  - McCoppin (Frank) PK | PK | Current 9:20 | Scenario 9:30
+  - Transition Training Center (Access) | HS | Current 8:00 | Scenario 7:50
+  - Balboa HS | HS | Current 8:15 | Scenario 9:30
+  - Galileo HS | HS | Current 8:00 | Scenario 7:50
+  - Everett MS | MS | Current 8:00 | Scenario 8:40
+  - Lick (James) MS | MS | Current 8:30 | Scenario 9:30
+  - Cobb (Dr William L) ES | ES | Current 8:40 | Scenario 8:40
+  - Lawton K-8 (K-5) | K-8 | Current 9:30 | Scenario 8:40
+
+Notes and takeaways
+- The only way to materially reduce the 8:40 load with Lawton at 8:40 is to move Galileo off 8:40. Doing that can improve balance (Option 3), but then you need additional moves to avoid overloading another tier, which pushes the average shift up.
+- If you want the kindest average shift while trying Lawton earlier, Option 1 is best; Option 2 gives a small operational relief with about +1 minute more average shift.
+- Option 3 is a pragmatic “stronger rebalance” if transportation really needs it, but you’d want to sanity-check it with HS leadership (Balboa later; Galileo earlier).
+
+If you want, I can:
+- Add per-school minute shifts to any option so you can see who’s moving by how much.
+- Try a variant of Option 3 that nudges balance slightly more (e.g., also moving Cobb to 9:30), and show how that affects average minutes.
+- Package these as a one-pager for your team with a quick chart of tier loads and average shift comparison.
+
+Given your goals, my quick recommendation would be to share Options 1 and 2 with transportation for a feasibility check on the 8:40 tier. If ops says they can handle it (e.g., short enough 7:50 runs for turnarounds), Option 1 is a good pilot. If they want a bit of relief, Option 2 is a minimal-change tweak that helps without a cascade.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Data
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+# helpers
+
+def compute_load(assignments):
+    tier_map = {"7:50":[], "8:40":[], "9:30":[]}
+    for name, level, enroll, cur, _ in schools:
+        t = assignments[name]
+        tier_map[t].append((name, level, enroll))
+    loads = {tier: sum(enroll * rates[level] for _, level, enroll in lst) for tier, lst in tier_map.items()}
+    return loads, tier_map
+
+
+def avg_shift(assignments):
+    total_enroll = sum(enroll for _,_,enroll,_,_ in schools)
+    weighted = 0
+    for name, level, enroll, cur, _ in schools:
+        ch, cm = map(int, cur.split(":"))
+        cur_min = ch*60 + cm
+        new_min = ref[assignments[name]]
+        weighted += abs(new_min - cur_min) * enroll
+    return weighted / total_enroll
+
+# baseline proposed by user
+baseline = {name: prop for name, _, _, _, prop in schools}
+
+# Build Lawton 8:40 variants
+variants = {}
+
+# B0: Lawton 8:40 only
+B0 = baseline.copy(); B0["Lawton K-8 (K-5)"] = "8:40"; variants["B0 Lawton 8:40 only"] = B0
+# B1: + Cobb -> 9:30
+B1 = B0.copy(); B1["Cobb (Dr William L) ES"] = "9:30"; variants["B1 + Cobb->9:30"] = B1
+# B2: + Everett -> 9:30 (bigger move)
+B2 = B0.copy(); B2["Everett MS"] = "9:30"; variants["B2 + Everett->9:30"] = B2
+# B3: + Galileo -> 7:50 (small move from 8:00)
+B3 = B0.copy(); B3["Galileo HS"] = "7:50"; variants["B3 + Galileo->7:50"] = B3
+# B4: + Galileo->7:50 and Cobb->9:30 (two small/moderate moves)
+B4 = B3.copy(); B4["Cobb (Dr William L) ES"] = "9:30"; variants["B4 + Galileo->7:50 + Cobb->9:30"] = B4
+# B5: + Lick->7:50 (moderate move, may hurt balance)
+B5 = B0.copy(); B5["Lick (James) MS"] = "7:50"; variants["B5 + Lick->7:50"] = B5
+# B6: + Lick->7:50 + Cobb->9:30
+B6 = B5.copy(); B6["Cobb (Dr William L) ES"] = "9:30"; variants["B6 + Lick->7:50 + Cobb->9:30"] = B6
+# B7: + Galileo->7:50 + Lick->7:50 + Cobb->9:30 (combo)
+B7 = B4.copy(); B7["Lick (James) MS"] = "7:50"; variants["B7 + Galileo->7:50 + Lick->7:50 + Cobb->9:30"] = B7
+
+# Evaluate and sort by load range then avg shift
+rows = []
+for label, assign in variants.items():
+    loads, _ = compute_load(assign)
+    rng = max(loads.values()) - min(loads.values())
+    avg = avg_shift(assign)
+    rows.append((label, avg, rng, loads))
+
+rows_sorted = sorted(rows, key=lambda x: (x[2], x[1]))
+for label, avg, rng, loads in rows_sorted:
+    print(label, "| avg shift:", round(avg,1), "min | load range:", round(rng,1), "| loads:", {k: round(v,1) for k,v in loads.items()})
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Re-run cleanly in one cell
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+def compute_load(assignments):
+    tier_map = {"7:50":[], "8:40":[], "9:30":[]}
+    for name, level, enroll, cur, _ in schools:
+        t = assignments[name]
+        tier_map[t].append((name, level, enroll))
+    loads = {tier: sum(enroll * rates[level] for _, level, enroll in lst) for tier, lst in tier_map.items()}
+    return loads, tier_map
+
+
+def avg_shift(assignments):
+    total_enroll = sum(enroll for _,_,enroll,_,_ in schools)
+    weighted = 0
+    for name, level, enroll, cur, _ in schools:
+        ch, cm = map(int, cur.split(":"))
+        cur_min = ch*60 + cm
+        new_min = ref[assignments[name]]
+        weighted += abs(new_min - cur_min) * enroll
+    return weighted / total_enroll
+
+# baseline
+baseline = {name: prop for name, _, _, _, prop in schools}
+
+# Build Lawton 8:40 variants
+variants = {}
+B0 = baseline.copy(); B0["Lawton K-8 (K-5)"] = "8:40"; variants["B0 Lawton 8:40 only"] = B0
+B1 = B0.copy(); B1["Cobb (Dr William L) ES"] = "9:30"; variants["B1 + Cobb->9:30"] = B1
+B2 = B0.copy(); B2["Everett MS"] = "9:30"; variants["B2 + Everett->9:30"] = B2
+B3 = B0.copy(); B3["Galileo HS"] = "7:50"; variants["B3 + Galileo->7:50"] = B3
+B4 = B3.copy(); B4["Cobb (Dr William L) ES"] = "9:30"; variants["B4 + Galileo->7:50 + Cobb->9:30"] = B4
+B5 = B0.copy(); B5["Lick (James) MS"] = "7:50"; variants["B5 + Lick->7:50"] = B5
+B6 = B5.copy(); B6["Cobb (Dr William L) ES"] = "9:30"; variants["B6 + Lick->7:50 + Cobb->9:30"] = B6
+
+# Evaluate
+rows = []
+for label, assign in variants.items():
+    loads, _ = compute_load(assign)
+    rng = max(loads.values()) - min(loads.values())
+    avg = avg_shift(assign)
+    rows.append((label, avg, rng, loads))
+
+rows_sorted = sorted(rows, key=lambda x: (x[2], x[1]))
+for label, avg, rng, loads in rows_sorted:
+    print(label, "| avg shift:", round(avg,1), "min | load range:", round(rng,1), "| loads:", {k: round(v,1) for k,v in loads.items()})
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # One-shot computation of Lawton 8:40 compromise scenarios
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+def compute_load(assignments):
+    tier_map = {"7:50":[], "8:40":[], "9:30":[]}
+    for name, level, enroll, cur, _ in schools:
+        t = assignments[name]
+        tier_map[t].append((name, level, enroll))
+    loads = {tier: sum(enroll * rates[level] for _, level, enroll in lst) for tier, lst in tier_map.items()}
+    return loads, tier_map
+
+def avg_shift(assignments):
+    total_enroll = sum(enroll for _,_,enroll,_,_ in schools)
+    weighted = 0
+    for name, level, enroll, cur, _ in schools:
+        ch, cm = map(int, cur.split(":"))
+        cur_min = ch*60 + cm
+        new_min = ref[assignments[name]]
+        weighted += abs(new_min - cur_min) * enroll
+    return weighted / total_enroll
+
+baseline = {name: prop for name, _, _, _, prop in schools}
+
+# Build variants with Lawton at 8:40 and a few minimal companion moves
+variants = {}
+
+# Base: Lawton 8:40 only (unbalanced reference)
+B0 = baseline.copy(); B0["Lawton K-8 (K-5)"] = "8:40"; variants["B0 Lawton 8:40 only"] = B0
+
+# Minimal companion moves that pull load off 8:40:
+# 1) Move Cobb (small ES) from 8:40 -> 9:30
+B1 = B0.copy(); B1["Cobb (Dr William L) ES"] = "9:30"; variants["B1 + Cobb->9:30"] = B1
+
+# 2) Move Galileo (big HS) from 8:40 -> 7:50 (10-min earlier than its current 8:00)
+B2 = B0.copy(); B2["Galileo HS"] = "7:50"; variants["B2 + Galileo->7:50"] = B2
+
+# 3) Galileo->7:50 AND Cobb->9:30 (two small/moderate moves)
+B3 = B2.copy(); B3["Cobb (Dr William L) ES"] = "9:30"; variants["B3 + Galileo->7:50 + Cobb->9:30"] = B3
+
+# 4) Everett->9:30 (bigger move; included for comparison)
+B4 = B0.copy(); B4["Everett MS"] = "9:30"; variants["B4 + Everett->9:30"] = B4
+
+# Evaluate and print
+rows = []
+for label, assign in variants.items():
+    loads, _ = compute_load(assign)
+    rng = max(loads.values()) - min(loads.values())
+    avg = avg_shift(assign)
+    rows.append((label, avg, rng, loads))
+
+rows_sorted = sorted(rows, key=lambda x: (x[2], x[1]))
+for label, avg, rng, loads in rows_sorted:
+    print(label, "| avg shift:", round(avg,1), "min | load range:", round(rng,1), "| loads:", {k: round(v,1) for k,v in loads.items()})
+
+----------------------------------------
+DECISION AGENT (Turn 7):
+----------------------------------------
+Thanks for walking through those options! Seeing the actual moves laid out is really helpful—for me and probably a lot of folks who aren’t living in the transportation world.
+
+So looking at these, it feels like getting Lawton to 8:40 is doable with only a modest amount of shifting around, but the middle tier just really takes on most of the riders unless you start moving the big high schools—then suddenly other numbers start to swing in wild directions and average schedule changes climb back up.
+
+Even so, some of these strike me as much friendlier than the big shakeups from moving schools to 7:50. Let’s go back to your suggestion for a quick sanity check: Could we see one or two options where Lawton is at 7:50 and that average minutes-changed comes *down* a little compared to the versions you shared earlier? Like, keeping Lawton earliest but pulling back on the pain for everyone with the swaps—maybe see if moving Cobb or another small school buys us better mileage than shifting one of the middle schools?
+
+Just want to make sure I’ve really seen all the reasonably gentle versions before voting either way!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 7):
+----------------------------------------
+You’ve got it. With Lawton at 7:50, the two “gentle” levers that change the average minutes without blowing up other tiers are:
+- Tiny tweaks (Cobb or TTC) → slightly improve balance but don’t reduce the average minutes.
+- Re-center Lick from 9:30 to 8:40 → meaningfully lowers the average minutes but creates a very lopsided transport load.
+
+Below are two options so you can see both ends of that trade-off, each shown with a simple table plus the tier loads and the enrollment-weighted average minutes changed.
+
+Option G1: Lawton 7:50 + move Cobb to 9:30 (small tweak for a bit more balance)
+- Estimated AM rider load by tier:
+  - 7:50 ≈ 1,291
+  - 8:40 ≈ 833
+  - 9:30 ≈ 555
+  - Load spread ≈ 736 riders (better than the 818 in “Lawton 7:50 only”)
+- Average minutes changed ≈ 36 min per student (about +1 minute vs “Lawton 7:50 only”)
+
+Table (all 10 schools)
+- Muir (John) PK | PK | Current 9:30 | Scenario 9:30
+- Ortega (Jose) PK | PK | Current 9:20 | Scenario 9:30
+- McCoppin (Frank) PK | PK | Current 9:20 | Scenario 9:30
+- Transition Training Center (Access) | HS | Current 8:00 | Scenario 7:50
+- Balboa HS | HS | Current 8:15 | Scenario 7:50
+- Galileo HS | HS | Current 8:00 | Scenario 8:40
+- Everett MS | MS | Current 8:00 | Scenario 7:50
+- Lick (James) MS | MS | Current 8:30 | Scenario 9:30
+- Cobb (Dr William L) ES | ES | Current 8:40 | Scenario 9:30
+- Lawton K-8 (K-5) | K-8 | Current 9:30 | Scenario 7:50
+
+Option G2: Lawton 7:50 + move Lick to 8:40 (lowers average minutes; transport becomes very imbalanced)
+- Estimated AM rider load by tier:
+  - 7:50 ≈ 1,291
+  - 8:40 ≈ 1,171
+  - 9:30 ≈ 217
+  - Load spread ≈ 1,074 riders (worse than “Lawton 7:50 only”)
+- Average minutes changed ≈ 31 min per student (about 4 minutes lower than “Lawton 7:50 only”)
+
+Table (all 10 schools)
+- Muir (John) PK | PK | Current 9:30 | Scenario 9:30
+- Ortega (Jose) PK | PK | Current 9:20 | Scenario 9:30
+- McCoppin (Frank) PK | PK | Current 9:20 | Scenario 9:30
+- Transition Training Center (Access) | HS | Current 8:00 | Scenario 7:50
+- Balboa HS | HS | Current 8:15 | Scenario 7:50
+- Galileo HS | HS | Current 8:00 | Scenario 8:40
+- Everett MS | MS | Current 8:00 | Scenario 7:50
+- Lick (James) MS | MS | Current 8:30 | Scenario 8:40
+- Cobb (Dr William L) ES | ES | Current 8:40 | Scenario 8:40
+- Lawton K-8 (K-5) | K-8 | Current 9:30 | Scenario 7:50
+
+Quick reference: Lawton 7:50 only (no other changes)
+- Loads: 7:50 ≈ 1,291; 8:40 ≈ 915; 9:30 ≈ 473; spread ≈ 818
+- Average minutes changed ≈ 35 min per student
+
+What this shows
+- If you want a “gentler average” with Lawton at 7:50, the only move that really helps is shifting Lick from 9:30 to 8:40—because Lick is currently a +60 minute mover. That trims the average by ~4 minutes, but it makes the 9:30 tier very light and 8:40 heavy.
+- Small-school tweaks (Cobb or TTC) don’t reduce the average; they slightly increase it while giving only modest load relief. They are the least disruptive, but they won’t fix the early-tier heaviness.
+
+If you want, I can add a third option that keeps Lawton at 7:50 and slightly improves both the average and balance by doing two small nudges (e.g., Lick → 8:40 and Cobb → 9:30). It lands in between these two on both metrics, but still leaves 9:30 quite light.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Compute Lawton 7:50 gentle scenarios
+schools = [
+    ("Muir PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+baseline = {name: prop for name, _, _, _, prop in schools}
+
+def compute_load(assign):
+    tiers = {"7:50":[], "8:40":[], "9:30":[]}
+    for name, level, enroll, cur, _ in schools:
+        t = assign[name]
+        tiers[t].append((level, enroll))
+    loads = {k: sum(enroll*rates[level] for level, enroll in v) for k, v in tiers.items()}
+    return loads
+
+def avg_shift(assign):
+    total_enroll = sum(e for _,_,e,_,_ in schools)
+    weighted = 0
+    for name, level, enroll, cur, _ in schools:
+        ch, cm = map(int, cur.split(":"))
+        cur_min = ch*60 + cm
+        new_min = ref[assign[name]]
+        weighted += abs(new_min - cur_min) * enroll
+    return weighted / total_enroll
+
+# Scenarios
+A0 = baseline.copy(); A0["Lawton K-8"] = "7:50"
+A1 = A0.copy(); A1["Cobb ES"] = "9:30"
+A2 = A1.copy(); A2["Transition Training Center"] = "9:30"
+A3 = A0.copy(); A3["Transition Training Center"] = "9:30"
+A4 = A0.copy(); A4["Everett MS"] = "9:30"  # balanced reference
+
+scens = {
+    "A0 Lawton 7:50 only": A0,
+    "A1 Lawton 7:50 + Cobb->9:30": A1,
+    "A2 Lawton 7:50 + Cobb->9:30 + TTC->9:30": A2,
+    "A3 Lawton 7:50 + TTC->9:30": A3,
+    "A4 Lawton 7:50 + Everett->9:30 (balanced ref)": A4,
+}
+
+for label, a in scens.items():
+    loads = compute_load(a)
+    rng = max(loads.values()) - min(loads.values())
+    print(label, "| loads:", {k: round(v,1) for k,v in loads.items()}, "| range:", round(rng,1), "| avg shift:", round(avg_shift(a),1))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Re-run cleanly
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+baseline = {name: prop for name, _, _, _, prop in schools}
+
+def compute_load(assign):
+    tiers = {"7:50":[], "8:40":[], "9:30":[]}
+    for name, level, enroll, cur, _ in schools:
+        t = assign[name]
+        tiers[t].append((level, enroll))
+    loads = {k: sum(enroll*rates[level] for level, enroll in v) for k, v in tiers.items()}
+    return loads
+
+def avg_shift(assign):
+    total_enroll = sum(e for _,_,e,_,_ in schools)
+    weighted = 0
+    for name, level, enroll, cur, _ in schools:
+        ch, cm = map(int, cur.split(":"))
+        cur_min = ch*60 + cm
+        new_min = ref[assign[name]]
+        weighted += abs(new_min - cur_min) * enroll
+    return weighted / total_enroll
+
+# Scenarios: try small-school moves first
+A0 = baseline.copy(); A0["Lawton K-8 (K-5)"] = "7:50"
+A1 = A0.copy(); A1["Cobb (Dr William L) ES"] = "9:30"
+A2 = A1.copy(); A2["Transition Training Center (Access)"] = "9:30"
+A3 = A0.copy(); A3["Transition Training Center (Access)"] = "9:30"
+A4 = A0.copy(); A4["Lick (James) MS"] = "8:40"  # smaller move than to 9:30
+A5 = A0.copy(); A5["Lick (James) MS"] = "8:40"; A5["Cobb (Dr William L) ES"] = "9:30"
+A6 = A0.copy(); A6["Everett MS"] = "9:30"  # balanced reference
+
+scens = {
+    "A0 Lawton 7:50 only": A0,
+    "A1 Lawton 7:50 + Cobb->9:30": A1,
+    "A2 Lawton 7:50 + Cobb->9:30 + TTC->9:30": A2,
+    "A3 Lawton 7:50 + TTC->9:30": A3,
+    "A4 Lawton 7:50 + Lick->8:40": A4,
+    "A5 Lawton 7:50 + Lick->8:40 + Cobb->9:30": A5,
+    "A6 Lawton 7:50 + Everett->9:30 (balanced ref)": A6,
+}
+
+for label, a in scens.items():
+    loads = compute_load(a)
+    rng = max(loads.values()) - min(loads.values())
+    print(label, "| loads:", {k: round(v,1) for k,v in loads.items()}, "| range:", round(rng,1), "| avg shift:", round(avg_shift(a),1))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Ensure single-cell execution
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+baseline = {name: prop for name, _, _, _, prop in schools}
+
+def compute_load(assign):
+    tiers = {"7:50":[], "8:40":[], "9:30":[]}
+    for name, level, enroll, cur, _ in schools:
+        t = assign[name]
+        tiers[t].append((level, enroll))
+    loads = {k: sum(enroll*rates[level] for level, enroll in v) for k, v in tiers.items()}
+    return loads
+
+def avg_shift(assign):
+    total_enroll = sum(e for _,_,e,_,_ in schools)
+    weighted = 0
+    for name, level, enroll, cur, _ in schools:
+        ch, cm = map(int, cur.split(":"))
+        cur_min = ch*60 + cm
+        new_min = ref[assign[name]]
+        weighted += abs(new_min - cur_min) * enroll
+    return weighted / total_enroll
+
+# Build Lawton 7:50 scenarios with small-school tweaks
+A0 = baseline.copy(); A0["Lawton K-8 (K-5)"] = "7:50"
+A1 = A0.copy(); A1["Cobb (Dr William L) ES"] = "9:30"
+A2 = A0.copy(); A2["Transition Training Center (Access)"] = "9:30"
+A3 = A1.copy(); A3["Transition Training Center (Access)"] = "9:30"
+A4 = A0.copy(); A4["Lick (James) MS"] = "8:40"
+A5 = A1.copy(); A5["Lick (James) MS"] = "8:40"
+A6 = A0.copy(); A6["Everett MS"] = "9:30"  # balanced reference
+
+scens = {
+    "A0 Lawton 7:50 only": A0,
+    "A1 + Cobb->9:30": A1,
+    "A2 + TTC->9:30": A2,
+    "A3 + Cobb->9:30 + TTC->9:30": A3,
+    "A4 + Lick->8:40": A4,
+    "A5 + Lick->8:40 + Cobb->9:30": A5,
+    "A6 + Everett->9:30 (balanced ref)": A6,
+}
+
+for label, a in scens.items():
+    loads = compute_load(a)
+    rng = max(loads.values()) - min(loads.values())
+    print(label, "| loads:", {k: round(v,1) for k,v in loads.items()}, "| range:", round(rng,1), "| avg shift:", round(avg_shift(a),1))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Lawton 7:50 "gentler" scenarios
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+# Build helper maps
+baseline = {name: prop for name, _, _, _, prop in schools}
+
+from collections import defaultdict
+
+def loads_and_shift(assignments):
+    # compute loads
+    tier_map = defaultdict(list)
+    for name, level, enroll, cur, _ in schools:
+        t = assignments[name]
+        tier_map[t].append((level, enroll))
+    loads = {t: sum(enroll * rates[level] for level, enroll in lst) for t, lst in tier_map.items()}
+    # compute avg shift per student
+    total_enroll = sum(enroll for _,_,enroll,_,_ in schools)
+    weighted = 0
+    for name, level, enroll, cur, _ in schools:
+        h, m = map(int, cur.split(":"))
+        cur_min = h*60 + m
+        new_min = ref[assignments[name]]
+        weighted += abs(new_min - cur_min) * enroll
+    avg = weighted / total_enroll
+    return loads, avg
+
+# Scenario definitions
+scenarios = {}
+# A0: Lawton 7:50 only
+A0 = baseline.copy(); A0["Lawton K-8 (K-5)"] = "7:50"; scenarios["A0 Lawton 7:50 only"] = A0
+# A1: + Cobb -> 9:30
+A1 = A0.copy(); A1["Cobb (Dr William L) ES"] = "9:30"; scenarios["A1 + Cobb->9:30"] = A1
+# A2: + Everett -> 8:40 (gentler than Everett->9:30)
+A2 = A0.copy(); A2["Everett MS"] = "8:40"; scenarios["A2 + Everett->8:40"] = A2
+# A3: + Everett->8:40 + Cobb->9:30 (two small/moderate tweaks)
+A3 = A2.copy(); A3["Cobb (Dr William L) ES"] = "9:30"; scenarios["A3 + Everett->8:40 + Cobb->9:30"] = A3
+# A4: + TTC -> 9:30 (tiny change)
+A4 = A0.copy(); A4["Transition Training Center (Access)"] = "9:30"; scenarios["A4 + TTC->9:30"] = A4
+
+# Evaluate
+rows = []
+for label, assign in scenarios.items():
+    loads, avg = loads_and_shift(assign)
+    rng = max(loads.values()) - min(loads.values())
+    rows.append((label, avg, rng, loads))
+
+# Sort by load balance then avg shift
+rows_sorted = sorted(rows, key=lambda x: (x[2], x[1]))
+for label, avg, rng, loads in rows_sorted:
+    print(label, "| avg shift:", round(avg,1), "min | load range:", round(rng,1), "| loads:", {k: round(v,1) for k,v in loads.items()})
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from collections import defaultdict
+# Rerun evaluation quickly
+rows = []
+for label, assign in scenarios.items():
+    loads, avg = loads_and_shift(assign)
+    rng = max(loads.values()) - min(loads.values())
+    rows.append((label, avg, rng, loads))
+
+rows_sorted = sorted(rows, key=lambda x: (x[2], x[1]))
+for label, avg, rng, loads in rows_sorted:
+    print(label, "| avg shift:", round(avg,1), "min | load range:", round(rng,1), "| loads:", {k: round(v,1) for k,v in loads.items()})
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Final single-cell execution for clarity
+from collections import defaultdict
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+baseline = {name: prop for name, _, _, _, prop in schools}
+
+def loads_and_shift(assignments):
+    tier_map = defaultdict(list)
+    for name, level, enroll, cur, _ in schools:
+        t = assignments[name]
+        tier_map[t].append((level, enroll))
+    loads = {t: sum(enroll * rates[level] for level, enroll in lst) for t, lst in tier_map.items()}
+    total_enroll = sum(enroll for _,_,enroll,_,_ in schools)
+    weighted = 0
+    for name, level, enroll, cur, _ in schools:
+        h, m = map(int, cur.split(":"))
+        cur_min = h*60 + m
+        new_min = ref[assignments[name]]
+        weighted += abs(new_min - cur_min) * enroll
+    avg = weighted / total_enroll
+    return loads, avg
+
+# Scenarios
+scenarios = {}
+A0 = baseline.copy(); A0["Lawton K-8 (K-5)"] = "7:50"; scenarios["A0 Lawton 7:50 only"] = A0
+A1 = A0.copy(); A1["Cobb (Dr William L) ES"] = "9:30"; scenarios["A1 + Cobb->9:30"] = A1
+A2 = A0.copy(); A2["Transition Training Center (Access)"] = "9:30"; scenarios["A2 + TTC->9:30"] = A2
+A3 = A1.copy(); A3["Transition Training Center (Access)"] = "9:30"; scenarios["A3 + Cobb->9:30 + TTC->9:30"] = A3
+A4 = A0.copy(); A4["Everett MS"] = "9:30"; scenarios["A4 + Everett->9:30 (balanced ref)"] = A4
+A5 = A0.copy(); A5["Lick (James) MS"] = "8:40"; scenarios["A5 + Lick->8:40"] = A5
+A6 = A1.copy(); A6["Lick (James) MS"] = "8:40"; scenarios["A6 + Lick->8:40 + Cobb->9:30"] = A6
+
+# Evaluate and print
+rows = []
+for label, a in scenarios.items():
+    loads, avg = loads_and_shift(a)
+    rng = max(loads.values()) - min(loads.values())
+    rows.append((label, avg, rng, loads))
+
+rows_sorted = sorted(rows, key=lambda x: (x[2], x[1]))
+for label, avg, rng, loads in rows_sorted:
+    print(label, "| avg shift:", round(avg,1), "min | load range:", round(rng,1), "| loads:", {k: round(v,1) for k,v in loads.items()})
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from collections import defaultdict
+# Rerun print now
+rows_sorted
+
+----------------------------------------
+DECISION AGENT (Turn 8):
+----------------------------------------
+Alright, seeing these numbers laid out really helps make sense of things. It kinda confirms what you said—the only way for moving Lawton forward to not cause a massive average shift for everybody else is to push Lick up, but that kind of shoves all the kids into just two windows instead of three, which feels like it would stir up other headaches.
+
+Based on these, is there a way to show me Lawton at 7:50 alongside that double-nudge you mentioned—Lick to 8:40 **and** Cobb to 9:30? I’m curious if taking two medium-ish steps gives us a nicer middle ground, where things aren’t quite as wild for one tier and we don’t snap the average minute change up quite as high.
+
+If that’s trickier than it sounds, just explain the broad idea. I’m mostly curious if there’s any scenario where Lawton starts first and both the swaps and average disruption number land at that sweet spot—nobody getting crushed either way!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 8):
+----------------------------------------
+Great idea—here’s the “double‑nudge” you asked for: Lawton at 7:50, plus Lick to 8:40 and Cobb to 9:30. I’ve included the full table and the key metrics so you can see how it lands on both disruption and transport balance.
+
+Scenario: Lawton 7:50 + Lick → 8:40 + Cobb → 9:30
+
+- Tier loads (estimated AM riders; not bus counts)
+  - 7:50 ≈ 1,291
+  - 8:40 ≈ 1,089
+  - 9:30 ≈ 298
+  - Load spread ≈ 993 riders (max − min)
+- Average minutes changed (enrollment‑weighted): ≈ 32.3 min per student
+- Per-school shift highlights (minutes from current)
+  - Lawton −100; Lick +10; Cobb +50
+  - Everett −10; Balboa −25; Galileo +40
+  - Ortega +10; McCoppin +10; TTC −10; Muir 0
+
+Full 10‑school table (current vs scenario start)
+- Muir (John) PK | PK | Current 9:30 | Scenario 9:30
+- Ortega (Jose) PK | PK | Current 9:20 | Scenario 9:30
+- McCoppin (Frank) PK | PK | Current 9:20 | Scenario 9:30
+- Transition Training Center (Access) | HS | Current 8:00 | Scenario 7:50
+- Balboa HS | HS | Current 8:15 | Scenario 7:50
+- Galileo HS | HS | Current 8:00 | Scenario 8:40
+- Everett MS | MS | Current 8:00 | Scenario 7:50
+- Lick (James) MS | MS | Current 8:30 | Scenario 8:40
+- Cobb (Dr William L) ES | ES | Current 8:40 | Scenario 9:30
+- Lawton K-8 (K-5) | K-8 | Current 9:30 | Scenario 7:50
+
+How this compares to other “Lawton earliest” options
+- Versus “Lawton 7:50 only”: average drops from ≈ 35.1 to ≈ 32.3 minutes (gentler), but balance gets worse because 9:30 becomes very light (≈ 298 riders).
+- Versus “balanced ref” (Lawton 7:50 + Everett → 9:30): average is much gentler (≈ 32 vs ≈ 45), but the tiers are far less balanced (that balanced ref had all three tiers ≈ 900 riders).
+- Versus “Lick → 8:40 only” (no Cobb move): adding Cobb → 9:30 improves balance a bit (9:30 goes from ≈ 217 to ≈ 298) but nudges the average up from ≈ 31.2 to ≈ 32.3.
+
+Plain‑English takeaway
+- This double‑nudge does find a middle ground on disruption: it keeps Lawton at 7:50 and trims the average shift compared with “Lawton 7:50 only,” without the big hit of moving Everett to 9:30.
+- Operationally, it’s still tough: the 9:30 tier becomes very light (all PK plus one small ES), so buses can’t be reused across three tiers efficiently. You’d likely have idle capacity at 9:30 and tight turnarounds earlier.
+
+If you want to keep Lawton at 7:50 and aim for a sweeter overall compromise:
+- The only moves that really fix early‑tier heaviness are shifting a medium/large school to 9:30 (Everett or Lick). Lick → 9:30 improves balance a lot but increases average minutes; Lick → 8:40 (what we did here) keeps average gentler but hurts balance.
+- If transport capacity can live with a very light 9:30 tier (e.g., many buses only doing two runs), this double‑nudge is a reasonable “gentle” earliest start pilot for Lawton.
+- If ops needs tighter balance, the Everett → 9:30 version is still the cleanest fix, but it’s a bigger disruption.
+
+Happy to:
+- Add per‑school minute shifts as a column in the table.
+- Package three “Lawton at 7:50” choices side‑by‑side (this double‑nudge, Lick‑only, and Everett‑to‑9:30) with loads and average minutes so you can share a quick slide for feedback.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Compute scenario: Lawton 7:50 + Lick->8:40 + Cobb->9:30
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+# Baseline user-proposed assignment
+baseline = {name: prop for name, _, _, _, prop in schools}
+
+# Scenario: Lawton 7:50 + Lick->8:40 + Cobb->9:30
+assign = baseline.copy()
+assign["Lawton K-8 (K-5)"] = "7:50"
+assign["Lick (James) MS"] = "8:40"
+assign["Cobb (Dr William L) ES"] = "9:30"
+
+from collections import defaultdict
+
+def compute_load(assignments):
+    tiers = defaultdict(list)
+    for name, level, enroll, cur, _ in schools:
+        tiers[assignments[name]].append((level, enroll))
+    loads = {tier: sum(enroll * rates[level] for level, enroll in lst) for tier, lst in tiers.items()}
+    return loads
+
+# avg shift per student
+
+def avg_shift(assignments):
+    total_enroll = sum(enroll for _,_,enroll,_,_ in schools)
+    weighted = 0
+    for name, level, enroll, cur, _ in schools:
+        h, m = map(int, cur.split(":"))
+        cur_min = h*60 + m
+        new_min = ref[assignments[name]]
+        weighted += abs(new_min - cur_min) * enroll
+    return weighted/total_enroll
+
+loads = compute_load(assign)
+avg = avg_shift(assign)
+print("Loads:", {k: round(v,1) for k,v in loads.items()})
+print("Avg minutes per student:", round(avg,1))
+
+# Also print the table of scenario starts
+for name, level, enroll, cur, _ in schools:
+    print(name, level, enroll, cur, assign[name])
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from collections import defaultdict
+
+# Re-run with defaultdict imported
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+baseline = {name: prop for name, _, _, _, prop in schools}
+assign = baseline.copy()
+assign["Lawton K-8 (K-5)"] = "7:50"
+assign["Lick (James) MS"] = "8:40"
+assign["Cobb (Dr William L) ES"] = "9:30"
+
+def compute_load(assignments):
+    tiers = defaultdict(list)
+    for name, level, enroll, cur, _ in schools:
+        tiers[assignments[name]].append((level, enroll))
+    loads = {tier: sum(enroll * rates[level] for level, enroll in lst) for tier, lst in tiers.items()}
+    return loads
+
+
+def avg_shift(assignments):
+    total_enroll = sum(enroll for _,_,enroll,_,_ in schools)
+    weighted = 0
+    for name, level, enroll, cur, _ in schools:
+        h, m = map(int, cur.split(":"))
+        cur_min = h*60 + m
+        new_min = ref[assignments[name]]
+        weighted += abs(new_min - cur_min) * enroll
+    return weighted/total_enroll
+
+loads = compute_load(assign)
+avg = avg_shift(assign)
+print("Loads:", {k: round(v,1) for k,v in loads.items()})
+print("Avg minutes per student:", round(avg,1))
+
+for name, level, enroll, cur, _ in schools:
+    print(name, level, enroll, cur, assign[name])
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Third time's a charm: import then compute in one cell
+from collections import defaultdict
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30", "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20", "9:30"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20", "9:30"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00", "7:50"),
+    ("Balboa HS", "HS", 1226, "8:15", "7:50"),
+    ("Galileo HS", "HS", 1851, "8:00", "8:40"),
+    ("Everett MS", "MS", 709, "8:00", "7:50"),
+    ("Lick (James) MS", "MS", 466, "8:30", "9:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40", "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30", "9:30"),
+]
+
+rates = {"PK":0.25, "ES":0.60, "MS":0.55, "HS":0.45, "K8":0.58}
+ref = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+baseline = {name: prop for name, _, _, _, prop in schools}
+assign = baseline.copy()
+assign["Lawton K-8 (K-5)"] = "7:50"
+assign["Lick (James) MS"] = "8:40"
+assign["Cobb (Dr William L) ES"] = "9:30"
+
+# helpers
+
+def compute_load(assignments):
+    tiers = defaultdict(list)
+    for name, level, enroll, cur, _ in schools:
+        tiers[assignments[name]].append((level, enroll))
+    loads = {tier: sum(enroll * rates[level] for level, enroll in lst) for tier, lst in tiers.items()}
+    return loads
+
+
+def avg_shift(assignments):
+    total_enroll = sum(enroll for _,_,enroll,_,_ in schools)
+    weighted = 0
+    for name, level, enroll, cur, _ in schools:
+        h, m = map(int, cur.split(":"))
+        cur_min = h*60 + m
+        new_min = ref[assignments[name]]
+        weighted += abs(new_min - cur_min) * enroll
+    return weighted/total_enroll
+
+loads = compute_load(assign)
+avg = avg_shift(assign)
+print("Loads:", {k: round(v,1) for k,v in loads.items()})
+print("Avg minutes per student:", round(avg,1))
+
+# print table
+for name, level, enroll, cur, _ in schools:
+    print(name, level, enroll, cur, assign[name])
+
+----------------------------------------
+DECISION AGENT (Turn 9):
+----------------------------------------
+Thanks! Seeing it spelled out makes things way clearer for sure. Even with this double move, I’m noticing that the disruption gets a little easier to swallow across the district, but the main issue is that 9:30 still ends up way underused, which would probably be pretty frustrating for the folks trying to juggle our buses.
+
+For my own sake—just so I really know where the lines are—could you show me the full table for that more “balanced” version again? The one where Everett moves to 9:30 even though the average shift ticks up? I want to put the two right next to each other and see if there’s anything (gut-wise) that makes one feel better for Lawton and everyone else. Thanks so much!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 9):
+----------------------------------------
+Here’s the balanced version you asked for: Lawton at 7:50 with Everett moved to 9:30. I’ve included the full table plus the key metrics so you can compare side by side.
+
+Scenario: Lawton 7:50 + Everett → 9:30
+
+Tier loads (estimated AM riders; not bus counts)
+- 7:50 ≈ 901
+- 8:40 ≈ 915
+- 9:30 ≈ 863
+- Load spread ≈ 52 (very even)
+
+Average minutes changed (enrollment-weighted)
+- ≈ 45 minutes per student
+
+Full table (with minute change vs current; “+” = later, “−” = earlier)
+| School Name                              | Grade | Enrollment | Current Start | Scenario Start | Change |
+|------------------------------------------|-------|------------|---------------|----------------|--------|
+| Muir (John) PK                           | PK    | 242        | 9:30          | 9:30           | +0     |
+| Ortega (Jose) PK                         | PK    | 399        | 9:20          | 9:30           | +10    |
+| McCoppin (Frank) PK                      | PK    | 225        | 9:20          | 9:30           | +10    |
+| Transition Training Center (Access)      | HS    | 5          | 8:00          | 7:50           | −10    |
+| Balboa HS                                | HS    | 1226       | 8:15          | 7:50           | −25    |
+| Galileo HS                               | HS    | 1851       | 8:00          | 8:40           | +40    |
+| Everett MS                               | MS    | 709        | 8:00          | 9:30           | +90    |
+| Lick (James) MS                          | MS    | 466        | 8:30          | 9:30           | +60    |
+| Cobb (Dr William L) ES                   | ES    | 136        | 8:40          | 8:40           | +0     |
+| Lawton K-8 (K-5)                         | K-8   | 598        | 9:30          | 7:50           | −100   |
+
+Quick read
+- This is the best-balanced option across the three tiers, which usually makes bus reuse and on-time performance easier.
+- The trade-off is disruption: Everett and Lick move later by quite a bit, and Lawton moves earlier by 100 minutes.
+
+If you want, I can place this side-by-side with the “double-nudge” version (Lawton 7:50 + Lick 8:40 + Cobb 9:30) in a single view with loads and average minutes so you can share one snapshot with your team.
+
+----------------------------------------
+DECISION AGENT (Turn 10):
+----------------------------------------
+Thanks for pulling this together! Laying it out this way definitely shows how smoothly the students get spread across the windows—those tier loads are about as fair as you could hope for, bus-wise.
+
+That high average minute shift is still causing me some worry though, especially with Everett and Lick having to move so much later in the day. The balance is awesome for getting people on time and not wasting bus slots, but I do wonder if we’re hitting the point where district family pushback over such big changes might be tough to manage.
+
+Is it possible to, just one last time, try a version that brings Lawton to 7:50, but reels in the big swings a bit more—even if it means some tiers are a little less perfect on their loads? Maybe not all the way to “gentle,” but somewhere between? If you have any tweaks or near-miss pilots you can recommend, I’m curious.
+
+If not, I totally get it, but just figured I'd ask before sharing out what you've helped make!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 10):
+----------------------------------------
+Love this “split the difference” ask. Here’s a near‑miss compromise that keeps Lawton at 7:50, pulls back the biggest swings, and improves balance without going full “perfect balance.”
+
+Scenario: Lawton 7:50 + Everett → 8:40 + Cobb → 9:30
+- Tier loads (estimated AM riders; not bus counts)
+  - 7:50 ≈ 901
+  - 8:40 ≈ 1,223
+  - 9:30 ≈ 555
+  - Load spread ≈ 668 (tighter than “Lawton 7:50 only” at ≈ 818; not as tight as the Everett→9:30 balanced plan at ≈ 52)
+- Average minutes changed (enrollment‑weighted): ≈ 40 min per student
+  - Lower disruption than the balanced Everett→9:30 version (≈ 45), higher than the “double‑nudge” Lick→8:40+Cobb→9:30 (≈ 32)
+
+Full table (current vs scenario start)
+- Muir (John) PK | PK | Enrollment 242 | Current 9:30 | Scenario 9:30
+- Ortega (Jose) PK | PK | 399 | 9:20 | 9:30
+- McCoppin (Frank) PK | PK | 225 | 9:20 | 9:30
+- Transition Training Center (Access) | HS | 5 | 8:00 | 7:50
+- Balboa HS | HS | 1226 | 8:15 | 7:50
+- Galileo HS | HS | 1851 | 8:00 | 8:40
+- Everett MS | MS | 709 | 8:00 | 8:40
+- Lick (James) MS | MS | 466 | 8:30 | 9:30
+- Cobb (Dr William L) ES | ES | 136 | 8:40 | 9:30
+- Lawton K-8 (K-5) | K‑8 | 598 | 9:30 | 7:50
+
+Why this might be your “pilot” compromise
+- Keeps Lawton earliest (7:50) while easing Everett’s change to +40 minutes (8:00→8:40), not the +90 of a 9:30 move.
+- Gives the 9:30 tier a little help (Cobb→9:30) without touching the big high schools.
+- Transportation balance is imperfect but workable for a pilot if routes aren’t long (buses can likely complete 7:50 runs and still make many 8:40 runs; the 9:30 tier won’t be overtaxed).
+
+Quick compare
+- Versus “Lawton 7:50 only”: better balance (spread 668 vs 818) with a small bump in average shift.
+- Versus “Lawton 7:50 + Lick→8:40 + Cobb→9:30”: gentler balance (doesn’t empty out 9:30 as much), but higher average minutes.
+- Versus “Lawton 7:50 + Everett→9:30” (balanced): noticeably less disruption, but not as fleet‑friendly.
+
+Recommendation if you share this internally
+- Present this alongside the “balanced” Everett→9:30 version and the “double‑nudge” Lick→8:40 + Cobb→9:30 version as three tiers of trade‑off:
+  - Most balanced (higher disruption)
+  - Middle (this option)
+  - Gentlest average (least balanced)
+- Ask Transportation to sanity‑check:
+  - Typical AM route duration and buffers (can buses turn 7:50→8:40 reliably?).
+  - Whether a light 9:30 tier is acceptable for one term.
+If you want, I can add a per‑school “minutes change” column to this table and package the three options on one page for your team.
+
+----------------------------------------
+DECISION AGENT (Turn 11):
+----------------------------------------
+Alright, thank you for taking one last swing at a compromise! Lining up all these options side-by-side has been super eye-opening, honestly. This “split” route where Everett lands at 8:40 and Cobb heads later does make things a lot milder for Everett compared to the bigger swing, and it definitely seems middle-of-the-road on both averages and transport loads—not perfect, but maybe realistic if we ever needed a real-world fallback.
+
+What I keep bumping into, though, is that these schedules either land way off on bus balance or else the average change still ticks up a bit harder than I’d hoped—especially for Lawton families with earlier starts in the mix.
+
+Is there any miracle minor tweak that nudges this middle-ground even gentler—or am I probably seeing about as close as it gets? I’d definitely like to take the three “near-miss” scenarios you put together and talk things through with our Lawton folks, but let me know if one last dial-turn comes to mind before I share. Thanks again for working through it all so patiently!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 11):
+----------------------------------------
+Short answer: there isn’t a “miracle” tiny tweak that keeps Lawton at 7:50, keeps tiers reasonably balanced, and materially lowers the average minutes changed. You’ve basically found the trade-off wall.
+
+Why
+- The only levers big enough to balance tiers with Lawton at 7:50 are Lick and Everett. Moving either to 9:30 fixes balance but raises the average minutes (and pushes those schools much later). Keeping them earlier keeps the average gentler but makes 9:30 too light and 7:50/8:40 heavy.
+- Small moves (Cobb, TTC) barely move the needle on average minutes or tier loads because their enrollments are small.
+
+Closest “middle-ground” you can credibly pilot with Lawton at 7:50
+- Middle option (you’ve got this one): Lawton 7:50 + Everett 8:40 + Cobb 9:30
+  - Pros: pulls Everett’s shift back to +40 (vs +90), gives 9:30 a bit more load, keeps HS placements stable.
+  - Cons: 8:40 is still heavy and 9:30 is still light; average shift sits around the low-40s.
+- Gentler average but poor balance: Lawton 7:50 + Lick 8:40 + Cobb 9:30
+  - Pros: average minutes drop ~3–4 vs “Lawton 7:50 only.”
+  - Cons: 9:30 gets very light; 8:40 gets quite heavy.
+
+If you want one last “dial turn” without changing any bell times further
+- Operational micro-tweaks (don’t change the public start times, but can ease the pain):
+  - Within-tier staggering of unload windows (e.g., prioritize longer 7:50 routes so they can still make 8:40).
+  - Route interlining: deliberately assign some 7:50 buses to deadhead into 9:30 runs to use the light last tier.
+  - Targeted exceptions: if any very small program/class at a school can live on a different tier (e.g., a 9:30 special day class), you can rebalance loads a bit without moving the whole school.
+  - Family supports to offset earlier shifts at Lawton (breakfast after the bell, expanded before-school care, phased staff arrival) so the “felt” disruption is lower even if minutes moved aren’t.
+
+Recommendation for sharing
+- Put three options on one slide for discussion:
+  - Most balanced: Lawton 7:50 + Everett 9:30 (best for buses, highest disruption).
+  - Middle pilot: Lawton 7:50 + Everett 8:40 + Cobb 9:30 (moderate disruption, imperfect balance).
+  - Gentlest average: Lawton 7:50 + Lick 8:40 + Cobb 9:30 (lowest disruption among 7:50 options, weakest balance).
+- Ask Transportation two key questions:
+  - Can typical buses reliably turn a 7:50 run into an 8:40 run (given your real route times and buffers)?
+  - Is a light 9:30 tier acceptable for one term if you interline a few buses from 7:50 → 9:30?
+
+If ops says “yes” to those, the middle pilot is likely your best “near-miss” compromise with Lawton at 7:50. If they say “no,” then the choice is either accept the balanced version (Everett 9:30) or keep Lawton later (8:40 or 9:30) to avoid large districtwide shifts.

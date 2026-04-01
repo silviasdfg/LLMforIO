@@ -1,0 +1,833 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hello! I’m a teacher at Galileo HS, and I'm involved in a district-wide effort to update our school start times here in San Francisco. We have 10 schools across elementary, middle, high, pre-k, K-8, and a special program, each currently starting at different times.
+
+Our main goal is to settle on standardized start times – 7:50 AM, 8:40 AM, or 9:30 AM for every school in the district. We need to do this while considering two important things: making sure transportation costs don’t increase too much, which we think is closely related to how many students start at the same time, and also minimizing disruption at each school – so thinking about how much later or earlier each school will need to shift from their current schedule on average.
+
+Here’s the info I have about our schools:
+- Muir (John) PK: 242 students, current start 9:30 AM
+- Ortega (Jose) PK: 399 students, current start 9:20 AM
+- McCoppin (Frank) PK: 225 students, current start 9:20 AM
+- Transition Training Center (Access), HS: 5 students, current start 8:00 AM
+- Balboa HS: 1226 students, current start 8:15 AM
+- Galileo HS: 1851 students, current start 8:00 AM
+- Everett MS: 709 students, current start 8:00 AM
+- Lick (James) MS: 466 students, current start 8:30 AM
+- Cobb (Dr William L) ES: 136 students, current start 8:40 AM
+- Lawton K-8 (K-5): 598 students, current start 9:30 AM
+
+Could you help find the schedule that works best across the district based on these objectives?
+Let me know if you need more information from me, I want to make sure we get something that makes sense for teachers, students, and families.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Great project. I modeled the problem with two objectives:
+- Transportation proxy: keep the number of students starting at the same time as flat as possible (modeled as sum of squares of slot loads; lower is better).
+- Disruption: minimize total shift from current schedules (student-weighted minutes shifted; lower is better), plus quick reads of average shift per school and max shift at any school.
+
+Key data and conversions
+- Target slots: 7:50, 8:40, 9:30 (minutes after midnight: 470, 520, 570).
+- Total students across the 10 sites: 5,857.
+
+Results: three strong options
+
+1) Minimize disruption (each school to the closest target time; tie broken to help balance)
+- Start times
+  - 7:50: Galileo HS, Everett MS, Transition Training Center (Access)
+  - 8:40: Balboa HS, Lick MS, Cobb ES
+  - 9:30: Muir PK, Ortega PK, McCoppin PK, Lawton K-8 (K-5)
+- Students per slot: 2,565 / 1,828 / 1,464
+- Transport proxy (sum of squares): 12,064,105
+- Peak simultaneous students: 2,565 (43.8% of district)
+- Average shift per student: 11.5 minutes
+- Average shift per school (unweighted): 8.5 minutes
+- Largest single-school shift: 25 minutes (Balboa)
+Notes: This is the least disruptive plan. Peak at 7:50 is relatively high.
+
+2) Minimize transportation concentration (loads ~equal)
+- Start times
+  - 7:50: Galileo HS, Cobb ES, Transition Training Center (Access)
+  - 8:40: Balboa HS, Everett MS
+  - 9:30: Lawton K-8 (K-5), Lick MS, Ortega PK, McCoppin PK, Muir PK
+- Students per slot: 1,992 / 1,935 / 1,930
+- Transport proxy: 11,437,189 (lowest)
+- Peak simultaneous students: 1,992 (34.0% of district)
+- Average shift per student: 20.3 minutes
+- Average shift per school: 21.5 minutes
+- Largest single-school shift: 60 minutes (Lick)
+Notes: Best for transportation; meaningfully more disruptive (especially Lick moving to 9:30).
+
+3) Balanced compromise (good flattening with modest added disruption)
+- Start times
+  - 7:50: Galileo HS, Transition Training Center (Access)
+  - 8:40: Balboa HS, Everett MS, Lick MS, Cobb ES
+  - 9:30: Muir PK, Ortega PK, McCoppin PK, Lawton K-8 (K-5)
+- Students per slot: 1,856 / 2,537 / 1,464
+- Transport proxy: 12,024,401 (better than the least-disruptive plan)
+- Peak simultaneous students: 2,537 (43.3% of district)
+- Average shift per student: 15.1 minutes
+- Average shift per school: 11.5 minutes
+- Largest single-school shift: 40 minutes (Everett)
+Notes: This is the least disruptive plan with a strategic tweak: moving Everett from 7:50 to 8:40 to reduce the early peak, and keeping Lick/Cobb at 8:40. It meaningfully improves the transport metric over the purely disruption-minimizing option, with moderate added disruption.
+
+Summary and recommendation
+- If your top priority is minimal disruption to current schedules: choose Option 1.
+- If your top priority is transportation efficiency (flattening peaks): choose Option 2.
+- If you want a single, balanced plan: Option 3 is a strong compromise that keeps average shifts modest while improving transportation over Option 1.
+
+Assumptions I used
+- Transportation cost correlates with the square of students starting at the same time (a typical convex-proxy for fleet/driver peaks).
+- Disruption is measured as total student-minutes shifted from current times (plus I tracked average per school and the max school shift).
+- No extra constraints by level (e.g., “all HS must start at 8:40 or later”)—I can incorporate those if desired.
+
+Would you like me to:
+- Re-run with a different weighting between transport vs. disruption (e.g., 70/30)?
+- Add constraints (e.g., all high schools at 8:40 or later; PKs no earlier than 8:40)?
+- Include a cap on the number of students allowed in any slot (a hard peak limit)?
+- Present a parent- and staff-facing summary for communication?
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir PK", 242, "9:30"),
+    ("Ortega PK", 399, "9:20"),
+    ("McCoppin PK", 225, "9:20"),
+    ("Transition Training Center HS", 5, "8:00"),
+    ("Balboa HS", 1226, "8:15"),
+    ("Galileo HS", 1851, "8:00"),
+    ("Everett MS", 709, "8:00"),
+    ("Lick MS", 466, "8:30"),
+    ("Cobb ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", 598, "9:30"),
+]
+
+# helper to convert time string to minutes from midnight
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+options = {"7:50": to_min("7:50"), "8:40": to_min("8:40"), "9:30": to_min("9:30")}
+cur_times = [to_min(t) for _,_,t in schools]
+weights = [n for _, n, _ in schools]
+
+# enumerate all assignments
+best_records = []
+
+assignments = list(product(list(options.keys()), repeat=len(schools)))
+
+# metrics: 
+#  - transport cost proxy: sum of (students at time)^2 (convex load penalty)
+#  - shift cost: sum over schools of students * |new - current| (minutes)
+#  - max simultaneous students
+
+for ass in assignments:
+    # compute student counts per slot
+    slot_counts = {t: 0 for t in options}
+    shift_cost = 0
+    for i, slot in enumerate(ass):
+        slot_counts[slot] += weights[i]
+        shift_cost += weights[i] * abs(options[slot] - cur_times[i])
+    # transport convex cost
+    trans_cost = sum(c*c for c in slot_counts.values())
+    max_load = max(slot_counts.values())
+    # record
+    best_records.append({
+        'assign': ass,
+        'trans_cost': trans_cost,
+        'shift_cost': shift_cost,
+        'max_load': max_load,
+        'slot_counts': slot_counts,
+    })
+
+len(best_records)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+schools = [
+    ("Muir PK", 242, to_min("9:30")),
+    ("Ortega PK", 399, to_min("9:20")),
+    ("McCoppin PK", 225, to_min("9:20")),
+    ("Transition Training Center HS", 5, to_min("8:00")),
+    ("Balboa HS", 1226, to_min("8:15")),
+    ("Galileo HS", 1851, to_min("8:00")),
+    ("Everett MS", 709, to_min("8:00")),
+    ("Lick MS", 466, to_min("8:30")),
+    ("Cobb ES", 136, to_min("8:40")),
+    ("Lawton K-8 (K-5)", 598, to_min("9:30")),
+]
+
+options = {"7:50": to_min("7:50"), "8:40": to_min("8:40"), "9:30": to_min("9:30")}
+cur_times = [t for _,_,t in schools]
+weights = [n for _, n, _ in schools]
+
+best_records = []
+assignments = list(product(list(options.keys()), repeat=len(schools)))
+
+for ass in assignments:
+    slot_counts = {t: 0 for t in options}
+    shift_cost = 0
+    for i, slot in enumerate(ass):
+        slot_counts[slot] += weights[i]
+        shift_cost += weights[i] * abs(options[slot] - cur_times[i])
+    trans_cost = sum(c*c for c in slot_counts.values())
+    max_load = max(slot_counts.values())
+    best_records.append({
+        'assign': ass,
+        'trans_cost': trans_cost,
+        'shift_cost': shift_cost,
+        'max_load': max_load,
+        'slot_counts': slot_counts,
+    })
+
+len(best_records)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: print(len(best_records))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+schools = [
+    ("Muir PK", 242, to_min("9:30")),
+    ("Ortega PK", 399, to_min("9:20")),
+    ("McCoppin PK", 225, to_min("9:20")),
+    ("Transition Training Center HS", 5, to_min("8:00")),
+    ("Balboa HS", 1226, to_min("8:15")),
+    ("Galileo HS", 1851, to_min("8:00")),
+    ("Everett MS", 709, to_min("8:00")),
+    ("Lick MS", 466, to_min("8:30")),
+    ("Cobb ES", 136, to_min("8:40")),
+    ("Lawton K-8 (K-5)", 598, to_min("9:30")),
+]
+
+options = {"7:50": to_min("7:50"), "8:40": to_min("8:40"), "9:30": to_min("9:30")}
+cur_times = [t for _,_,t in schools]
+weights = [n for _, n, _ in schools]
+
+best_records = []
+assignments = product(list(options.keys()), repeat=len(schools))
+
+for ass in assignments:
+    slot_counts = {t: 0 for t in options}
+    shift_cost = 0
+    for i, slot in enumerate(ass):
+        slot_counts[slot] += weights[i]
+        shift_cost += weights[i] * abs(options[slot] - cur_times[i])
+    trans_cost = sum(c*c for c in slot_counts.values())
+    max_load = max(slot_counts.values())
+    best_records.append({
+        'assign': ass,
+        'trans_cost': trans_cost,
+        'shift_cost': shift_cost,
+        'max_load': max_load,
+        'slot_counts': slot_counts,
+    })
+
+print(len(best_records))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+def to_str(m):
+    h = m//60
+    mi = m%60
+    return f"{h:02d}:{mi:02d}"
+
+schools = [
+    ("Muir PK", 242, to_min("9:30")),
+    ("Ortega PK", 399, to_min("9:20")),
+    ("McCoppin PK", 225, to_min("9:20")),
+    ("Transition Training Center HS", 5, to_min("8:00")),
+    ("Balboa HS", 1226, to_min("8:15")),
+    ("Galileo HS", 1851, to_min("8:00")),
+    ("Everett MS", 709, to_min("8:00")),
+    ("Lick MS", 466, to_min("8:30")),
+    ("Cobb ES", 136, to_min("8:40")),
+    ("Lawton K-8 (K-5)", 598, to_min("9:30")),
+]
+
+options = {"7:50": to_min("7:50"), "8:40": to_min("8:40"), "9:30": to_min("9:30")}
+opt_keys = list(options.keys())
+cur_times = [t for _,_,t in schools]
+weights = [n for _, n, _ in schools]
+
+total_students = sum(weights)
+
+best_records = []
+assignments = product(opt_keys, repeat=len(schools))
+
+for ass in assignments:
+    counts = {t: 0 for t in options}
+    shift_cost = 0
+    for i, slot in enumerate(ass):
+        counts[slot] += weights[i]
+        shift_cost += weights[i] * abs(options[slot] - cur_times[i])
+    trans_cost = sum(c*c for c in counts.values())
+    max_load = max(counts.values())
+    best_records.append({
+        'assign': ass,
+        'trans_cost': trans_cost,
+        'shift_cost': shift_cost,
+        'max_load': max_load,
+        'counts': counts,
+    })
+
+# find best by shift only
+best_shift = min(best_records, key=lambda r: (r['shift_cost'], r['trans_cost']))
+# find best by trans only
+best_trans = min(best_records, key=lambda r: (r['trans_cost'], r['shift_cost']))
+
+print('Total students', total_students)
+print('Best shift cost', best_shift['shift_cost'], 'trans', best_shift['trans_cost'], 'counts', best_shift['counts'])
+print('Best trans cost', best_trans['trans_cost'], 'shift', best_trans['shift_cost'], 'counts', best_trans['counts'])
+
+# compute pareto frontier
+pareto = []
+for r in best_records:
+    dominated = False
+    for q in best_records:
+        if (q['trans_cost'] <= r['trans_cost'] and q['shift_cost'] <= r['shift_cost']) and (q['trans_cost'] < r['trans_cost'] or q['shift_cost'] < r['shift_cost']):
+            dominated = True
+            break
+    if not dominated:
+        pareto.append(r)
+print('Pareto points', len(pareto))
+# summarize range
+print('trans_cost range', min(r['trans_cost'] for r in pareto), '-', max(r['trans_cost'] for r in pareto))
+print('shift_cost range', min(r['shift_cost'] for r in pareto), '-', max(r['shift_cost'] for r in pareto))
+
+# pick a balanced solution by normalizing and minimizing sum of z-scores
+min_t = min(r['trans_cost'] for r in best_records)
+max_t = max(r['trans_cost'] for r in best_records)
+min_s = min(r['shift_cost'] for r in best_records)
+max_s = max(r['shift_cost'] for r in best_records)
+
+def norm(v, lo, hi):
+    return (v - lo) / (hi - lo) if hi>lo else 0
+
+balanced = min(best_records, key=lambda r: norm(r['trans_cost'], min_t, max_t) + norm(r['shift_cost'], min_s, max_s))
+print('Balanced trans', balanced['trans_cost'], 'shift', balanced['shift_cost'], 'counts', balanced['counts'])
+
+# function to pretty print an assignment
+
+def pretty(r):
+    mapping = {}
+    for i, slot in enumerate(r['assign']):
+        mapping[schools[i][0]] = slot
+    return mapping
+
+print('Best shift mapping:', pretty(best_shift))
+print('Best trans mapping:', pretty(best_trans))
+print('Balanced mapping:', pretty(balanced))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+schools = [
+    ("Muir PK", 242, to_min("9:30")),
+    ("Ortega PK", 399, to_min("9:20")),
+    ("McCoppin PK", 225, to_min("9:20")),
+    ("Transition Training Center HS", 5, to_min("8:00")),
+    ("Balboa HS", 1226, to_min("8:15")),
+    ("Galileo HS", 1851, to_min("8:00")),
+    ("Everett MS", 709, to_min("8:00")),
+    ("Lick MS", 466, to_min("8:30")),
+    ("Cobb ES", 136, to_min("8:40")),
+    ("Lawton K-8 (K-5)", 598, to_min("9:30")),
+]
+
+options = {"7:50": to_min("7:50"), "8:40": to_min("8:40"), "9:30": to_min("9:30")}
+opt_keys = list(options.keys())
+cur_times = [t for _,_,t in schools]
+weights = [n for _, n, _ in schools]
+
+def eval_all():
+    best_records = []
+    assignments = product(opt_keys, repeat=len(schools))
+    for ass in assignments:
+        counts = {t: 0 for t in options}
+        shift_cost = 0
+        for i, slot in enumerate(ass):
+            counts[slot] += weights[i]
+            shift_cost += weights[i] * abs(options[slot] - cur_times[i])
+        trans_cost = sum(c*c for c in counts.values())
+        max_load = max(counts.values())
+        best_records.append({
+            'assign': ass,
+            'trans_cost': trans_cost,
+            'shift_cost': shift_cost,
+            'max_load': max_load,
+            'counts': counts,
+        })
+    return best_records
+
+best_records = eval_all()
+
+min_t = min(r['trans_cost'] for r in best_records)
+max_t = max(r['trans_cost'] for r in best_records)
+min_s = min(r['shift_cost'] for r in best_records)
+max_s = max(r['shift_cost'] for r in best_records)
+
+def norm(v, lo, hi):
+    return (v - lo) / (hi - lo) if hi>lo else 0
+
+# best by each objective
+best_shift = min(best_records, key=lambda r: (r['shift_cost'], r['trans_cost']))
+best_trans = min(best_records, key=lambda r: (r['trans_cost'], r['shift_cost']))
+
+# pareto frontier
+pareto = []
+for r in best_records:
+    dominated = False
+    for q in best_records:
+        if (q['trans_cost'] <= r['trans_cost'] and q['shift_cost'] <= r['shift_cost']) and (q['trans_cost'] < r['trans_cost'] or q['shift_cost'] < r['shift_cost']):
+            dominated = True
+            break
+    if not dominated:
+        pareto.append(r)
+
+balanced = min(best_records, key=lambda r: norm(r['trans_cost'], min_t, max_t) + norm(r['shift_cost'], min_s, max_s))
+
+# format helpers
+
+def pretty(r):
+    mapping = {}
+    for i, slot in enumerate(r['assign']):
+        mapping[schools[i][0]] = slot
+    return mapping
+
+print('Total students', sum(weights))
+print('Best shift cost', best_shift['shift_cost'], 'trans', best_shift['trans_cost'], 'counts', best_shift['counts'])
+print('Best trans cost', best_trans['trans_cost'], 'shift', best_trans['shift_cost'], 'counts', best_trans['counts'])
+print('Pareto points', len(pareto))
+print('Balanced trans', balanced['trans_cost'], 'shift', balanced['shift_cost'], 'counts', balanced['counts'])
+print('Best shift mapping:', pretty(best_shift))
+print('Best trans mapping:', pretty(best_trans))
+print('Balanced mapping:', pretty(balanced))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+schools = [
+    ("Muir PK", 242, to_min("9:30")),
+    ("Ortega PK", 399, to_min("9:20")),
+    ("McCoppin PK", 225, to_min("9:20")),
+    ("Transition Training Center HS", 5, to_min("8:00")),
+    ("Balboa HS", 1226, to_min("8:15")),
+    ("Galileo HS", 1851, to_min("8:00")),
+    ("Everett MS", 709, to_min("8:00")),
+    ("Lick MS", 466, to_min("8:30")),
+    ("Cobb ES", 136, to_min("8:40")),
+    ("Lawton K-8 (K-5)", 598, to_min("9:30")),
+]
+
+options = {"7:50": to_min("7:50"), "8:40": to_min("8:40"), "9:30": to_min("9:30")}
+opt_keys = list(options.keys())
+cur_times = [t for _,_,t in schools]
+weights = [n for _, n, _ in schools]
+
+def eval_all():
+    best_records = []
+    for ass in product(opt_keys, repeat=len(schools)):
+        counts = {t: 0 for t in options}
+        shift_cost = 0
+        for i, slot in enumerate(ass):
+            counts[slot] += weights[i]
+            shift_cost += weights[i] * abs(options[slot] - cur_times[i])
+        trans_cost = sum(c*c for c in counts.values())
+        max_load = max(counts.values())
+        best_records.append({
+            'assign': ass,
+            'trans_cost': trans_cost,
+            'shift_cost': shift_cost,
+            'max_load': max_load,
+            'counts': counts,
+        })
+    return best_records
+
+best_records = eval_all()
+
+min_t = min(r['trans_cost'] for r in best_records)
+max_t = max(r['trans_cost'] for r in best_records)
+min_s = min(r['shift_cost'] for r in best_records)
+max_s = max(r['shift_cost'] for r in best_records)
+
+def norm(v, lo, hi):
+    return (v - lo) / (hi - lo) if hi>lo else 0
+
+best_shift = min(best_records, key=lambda r: (r['shift_cost'], r['trans_cost']))
+best_trans = min(best_records, key=lambda r: (r['trans_cost'], r['shift_cost']))
+
+pareto = []
+for r in best_records:
+    dominated = False
+    for q in best_records:
+        if (q['trans_cost'] <= r['trans_cost'] and q['shift_cost'] <= r['shift_cost']) and (q['trans_cost'] < r['trans_cost'] or q['shift_cost'] < r['shift_cost']):
+            dominated = True
+            break
+    if not dominated:
+        pareto.append(r)
+
+balanced = min(best_records, key=lambda r: norm(r['trans_cost'], min_t, max_t) + norm(r['shift_cost'], min_s, max_s))
+
+
+def pretty(r):
+    mapping = {}
+    for i, slot in enumerate(r['assign']):
+        mapping[schools[i][0]] = slot
+    return mapping
+
+print('Total students', sum(weights))
+print('Best shift cost', best_shift['shift_cost'], 'trans', best_shift['trans_cost'], 'counts', best_shift['counts'])
+print('Best trans cost', best_trans['trans_cost'], 'shift', best_trans['shift_cost'], 'counts', best_trans['counts'])
+print('Pareto points', len(pareto))
+print('Balanced trans', balanced['trans_cost'], 'shift', balanced['shift_cost'], 'counts', balanced['counts'])
+print('Best shift mapping:', pretty(best_shift))
+print('Best trans mapping:', pretty(best_trans))
+print('Balanced mapping:', pretty(balanced))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+schools = [
+    ("Muir (John) PK", 242, to_min("9:30")),
+    ("Ortega (Jose) PK", 399, to_min("9:20")),
+    ("McCoppin (Frank) PK", 225, to_min("9:20")),
+    ("Transition Training Center (Access), HS", 5, to_min("8:00")),
+    ("Balboa HS", 1226, to_min("8:15")),
+    ("Galileo HS", 1851, to_min("8:00")),
+    ("Everett MS", 709, to_min("8:00")),
+    ("Lick (James) MS", 466, to_min("8:30")),
+    ("Cobb (Dr William L) ES", 136, to_min("8:40")),
+    ("Lawton K-8 (K-5)", 598, to_min("9:30")),
+]
+
+option_keys = ["7:50", "8:40", "9:30"]
+options = {k: to_min(k) for k in option_keys}
+cur_times = [t for _,_,t in schools]
+weights = [n for _, n, _ in schools]
+num_schools = len(schools)
+TOTAL = sum(weights)
+
+# Evaluate an assignment tuple -> metrics
+
+def eval_assignment(ass):
+    # ass is a tuple of option key strings for each school
+    counts = {k: 0 for k in option_keys}
+    shift_weighted = 0
+    shift_unweighted = 0
+    max_school_shift = 0
+    for i, slot in enumerate(ass):
+        counts[slot] += weights[i]
+        diff = abs(options[slot] - cur_times[i])
+        shift_weighted += weights[i] * diff
+        shift_unweighted += diff
+        if diff > max_school_shift:
+            max_school_shift = diff
+    trans_cost = sum(c*c for c in counts.values())
+    max_load = max(counts.values())
+    return counts, trans_cost, shift_weighted, shift_unweighted/num_schools, max_load, max_school_shift
+
+# First pass: find extremes and best by single objectives
+best_shift = None
+best_shift_metrics = None
+best_trans = None
+best_trans_metrics = None
+
+min_t = float('inf')
+max_t = 0
+min_s = float('inf')
+max_s = 0
+
+for ass in product(option_keys, repeat=num_schools):
+    counts, tcost, sw, su_avg, max_load, max_school_shift = eval_assignment(ass)
+    # update min/max for normalization
+    if tcost < min_t: min_t = tcost
+    if tcost > max_t: max_t = tcost
+    if sw < min_s: min_s = sw
+    if sw > max_s: max_s = sw
+    # best by shift (tie-breaker by trans cost)
+    if best_shift is None or (sw < best_shift_metrics[2] or (sw == best_shift_metrics[2] and tcost < best_shift_metrics[1])):
+        best_shift = ass
+        best_shift_metrics = (counts, tcost, sw, su_avg, max_load, max_school_shift)
+    # best by transport (tie-breaker by shift)
+    if best_trans is None or (tcost < best_trans_metrics[1] or (tcost == best_trans_metrics[1] and sw < best_trans_metrics[2])):
+        best_trans = ass
+        best_trans_metrics = (counts, tcost, sw, su_avg, max_load, max_school_shift)
+
+# Second pass: balanced solution using normalized sum
+
+def norm(v, lo, hi):
+    return (v - lo) / (hi - lo) if hi>lo else 0.0
+
+best_bal = None
+best_bal_metrics = None
+best_bal_score = float('inf')
+
+for ass in product(option_keys, repeat=num_schools):
+    counts, tcost, sw, su_avg, max_load, max_school_shift = eval_assignment(ass)
+    score = norm(tcost, min_t, max_t) + norm(sw, min_s, max_s)
+    if score < best_bal_score:
+        best_bal_score = score
+        best_bal = ass
+        best_bal_metrics = (counts, tcost, sw, su_avg, max_load, max_school_shift)
+
+# Helper to pretty print schedules
+
+def print_solution(name, ass, metrics):
+    counts, tcost, sw, su_avg, max_load, max_school_shift = metrics
+    print(f"== {name} ==")
+    print("Start time assignment:")
+    for i, slot in enumerate(ass):
+        print(f"- {schools[i][0]} -> {slot}")
+    print(f"Students per slot: {counts}")
+    print(f"Transport proxy (sum of squares): {tcost}")
+    print(f"Max simultaneous students: {max_load} of {TOTAL} ({max_load/TOTAL:.1%})")
+    print(f"Avg shift per student: {sw/TOTAL:.2f} minutes")
+    print(f"Avg shift per school (unweighted): {su_avg:.2f} minutes")
+    print(f"Largest single-school shift: {max_school_shift} minutes")
+    print()
+
+print(f"Total students: {TOTAL}")
+print_solution("Minimize disruption (shift)", best_shift, best_shift_metrics)
+print_solution("Minimize transport concentration", best_trans, best_trans_metrics)
+print_solution("Balanced (equal weight)", best_bal, best_bal_metrics)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+def to_min(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+schools = [
+    ("Muir (John) PK", 242, to_min("9:30")),
+    ("Ortega (Jose) PK", 399, to_min("9:20")),
+    ("McCoppin (Frank) PK", 225, to_min("9:20")),
+    ("Transition Training Center (Access), HS", 5, to_min("8:00")),
+    ("Balboa HS", 1226, to_min("8:15")),
+    ("Galileo HS", 1851, to_min("8:00")),
+    ("Everett MS", 709, to_min("8:00")),
+    ("Lick (James) MS", 466, to_min("8:30")),
+    ("Cobb (Dr William L) ES", 136, to_min("8:40")),
+    ("Lawton K-8 (K-5)", 598, to_min("9:30")),
+]
+
+option_keys = ["07:50", "08:40", "09:30"]
+options = {k: to_min(k) for k in option_keys}
+cur_times = [t for _,_,t in schools]
+weights = [n for _, n, _ in schools]
+num_schools = len(schools)
+TOTAL = sum(weights)
+
+# Evaluate an assignment tuple -> metrics
+
+def eval_assignment(ass):
+    counts = {k: 0 for k in option_keys}
+    shift_weighted = 0
+    shift_unweighted = 0
+    max_school_shift = 0
+    for i, slot in enumerate(ass):
+        counts[slot] += weights[i]
+        diff = abs(options[slot] - cur_times[i])
+        shift_weighted += weights[i] * diff
+        shift_unweighted += diff
+        if diff > max_school_shift:
+            max_school_shift = diff
+    trans_cost = sum(c*c for c in counts.values())
+    max_load = max(counts.values())
+    return counts, trans_cost, shift_weighted, shift_unweighted/num_schools, max_load, max_school_shift
+
+# First pass
+best_shift = None
+best_shift_metrics = None
+best_trans = None
+best_trans_metrics = None
+
+min_t = float('inf')
+max_t = 0
+min_s = float('inf')
+max_s = 0
+
+for ass in product(option_keys, repeat=num_schools):
+    counts, tcost, sw, su_avg, max_load, max_school_shift = eval_assignment(ass)
+    if tcost < min_t: min_t = tcost
+    if tcost > max_t: max_t = tcost
+    if sw < min_s: min_s = sw
+    if sw > max_s: max_s = sw
+    if best_shift is None or (sw < best_shift_metrics[2] or (sw == best_shift_metrics[2] and tcost < best_shift_metrics[1])):
+        best_shift = ass
+        best_shift_metrics = (counts, tcost, sw, su_avg, max_load, max_school_shift)
+    if best_trans is None or (tcost < best_trans_metrics[1] or (tcost == best_trans_metrics[1] and sw < best_trans_metrics[2])):
+        best_trans = ass
+        best_trans_metrics = (counts, tcost, sw, su_avg, max_load, max_school_shift)
+
+# Balanced
+
+def norm(v, lo, hi):
+    return (v - lo) / (hi - lo) if hi>lo else 0.0
+
+best_bal = None
+best_bal_metrics = None
+best_bal_score = float('inf')
+
+for ass in product(option_keys, repeat=num_schools):
+    counts, tcost, sw, su_avg, max_load, max_school_shift = eval_assignment(ass)
+    score = norm(tcost, min_t, max_t) + norm(sw, min_s, max_s)
+    if score < best_bal_score:
+        best_bal_score = score
+        best_bal = ass
+        best_bal_metrics = (counts, tcost, sw, su_avg, max_load, max_school_shift)
+
+# Helper
+
+def print_solution(name, ass, metrics):
+    counts, tcost, sw, su_avg, max_load, max_school_shift = metrics
+    print(f"== {name} ==")
+    print("Start time assignment:")
+    for i, slot in enumerate(ass):
+        print(f"- {schools[i][0]} -> {slot}")
+    print(f"Students per slot: {counts}")
+    print(f"Transport proxy (sum of squares): {tcost}")
+    print(f"Max simultaneous students: {max_load} of {TOTAL} ({max_load/TOTAL:.1%})")
+    print(f"Avg shift per student: {sw/TOTAL:.2f} minutes")
+    print(f"Avg shift per school (unweighted): {su_avg:.2f} minutes")
+    print(f"Largest single-school shift: {max_school_shift} minutes")
+    print()
+
+print(f"Total students: {TOTAL}")
+print_solution("Minimize disruption (shift)", best_shift, best_shift_metrics)
+print_solution("Minimize transport concentration", best_trans, best_trans_metrics)
+print_solution("Balanced (equal weight)", best_bal, best_bal_metrics)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+# Helpers
+
+def to_min(t: str) -> int:
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+def min_to_str(m: int) -> str:
+    h = m // 60
+    mi = m % 60
+    return f"{h:02d}:{mi:02d}"
+
+# Data
+schools = [
+    ("Muir (John) PK", 242, to_min("9:30")),
+    ("Ortega (Jose) PK", 399, to_min("9:20")),
+    ("McCoppin (Frank) PK", 225, to_min("9:20")),
+    ("Transition Training Center (Access), HS", 5, to_min("8:00")),
+    ("Balboa HS", 1226, to_min("8:15")),
+    ("Galileo HS", 1851, to_min("8:00")),
+    ("Everett MS", 709, to_min("8:00")),
+    ("Lick (James) MS", 466, to_min("8:30")),
+    ("Cobb (Dr William L) ES", 136, to_min("8:40")),
+    ("Lawton K-8 (K-5)", 598, to_min("9:30")),
+]
+
+option_keys = ["7:50", "8:40", "9:30"]
+options = {k: to_min(k) for k in option_keys}
+num_schools = len(schools)
+weights = [n for _, n, _ in schools]
+TOTAL = sum(weights)
+
+# Evaluate assignment -> metrics
+
+def eval_assignment(assign):
+    counts = {k: 0 for k in option_keys}
+    shift_weighted = 0  # total student-minutes shifted
+    shift_unweighted_sum = 0  # sum of per-school minutes shifted
+    max_school_shift = 0
+    for i, slot in enumerate(assign):
+        counts[slot] += weights[i]
+        diff = abs(options[slot] - schools[i][2])
+        shift_weighted += weights[i] * diff
+        shift_unweighted_sum += diff
+        if diff > max_school_shift:
+            max_school_shift = diff
+    trans_cost = sum(c*c for c in counts.values())  # convex penalty for peak loads
+    max_load = max(counts.values())
+    return counts, trans_cost, shift_weighted, (shift_unweighted_sum/num_schools), max_load, max_school_shift
+
+# Scan all assignments once to get ranges and best-by-each objective
+min_t = float('inf'); max_t = 0
+min_s = float('inf'); max_s = 0
+best_shift = None; best_shift_metrics = None
+best_trans = None; best_trans_metrics = None
+
+for ass in product(option_keys, repeat=num_schools):
+    metrics = eval_assignment(ass)
+    counts, tcost, sw, su_avg, max_load, max_school_shift = metrics
+    if tcost < min_t: min_t = tcost
+    if tcost > max_t: max_t = tcost
+    if sw < min_s: min_s = sw
+    if sw > max_s: max_s = sw
+    # best shift (tie-break by transport)
+    if best_shift is None or (sw < best_shift_metrics[2] or (sw == best_shift_metrics[2] and tcost < best_shift_metrics[1])):
+        best_shift = ass
+        best_shift_metrics = metrics
+    # best transport (tie-break by shift)
+    if best_trans is None or (tcost < best_trans_metrics[1] or (tcost == best_trans_metrics[1] and sw < best_trans_metrics[2])):
+        best_trans = ass
+        best_trans_metrics = metrics
+
+# Balanced solution using normalized sum (equal weight)
+
+def norm(v, lo, hi):
+    return (v - lo) / (hi - lo) if hi > lo else 0.0
+
+best_bal = None; best_bal_metrics = None; best_bal_score = float('inf')
+for ass in product(option_keys, repeat=num_schools):
+    metrics = eval_assignment(ass)
+    tcost = metrics[1]; sw = metrics[2]
+    score = norm(tcost, min_t, max_t) + norm(sw, min_s, max_s)
+    if score < best_bal_score:
+        best_bal_score = score
+        best_bal = ass
+        best_bal_metrics = metrics
+
+# Output formatted summaries
+
+def summarize(name, ass, metrics):
+    counts, tcost, sw, su_avg, max_load, max_school_shift = metrics
+    lines = []
+    lines.append(f"== {name} ==")
+    for i, slot in enumerate(ass):
+        lines.append(f"- {schools[i][0]} -> {slot}")
+    lines.append(f"Students per slot: {counts}")
+    lines.append(f"Transport proxy (sum of squares of simultaneous students): {tcost}")
+    lines.append(f"Peak simultaneous students: {max_load} of {TOTAL} ({max_load/TOTAL:.1%})")
+    lines.append(f"Average shift per student: {sw/TOTAL:.1f} minutes")
+    lines.append(f"Average shift per school: {su_avg:.1f} minutes")
+    lines.append(f"Largest single-school shift: {max_school_shift} minutes")
+    return "\n".join(lines)
+
+print(f"Total students: {TOTAL}")
+print(summarize("Minimize disruption (shift)", best_shift, best_shift_metrics))
+print()
+print(summarize("Minimize transport concentration", best_trans, best_trans_metrics))
+print()
+print(summarize("Balanced (equal weight)", best_bal, best_bal_metrics))

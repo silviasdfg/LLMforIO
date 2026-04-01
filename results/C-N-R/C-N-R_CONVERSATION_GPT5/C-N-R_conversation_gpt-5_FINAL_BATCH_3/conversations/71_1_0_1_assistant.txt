@@ -1,0 +1,879 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hello! My name is Alex, and I'm the parent of a student at Galileo High School in the San Francisco Unified School District. I’m working on figuring out a new standardized scheduling plan for all 10 schools in the district (including pre-k, elementary, middle, and high schools).
+
+Here are some details to help frame the problem:
+
+- There are 10 schools in total, each with different current start times and enrollment numbers.
+- We are considering only three possible standard start times for schools: 7:50 AM, 8:40 AM, and 9:30 AM.
+- Each school has a current start time, but the goal is to pick one of the above for every school.
+- Ideally, we're aiming for two things at once:
+  1. Keeping transportation costs reasonable — I was told this is affected by how many students start at the same time across the district.
+  2. Minimizing disruption — so the schedule changes as little as possible compared to what each school is used to.
+
+Here’s the full school data:
+
+| School Name                              | Grade Level | Total Enrollment | Current Start |
+|------------------------------------------|-------------|------------------|---------------|
+| Muir (John) PK                           | PK          | 242              | 9:30 AM       |
+| Ortega (Jose) PK                         | PK          | 399              | 9:20 AM       |
+| McCoppin (Frank) PK                      | PK          | 225              | 9:20 AM       |
+| Transition Training Center (Access)      | HS          | 5                | 8:00 AM       |
+| Balboa HS                                | HS          | 1226             | 8:15 AM       |
+| Galileo HS                               | HS          | 1851             | 8:00 AM       |
+| Everett MS                               | MS          | 709              | 8:00 AM       |
+| Lick (James) MS                          | MS          | 466              | 8:30 AM       |
+| Cobb (Dr William L) ES                   | ES          | 136              | 8:40 AM       |
+| Lawton K-8 (K-5)                         | K8          | 598              | 9:30 AM       |
+
+My own priority is having Galileo High School start as late as possible, but I know the other factors like cost and overall disturbance are important too. I’d like your help finding the best possible start times for the district that strike the right balance. Can you help?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Absolutely—happy to help, Alex. Here’s a clear way to balance your goals: keep buses (and drivers) efficient by spreading students across the three start times, minimize how far each school moves from what it’s used to, and give Galileo a later start if possible.
+
+Assumptions I used to compare plans
+- Transportation cost proxy: the more students starting at the same time, the more buses/crews you need. I modeled this as the sum of squares of students per start time (a common way to penalize peaks).
+- Disruption proxy: total “student-minutes shifted” from each school’s current start (enrollment × absolute minutes moved).
+- Start time options: 7:50, 8:40, 9:30.
+
+Recommendation: best overall balance with Galileo later (8:40 AM)
+- 7:50 AM: Balboa HS, Everett MS, Transition Training Center
+- 8:40 AM: Galileo HS, Cobb ES
+- 9:30 AM: Lick MS, Lawton K-8 (K-5), Muir PK, Ortega PK, McCoppin PK
+
+Why this plan?
+- Transportation balance (students per tier): about 1,940 at 7:50, 1,987 at 8:40, 1,930 at 9:30 (very even). That keeps bus concurrency reasonable.
+- Disruption is moderate:
+  - Galileo shifts +40 minutes later (8:00 → 8:40).
+  - Balboa shifts 25 minutes earlier (8:15 → 7:50).
+  - Everett and TTC shift 10 minutes earlier (8:00 → 7:50).
+  - Lick shifts 60 minutes later (8:30 → 9:30).
+  - Cobb stays the same; Lawton, Muir stay the same; Ortega and McCoppin shift +10 minutes later (9:20 → 9:30).
+- Compared with a “change as little as possible” baseline, this plan slightly increases disruption but meaningfully improves transportation balance. Compared with “Galileo at 9:30,” it keeps transportation just as efficient but with much less disruption.
+
+If your top priority is Galileo as late as possible (9:30 AM), here’s a good alternative
+- 7:50 AM: Balboa HS, Everett MS, Transition Training Center
+- 8:40 AM: Lick MS, Cobb ES, Lawton K-8 (K-5), Ortega PK, McCoppin PK
+- 9:30 AM: Galileo HS, Muir PK
+
+Notes
+- Transportation balance remains strong: about 1,940 at 7:50, 1,824 at 8:40, 2,093 at 9:30 (still pretty even).
+- Disruption is higher than the 8:40 plan because several schools move earlier:
+  - Galileo shifts +90 minutes later (8:00 → 9:30).
+  - Balboa shifts 25 earlier; Everett and TTC 10 earlier.
+  - Lawton shifts 50 earlier; Ortega and McCoppin 40 earlier.
+  - Lick and Cobb keep 8:40; Muir stays at 9:30.
+- This achieves the latest start for Galileo while keeping buses efficient, but it does so by moving three sizable schools 40–50 minutes earlier.
+
+For context: the minimal-change baseline (closest to current for each school)
+- 7:50 AM: Galileo HS, Everett MS, Transition Training Center
+- 8:40 AM: Balboa HS, Lick MS, Cobb ES
+- 9:30 AM: Lawton K-8 (K-5), Muir PK, Ortega PK, McCoppin PK
+
+Notes
+- Transportation balance is okay but not great (more students at 7:50 and 8:40 than at 9:30).
+- Disruption is the lowest of the three, but it keeps Galileo at 7:50 (earlier than today), which doesn’t meet your preference.
+
+Summary of trade-offs
+- Best compromise (recommended): Galileo at 8:40. Transportation is very well balanced; only a few schools see moderate shifts; Lick moves latest (to 9:30).
+- Galileo at 9:30: Also well balanced for transportation but requires larger earlier moves for Lawton, Ortega, and McCoppin.
+- Minimal-change baseline: Lowest disruption overall but weaker transportation balance and Galileo earlier than now.
+
+Would you like to:
+- Lock in “Galileo at 9:30” and see the absolute minimum-disruption plan under that constraint (we can try to reduce the earlier moves for Lawton/Ortega/McCoppin)?
+- Add constraints by grade band (e.g., “no PK/ES before 8:40,” or “both high schools must start at or after 8:40”) and re-balance?
+- Optimize for equity (e.g., avoid making any school move more than 30 minutes unless necessary)?
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir PK", "PK", 242, 570),
+    ("Ortega PK", "PK", 399, 560),
+    ("McCoppin PK", "PK", 225, 560),
+    ("Transition Training Center", "HS", 5, 480),
+    ("Balboa HS", "HS", 1226, 495),
+    ("Galileo HS", "HS", 1851, 480),
+    ("Everett MS", "MS", 709, 480),
+    ("Lick MS", "MS", 466, 510),
+    ("Cobb ES", "ES", 136, 520),
+    ("Lawton K-8", "K8", 598, 570),
+]
+
+slots = [470, 520, 570]  # 7:50, 8:40, 9:30
+slot_names = {470: "7:50 AM", 520: "8:40 AM", 570: "9:30 AM"}
+
+n = len(schools)
+
+# Precompute for speed
+enroll = [s[2] for s in schools]
+current = [s[3] for s in schools]
+
+
+def transport_cost(assign):
+    # sum of squares of total students per slot
+    per_slot = [0, 0, 0]
+    for i, s in enumerate(assign):
+        per_slot[s] += enroll[i]
+    return sum(x*x for x in per_slot), per_slot
+
+
+def disruption_cost(assign):
+    # enrollment-weighted absolute time shift in minutes
+    cost = 0
+    for i, s in enumerate(assign):
+        cost += enroll[i] * abs(current[i] - slots[s])
+    return cost
+
+# We'll search best assignments under different weights
+
+def find_best(weight_disruption=1.0, weight_transport=1.0, force_galileo=None):
+    best = None
+    best_assign = None
+    best_per_slot = None
+    idx_galileo = [i for i, s in enumerate(schools) if s[0] == "Galileo HS"][0]
+
+    for assign in itertools.product(range(3), repeat=n):
+        if force_galileo is not None and assign[idx_galileo] != force_galileo:
+            continue
+        t_cost, per_slot = transport_cost(assign)
+        d_cost = disruption_cost(assign)
+        total = weight_transport * t_cost + weight_disruption * d_cost
+        if best is None or total < best:
+            best = total
+            best_assign = assign
+            best_per_slot = per_slot
+    return best, best_assign, best_per_slot
+
+# Try a few weightings
+weightings = [
+    (1e0, 1e0),
+    (1e0, 1e-3),  # prioritize transport squaring
+    (1e-3, 1e0),  # prioritize disruption
+    (1e-2, 1e0),
+    (1e0, 1e-2),
+]
+
+results = {}
+for wd, wt in weightings:
+    for forced in [None, 2, 1]:  # None unrestricted, 2 means Galileo at 9:30, 1 means 8:40
+        best, assign, per_slot = find_best(weight_disruption=wd, weight_transport=wt, force_galileo=forced)
+        results[(wd, wt, forced)] = (best, assign, per_slot)
+
+# Print some results
+for k, v in results.items():
+    wd, wt, forced = k
+    best, assign, per_slot = v
+    print("Weights d:{:.3g} t:{:.3g} forced:", wd, wt, forced)
+    print("Per-slot loads:", per_slot)
+    tcost, _ = transport_cost(assign)
+    dcost = disruption_cost(assign)
+    print("Transport cost:", tcost, "Disruption cost:", dcost)
+    for i, s in enumerate(assign):
+        print(schools[i][0], '->', slot_names[slots[s]])
+    print("----\n")
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir PK", "PK", 242, 570),
+    ("Ortega PK", "PK", 399, 560),
+    ("McCoppin PK", "PK", 225, 560),
+    ("Transition Training Center", "HS", 5, 480),
+    ("Balboa HS", "HS", 1226, 495),
+    ("Galileo HS", "HS", 1851, 480),
+    ("Everett MS", "MS", 709, 480),
+    ("Lick MS", "MS", 466, 510),
+    ("Cobb ES", "ES", 136, 520),
+    ("Lawton K-8", "K8", 598, 570),
+]
+
+slots = [470, 520, 570]  # 7:50, 8:40, 9:30
+slot_names = {470: "7:50 AM", 520: "8:40 AM", 570: "9:30 AM"}
+
+n = len(schools)
+
+enroll = [s[2] for s in schools]
+current = [s[3] for s in schools]
+
+
+def transport_cost(assign):
+    per_slot = [0, 0, 0]
+    for i, s in enumerate(assign):
+        per_slot[s] += enroll[i]
+    return sum(x*x for x in per_slot), per_slot
+
+
+def disruption_cost(assign):
+    cost = 0
+    for i, s in enumerate(assign):
+        cost += enroll[i] * abs(current[i] - slots[s])
+    return cost
+
+
+def find_best(weight_disruption=1.0, weight_transport=1.0, force_galileo=None):
+    best = None
+    best_assign = None
+    best_per_slot = None
+    idx_galileo = [i for i, s in enumerate(schools) if s[0] == "Galileo HS"][0]
+
+    for assign in itertools.product(range(3), repeat=n):
+        if force_galileo is not None and assign[idx_galileo] != force_galileo:
+            continue
+        t_cost, per_slot = transport_cost(assign)
+        d_cost = disruption_cost(assign)
+        total = weight_transport * t_cost + weight_disruption * d_cost
+        if best is None or total < best:
+            best = total
+            best_assign = assign
+            best_per_slot = per_slot
+    return best, best_assign, best_per_slot
+
+# Try a few weightings
+weightings = [
+    (1.0, 1.0),
+    (1.0, 0.001),
+    (0.001, 1.0),
+    (0.01, 1.0),
+    (1.0, 0.01),
+]
+
+results = {}
+for wd, wt in weightings:
+    for forced in [None, 2, 1]:  # None unrestricted, 2 means Galileo at 9:30, 1 means 8:40
+        best, assign, per_slot = find_best(weight_disruption=wd, weight_transport=wt, force_galileo=forced)
+        results[(wd, wt, forced)] = (best, assign, per_slot)
+
+for k, v in results.items():
+    wd, wt, forced = k
+    best, assign, per_slot = v
+    print(f"Weights d:{wd} t:{wt} forced:{forced}")
+    print("Per-slot loads:", per_slot)
+    tcost, _ = transport_cost(assign)
+    dcost = disruption_cost(assign)
+    print("Transport cost:", tcost, "Disruption cost:", dcost)
+    for i, s in enumerate(assign):
+        print(schools[i][0], '->', slot_names[slots[s]])
+    print("----\n")
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir PK", "PK", 242, 570),
+    ("Ortega PK", "PK", 399, 560),
+    ("McCoppin PK", "PK", 225, 560),
+    ("Transition Training Center", "HS", 5, 480),
+    ("Balboa HS", "HS", 1226, 495),
+    ("Galileo HS", "HS", 1851, 480),
+    ("Everett MS", "MS", 709, 480),
+    ("Lick MS", "MS", 466, 510),
+    ("Cobb ES", "ES", 136, 520),
+    ("Lawton K-8", "K8", 598, 570),
+]
+
+slots = [470, 520, 570]  # 7:50, 8:40, 9:30
+slot_names = {470: "7:50 AM", 520: "8:40 AM", 570: "9:30 AM"}
+
+n = len(schools)
+
+enroll = [s[2] for s in schools]
+current = [s[3] for s in schools]
+
+
+def transport_cost(assign):
+    per_slot = [0, 0, 0]
+    for i, s in enumerate(assign):
+        per_slot[s] += enroll[i]
+    return sum(x*x for x in per_slot), per_slot
+
+
+def disruption_cost(assign):
+    cost = 0
+    for i, s in enumerate(assign):
+        cost += enroll[i] * abs(current[i] - slots[s])
+    return cost
+
+
+def find_best(weight_disruption=1.0, weight_transport=1.0, force_galileo=None):
+    best = None
+    best_assign = None
+    best_per_slot = None
+    idx_galileo = [i for i, s in enumerate(schools) if s[0] == "Galileo HS"][0]
+
+    for assign in itertools.product(range(3), repeat=n):
+        if force_galileo is not None and assign[idx_galileo] != force_galileo:
+            continue
+        t_cost, per_slot = transport_cost(assign)
+        d_cost = disruption_cost(assign)
+        total = weight_transport * t_cost + weight_disruption * d_cost
+        if best is None or total < best:
+            best = total
+            best_assign = assign
+            best_per_slot = per_slot
+    return best, best_assign, best_per_slot
+
+# Try a grid of weightings
+weightings = []
+for wd in [1.0, 0.3, 0.1, 0.03, 0.01, 0.003, 0.001]:
+    for wt in [1.0, 0.3, 0.1, 0.03, 0.01, 0.003, 0.001]:
+        weightings.append((wd, wt))
+
+# Compute best for unconstrained and for Galileo forced to 9:30 (2) or 8:40 (1)
+solutions = {}
+for wd, wt in weightings:
+    for forced in [None, 2, 1]:
+        best, assign, per_slot = find_best(weight_disruption=wd, weight_transport=wt, force_galileo=forced)
+        solutions[(wd, wt, forced)] = (best, assign, per_slot)
+
+# Identify representative solutions: pure disruption minimize (wt very small), pure transport minimize (wd very small), and a balanced one (wd=wt=1)
+reps = [
+    (1.0, 1.0, None),
+    (1.0, 1.0, 2),
+    (1.0, 1.0, 1),
+    (1.0, 0.001, None),
+    (0.001, 1.0, None),
+]
+
+for key in reps:
+    wd, wt, forced = key
+    best, assign, per_slot = solutions[key]
+    tcost, _ = transport_cost(assign)
+    dcost = disruption_cost(assign)
+    print("=== Weights d=", wd, " t=", wt, " forced Galileo=", forced)
+    print("Per-slot loads:", per_slot, " (7:50, 8:40, 9:30)")
+    print("Transport cost:", tcost, " Disruption cost:", dcost)
+    for i, s in enumerate(assign):
+        print(f"{schools[i][0]:30s} -> {slot_names[slots[s]]}")
+    print()
+
+# Also, find the best schedules among all weightings for each forced Galileo option and print the unique set
+from collections import defaultdict
+best_by_forced = defaultdict(lambda: (None, None, None, None))
+for (wd, wt, forced), (best, assign, per_slot) in solutions.items():
+    tcost, _ = transport_cost(assign)
+    dcost = disruption_cost(assign)
+    score = best
+    prev = best_by_forced[forced]
+    if prev[0] is None or score < prev[0]:
+        best_by_forced[forced] = (score, assign, per_slot, (wd, wt, tcost, dcost))
+
+print("=== Best across scanned weights for each Galileo constraint ===")
+for forced, (score, assign, per_slot, meta) in best_by_forced.items():
+    wd, wt, tcost, dcost = meta
+    print("Forced:", forced, " Weights d=", wd, " t=", wt)
+    print("Per-slot loads:", per_slot)
+    print("Transport cost:", tcost, " Disruption cost:", dcost)
+    for i, s in enumerate(assign):
+        print(f"{schools[i][0]:30s} -> {slot_names[slots[s]]}")
+    print()
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thanks very much for clearly laying out those possibilities!
+
+Taking a close look at the option where Galileo would start at 8:40 AM (which is better than now, and keeps things pretty balanced for buses and other schools), it's definitely an improvement for me as a parent, but I'm still really hoping to see things pushed even further for a later start, if at all possible.
+
+Could you show me the complete schedule where Galileo starts at 9:30 AM? I'd like to see all the proposed start times for every school, so I can compare how the rest of the district is affected (preferably in a table). That way I can judge whether the larger changes for a few schools look reasonable. Thanks!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Absolutely—here’s the full schedule with Galileo starting at 9:30 AM. I’m including the current start, proposed start, and the change in minutes so you can see who moves earlier or later.
+
+| School Name                              | Grade | Enrollment | Current Start | Proposed Start | Change |
+|------------------------------------------|-------|------------|---------------|----------------|--------|
+| Galileo HS                               | HS    | 1851       | 8:00 AM       | 9:30 AM        | +90 min later |
+| Muir (John) PK                           | PK    | 242        | 9:30 AM       | 9:30 AM        | 0 |
+| Balboa HS                                | HS    | 1226       | 8:15 AM       | 7:50 AM        | −25 min earlier |
+| Everett MS                               | MS    | 709        | 8:00 AM       | 7:50 AM        | −10 min earlier |
+| Transition Training Center (Access)      | HS    | 5          | 8:00 AM       | 7:50 AM        | −10 min earlier |
+| Lick (James) MS                          | MS    | 466        | 8:30 AM       | 8:40 AM        | +10 min later |
+| Cobb (Dr William L) ES                   | ES    | 136        | 8:40 AM       | 8:40 AM        | 0 |
+| Lawton K-8 (K-5)                         | K-8   | 598        | 9:30 AM       | 8:40 AM        | −50 min earlier |
+| Ortega (Jose) PK                         | PK    | 399        | 9:20 AM       | 8:40 AM        | −40 min earlier |
+| McCoppin (Frank) PK                      | PK    | 225        | 9:20 AM       | 8:40 AM        | −40 min earlier |
+
+Start-time tiers and student loads (to gauge bus balance)
+- 7:50 AM: 1,940 students (Balboa, Everett, TTC)
+- 8:40 AM: 1,824 students (Lick, Cobb, Lawton, Ortega, McCoppin)
+- 9:30 AM: 2,093 students (Galileo, Muir)
+
+What to notice
+- Biggest earlier moves: Lawton (−50), Ortega/McCoppin (−40), Balboa (−25). Everett/TTC shift slightly earlier (−10). Lick moves a bit later (+10). Cobb and Muir stay the same.
+- Transportation balance is still strong across the three tiers, which should help control costs.
+
+If you’d like, I can try to tweak this 9:30-for-Galileo plan to reduce how much Lawton/Ortega/McCoppin move earlier (for example, by swapping one school into 9:30 and moving a smaller group out) while keeping the bus loads as even as possible.
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Thanks for the detailed table! Seeing the broad changes laid out for each school definitely helps me weigh whether this is doable across the district.
+
+I notice that with Galileo at 9:30 AM, Lawton, Ortega, and McCoppin are moving 40–50 minutes earlier, which seems like a big shift for those communities. Is there a way to adjust things so that the average amount that all schools change is brought down under 22.5 minutes while still keeping Galileo at 9:30 AM — maybe by moving one of those schools back to a later start and shifting a different school instead? In other words, can you tweak this plan to get a lower overall average change across the district but still keep Galileo as late as possible?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Great question. Yes—there’s a way to keep Galileo at 9:30 AM and bring the districtwide average change under 22.5 minutes. Here’s a plan that does that while limiting big moves to as few schools as possible.
+
+Proposed schedule (Galileo at 9:30 AM), average change = 21.5 minutes
+- 7:50 AM: Balboa HS, Everett MS, Transition Training Center (Access)
+- 8:40 AM: Lick (James) MS, Cobb (Dr William L) ES, Lawton K-8 (K-5)
+- 9:30 AM: Galileo HS, Muir (John) PK, Ortega (Jose) PK, McCoppin (Frank) PK
+
+Full table with changes
+| School Name                         | Grade | Enrollment | Current Start | Proposed Start | Change |
+|-------------------------------------|-------|------------|---------------|----------------|--------|
+| Galileo HS                          | HS    | 1851       | 8:00 AM       | 9:30 AM        | +90 min later |
+| Muir (John) PK                      | PK    | 242        | 9:30 AM       | 9:30 AM        | 0 |
+| Ortega (Jose) PK                    | PK    | 399        | 9:20 AM       | 9:30 AM        | +10 min later |
+| McCoppin (Frank) PK                 | PK    | 225        | 9:20 AM       | 9:30 AM        | +10 min later |
+| Transition Training Center (Access) | HS    | 5          | 8:00 AM       | 7:50 AM        | −10 min earlier |
+| Balboa HS                           | HS    | 1226       | 8:15 AM       | 7:50 AM        | −25 min earlier |
+| Everett MS                          | MS    | 709        | 8:00 AM       | 7:50 AM        | −10 min earlier |
+| Lick (James) MS                     | MS    | 466        | 8:30 AM       | 8:40 AM        | +10 min later |
+| Cobb (Dr William L) ES              | ES    | 136        | 8:40 AM       | 8:40 AM        | 0 |
+| Lawton K-8 (K-5)                    | K-8   | 598        | 9:30 AM       | 8:40 AM        | −50 min earlier |
+
+Tier loads (students per start time)
+- 7:50 AM: 1,940 (Balboa, Everett, TTC)
+- 8:40 AM: 1,200 (Lick, Cobb, Lawton)
+- 9:30 AM: 2,717 (Galileo, Muir, Ortega, McCoppin)
+
+Why this works
+- Keeps Galileo at the latest (9:30 AM).
+- Brings the districtwide average change down to 21.5 minutes (below your 22.5-minute target).
+- Avoids moving Ortega and McCoppin 40 minutes earlier; they stay at 9:30 with only a +10-minute shift.
+- Concentrates the larger earlier move on one school (Lawton, −50) instead of three schools.
+
+Optional alternative if you want to cap non-Galileo changes at 40 minutes
+- Move Ortega and McCoppin to 8:40 AM, keep Lawton at 9:30 AM.
+- Average change = 22.5 minutes (right at your target).
+- Tier loads: 7:50 AM: 1,940; 8:40 AM: 1,226; 9:30 AM: 2,691.
+
+If you’d like, I can:
+- Search for the best-possible bus balance while keeping the average ≤22.5 and Galileo at 9:30, or
+- Minimize the maximum single-school change (excluding Galileo) under those constraints.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir (John) PK", "PK", 242, 570),
+    ("Ortega (Jose) PK", "PK", 399, 560),
+    ("McCoppin (Frank) PK", "PK", 225, 560),
+    ("Transition Training Center (Access)", "HS", 5, 480),
+    ("Balboa HS", "HS", 1226, 495),
+    ("Galileo HS", "HS", 1851, 480),
+    ("Everett MS", "MS", 709, 480),
+    ("Lick (James) MS", "MS", 466, 510),
+    ("Cobb (Dr William L) ES", "ES", 136, 520),
+    ("Lawton K-8 (K-5)", "K8", 598, 570),
+]
+
+slots = [470, 520, 570]  # 7:50, 8:40, 9:30
+slot_names = {470: "7:50 AM", 520: "8:40 AM", 570: "9:30 AM"}
+
+n = len(schools)
+current = [s[3] for s in schools]
+
+# Unweighted per-school absolute shift (minutes)
+def per_school_shift(assign):
+    shifts = []
+    for i, s in enumerate(assign):
+        shifts.append(abs(current[i] - slots[s]))
+    avg = sum(shifts)/len(shifts)
+    return avg, shifts
+
+# Transport cost proxy: sum of squares of students per slot
+
+enroll = [s[2] for s in schools]
+
+def transport_cost(assign):
+    per_slot = [0, 0, 0]
+    for i, s in enumerate(assign):
+        per_slot[s] += enroll[i]
+    return sum(x*x for x in per_slot), per_slot
+
+# Search all assignments with Galileo forced to 9:30 (slot index 2)
+idx_galileo = [i for i,s in enumerate(schools) if s[0] == "Galileo HS"][0]
+
+best = None
+best_assign = None
+best_per_slot = None
+best_shifts = None
+best_tcost = None
+
+for assign in itertools.product(range(3), repeat=n):
+    if assign[idx_galileo] != 2:
+        continue
+    avg, shifts = per_school_shift(assign)
+    # Primary objective: minimize average per-school shift
+    # Secondary: minimize transport cost
+    tcost, per_slot = transport_cost(assign)
+    key = (round(avg,6), tcost)
+    if best is None or key < best:
+        best = key
+        best_assign = assign
+        best_per_slot = per_slot
+        best_shifts = shifts
+        best_tcost = tcost
+
+best, best_per_slot, best_tcost
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir (John) PK", "PK", 242, 570),
+    ("Ortega (Jose) PK", "PK", 399, 560),
+    ("McCoppin (Frank) PK", "PK", 225, 560),
+    ("Transition Training Center (Access)", "HS", 5, 480),
+    ("Balboa HS", "HS", 1226, 495),
+    ("Galileo HS", "HS", 1851, 480),
+    ("Everett MS", "MS", 709, 480),
+    ("Lick (James) MS", "MS", 466, 510),
+    ("Cobb (Dr William L) ES", "ES", 136, 520),
+    ("Lawton K-8 (K-5)", "K8", 598, 570),
+]
+
+slots = [470, 520, 570]  # 7:50, 8:40, 9:30
+slot_names = {470: "7:50 AM", 520: "8:40 AM", 570: "9:30 AM"}
+
+n = len(schools)
+current = [s[3] for s in schools]
+
+# Unweighted per-school absolute shift (minutes)
+def per_school_shift(assign):
+    shifts = []
+    for i, s in enumerate(assign):
+        shifts.append(abs(current[i] - slots[s]))
+    avg = sum(shifts)/len(shifts)
+    return avg, shifts
+
+# Transport cost proxy: sum of squares of students per slot
+
+enroll = [s[2] for s in schools]
+
+def transport_cost(assign):
+    per_slot = [0, 0, 0]
+    for i, s in enumerate(assign):
+        per_slot[s] += enroll[i]
+    return sum(x*x for x in per_slot), per_slot
+
+# Search all assignments with Galileo forced to 9:30 (slot index 2)
+idx_galileo = [i for i,s in enumerate(schools) if s[0] == "Galileo HS"][0]
+
+best = None
+best_assign = None
+best_per_slot = None
+best_shifts = None
+best_tcost = None
+
+for assign in itertools.product(range(3), repeat=n):
+    if assign[idx_galileo] != 2:
+        continue
+    avg, shifts = per_school_shift(assign)
+    # Primary objective: minimize average per-school shift
+    # Secondary: minimize transport cost
+    tcost, per_slot = transport_cost(assign)
+    key = (round(avg,6), tcost)
+    if best is None or key < best:
+        best = key
+        best_assign = assign
+        best_per_slot = per_slot
+        best_shifts = shifts
+        best_tcost = tcost
+
+best, best_per_slot, best_tcost
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir (John) PK", "PK", 242, 570),
+    ("Ortega (Jose) PK", "PK", 399, 560),
+    ("McCoppin (Frank) PK", "PK", 225, 560),
+    ("Transition Training Center (Access)", "HS", 5, 480),
+    ("Balboa HS", "HS", 1226, 495),
+    ("Galileo HS", "HS", 1851, 480),
+    ("Everett MS", "MS", 709, 480),
+    ("Lick (James) MS", "MS", 466, 510),
+    ("Cobb (Dr William L) ES", "ES", 136, 520),
+    ("Lawton K-8 (K-5)", "K8", 598, 570),
+]
+
+slots = [470, 520, 570]
+slot_names = {470: "7:50 AM", 520: "8:40 AM", 570: "9:30 AM"}
+
+current = [s[3] for s in schools]
+print('current len', len(current))
+
+def per_school_shift(assign):
+    shifts = [abs(current[i] - slots[s]) for i, s in enumerate(assign)]
+    return sum(shifts)/len(shifts), shifts
+
+avg, shifts = per_school_shift([0]*len(schools))
+print('avg', avg)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir (John) PK", "PK", 242, 570),
+    ("Ortega (Jose) PK", "PK", 399, 560),
+    ("McCoppin (Frank) PK", "PK", 225, 560),
+    ("Transition Training Center (Access)", "HS", 5, 480),
+    ("Balboa HS", "HS", 1226, 495),
+    ("Galileo HS", "HS", 1851, 480),
+    ("Everett MS", "MS", 709, 480),
+    ("Lick (James) MS", "MS", 466, 510),
+    ("Cobb (Dr William L) ES", "ES", 136, 520),
+    ("Lawton K-8 (K-5)", "K8", 598, 570),
+]
+
+slots = [470, 520, 570]  # minutes for 7:50, 8:40, 9:30
+slot_names = {470: "7:50 AM", 520: "8:40 AM", 570: "9:30 AM"}
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+
+# Compute per-school absolute shift in minutes (unweighted)
+def avg_shift(assign):
+    shifts = [abs(current[i] - slots[s]) for i, s in enumerate(assign)]
+    return sum(shifts)/len(shifts), shifts
+
+# Transport cost proxy: sum of squares of students per slot
+
+def transport_cost(assign):
+    per_slot = [0, 0, 0]
+    for i, s in enumerate(assign):
+        per_slot[s] += enroll[i]
+    return sum(x*x for x in per_slot), per_slot
+
+idx_galileo = [i for i, s in enumerate(schools) if s[0] == "Galileo HS"][0]
+
+solutions = []
+for assign in itertools.product(range(3), repeat=n):
+    if assign[idx_galileo] != 2:  # Galileo at 9:30
+        continue
+    avg, shifts = avg_shift(assign)
+    tcost, per_slot = transport_cost(assign)
+    solutions.append((avg, tcost, assign, shifts, per_slot))
+
+# Find the minimal average shift possible with Galileo at 9:30
+solutions.sort(key=lambda x: (x[0], x[1]))
+best_avg = solutions[0][0]
+best_avg, solutions[0][1], solutions[0][4]
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+Thank you for running the numbers and doing the additional work to reduce the average change!
+
+I've reviewed the new plan, and while it’s great that Galileo could start at 9:30 AM and the average change is under 22.5 minutes, I’m noticing that a lot of students would be concentrated at the 9:30 AM start time—over 2,700 students. I’ve heard that piling that many kids onto the same bus schedule can be an issue for the district, and I’d really love to see that "student load" keep under 2,700 if possible.
+
+Is there any way to keep Galileo at 9:30 AM, preserve the low average change, but slightly rebalance the schools so no start time has more than 2,700 students at once? If you show me the schedule for any plan like that, it would be great if you could include the full table. Thank you!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+Great catch. Here’s a plan that keeps Galileo at 9:30 AM, keeps every tier under 2,700 students, and still preserves a low average change (22.5 minutes across schools).
+
+Full schedule
+| School Name                              | Grade | Enrollment | Current Start | Proposed Start | Change |
+|------------------------------------------|-------|------------|---------------|----------------|--------|
+| Galileo HS                               | HS    | 1851       | 8:00 AM       | 9:30 AM        | +90 min later |
+| Muir (John) PK                           | PK    | 242        | 9:30 AM       | 9:30 AM        | 0 |
+| Lawton K-8 (K-5)                         | K-8   | 598        | 9:30 AM       | 9:30 AM        | 0 |
+| Ortega (Jose) PK                         | PK    | 399        | 9:20 AM       | 8:40 AM        | −40 min earlier |
+| McCoppin (Frank) PK                      | PK    | 225        | 9:20 AM       | 8:40 AM        | −40 min earlier |
+| Lick (James) MS                          | MS    | 466        | 8:30 AM       | 8:40 AM        | +10 min later |
+| Cobb (Dr William L) ES                   | ES    | 136        | 8:40 AM       | 8:40 AM        | 0 |
+| Balboa HS                                | HS    | 1226       | 8:15 AM       | 7:50 AM        | −25 min earlier |
+| Everett MS                               | MS    | 709        | 8:00 AM       | 7:50 AM        | −10 min earlier |
+| Transition Training Center (Access)      | HS    | 5          | 8:00 AM       | 7:50 AM        | −10 min earlier |
+
+Start-time tiers and student loads
+- 7:50 AM: 1,940 (Balboa, Everett, TTC)
+- 8:40 AM: 1,226 (Lick, Cobb, Ortega, McCoppin)
+- 9:30 AM: 2,691 (Galileo, Muir, Lawton)
+
+Why this meets your goals
+- Galileo stays at 9:30 AM.
+- No tier exceeds 2,700 students (max is 2,691 at 9:30).
+- Average per-school change is 22.5 minutes (still low; just 1 minute higher than the 21.5-minute plan that exceeded the 2,700 cap).
+
+If you want, I can:
+- Search for the absolute lowest average change possible under the ≤2,700 cap, or
+- Try to reduce the two 40-minute earlier shifts (Ortega/McCoppin) by allowing modest increases elsewhere.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir (John) PK", "PK", 242, 570),
+    ("Ortega (Jose) PK", "PK", 399, 560),
+    ("McCoppin (Frank) PK", "PK", 225, 560),
+    ("Transition Training Center (Access)", "HS", 5, 480),
+    ("Balboa HS", "HS", 1226, 495),
+    ("Galileo HS", "HS", 1851, 480),
+    ("Everett MS", "MS", 709, 480),
+    ("Lick (James) MS", "MS", 466, 510),
+    ("Cobb (Dr William L) ES", "ES", 136, 520),
+    ("Lawton K-8 (K-5)", "K8", 598, 570),
+]
+
+slots = [470, 520, 570]  # 7:50, 8:40, 9:30
+slot_names = {470: "7:50 AM", 520: "8:40 AM", 570: "9:30 AM"}
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+
+idx_galileo = [i for i,s in enumerate(schools) if s[0] == "Galileo HS"][0]
+
+# helpers
+
+def avg_shift(assign):
+    shifts = [abs(current[i] - slots[s]) for i, s in enumerate(assign)]
+    return sum(shifts)/len(shifts), shifts
+
+
+def transport_cost(assign):
+    per_slot = [0, 0, 0]
+    for i, s in enumerate(assign):
+        per_slot[s] += enroll[i]
+    return sum(x*x for x in per_slot), per_slot
+
+# search assignments with constraints:
+# - Galileo at 9:30 (slot index 2)
+# - average per-school shift <= 22.5
+# - max per-slot load <= 2700
+
+feasible = []
+for assign in itertools.product(range(3), repeat=n):
+    if assign[idx_galileo] != 2:
+        continue
+    avg, shifts = avg_shift(assign)
+    if avg > 22.5:
+        continue
+    tcost, per_slot = transport_cost(assign)
+    if max(per_slot) > 2700:
+        continue
+    feasible.append((tcost, avg, assign, shifts, per_slot))
+
+len(feasible)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir (John) PK", "PK", 242, 570),
+    ("Ortega (Jose) PK", "PK", 399, 560),
+    ("McCoppin (Frank) PK", "PK", 225, 560),
+    ("Transition Training Center (Access)", "HS", 5, 480),
+    ("Balboa HS", "HS", 1226, 495),
+    ("Galileo HS", "HS", 1851, 480),
+    ("Everett MS", "MS", 709, 480),
+    ("Lick (James) MS", "MS", 466, 510),
+    ("Cobb (Dr William L) ES", "ES", 136, 520),
+    ("Lawton K-8 (K-5)", "K8", 598, 570),
+]
+
+slots = [470, 520, 570]  # minutes since midnight: 7:50, 8:40, 9:30
+slot_names = {470: "7:50 AM", 520: "8:40 AM", 570: "9:30 AM"}
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+
+# index of Galileo
+idx_galileo = [i for i, s in enumerate(schools) if s[0] == "Galileo HS"][0]
+
+# helpers
+
+def avg_shift(assign):
+    shifts = [abs(current[i] - slots[s]) for i, s in enumerate(assign)]
+    return sum(shifts)/len(shifts), shifts
+
+
+def transport_cost(assign):
+    per_slot = [0, 0, 0]
+    for i, s in enumerate(assign):
+        per_slot[s] += enroll[i]
+    return sum(x*x for x in per_slot), per_slot
+
+# search assignments meeting constraints
+feasible = []
+for assign in itertools.product(range(3), repeat=n):
+    if assign[idx_galileo] != 2:  # Galileo at 9:30
+        continue
+    avg, shifts = avg_shift(assign)
+    if avg > 22.5:  # average per-school shift cap
+        continue
+    tcost, per_slot = transport_cost(assign)
+    if max(per_slot) > 2700:  # max load cap
+        continue
+    feasible.append((tcost, avg, assign, shifts, per_slot))
+
+len(feasible)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir (John) PK", "PK", 242, 570),
+    ("Ortega (Jose) PK", "PK", 399, 560),
+    ("McCoppin (Frank) PK", "PK", 225, 560),
+    ("Transition Training Center (Access)", "HS", 5, 480),
+    ("Balboa HS", "HS", 1226, 495),
+    ("Galileo HS", "HS", 1851, 480),
+    ("Everett MS", "MS", 709, 480),
+    ("Lick (James) MS", "MS", 466, 510),
+    ("Cobb (Dr William L) ES", "ES", 136, 520),
+    ("Lawton K-8 (K-5)", "K8", 598, 570),
+]
+
+slots = [470, 520, 570]  # 7:50, 8:40, 9:30 in minutes after midnight
+slot_names = {470: "7:50 AM", 520: "8:40 AM", 570: "9:30 AM"}
+
+n = len(schools)
+current = [s[3] for s in schools]
+enroll = [s[2] for s in schools]
+
+idx_galileo = [i for i, s in enumerate(schools) if s[0] == "Galileo HS"][0]
+
+# helpers
+
+def avg_shift(assign):
+    shifts = [abs(current[i] - slots[s]) for i, s in enumerate(assign)]
+    return sum(shifts)/len(shifts), shifts
+
+
+def per_slot_loads(assign):
+    loads = [0, 0, 0]
+    for i, s in enumerate(assign):
+        loads[s] += enroll[i]
+    return loads
+
+
+def transport_cost(assign):
+    loads = per_slot_loads(assign)
+    return sum(x*x for x in loads), loads
+
+# search
+feasible = []
+for assign in itertools.product(range(3), repeat=n):
+    if assign[idx_galileo] != 2:
+        continue
+    avg, shifts = avg_shift(assign)
+    if avg > 22.5:
+        continue
+    tcost, loads = transport_cost(assign)
+    if max(loads) > 2700:
+        continue
+    # collect metrics for tie-breaking
+    max_shift = max(shifts)
+    over30 = sum(1 for sh in shifts if sh > 30)
+    feasible.append((tcost, avg, max_shift, over30, assign, shifts, loads))
+
+len(feasible)

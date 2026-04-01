@@ -1,0 +1,1284 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hi there! I’m the principal at Everett Middle School. We’ve been tasked with figuring out a new set of start times for all the schools in SFUSD, and I wanted to get your help in putting together options that work for everyone.
+
+Just so you have all the details:
+
+- We’re looking at 10 schools in the district, spanning from pre-k up to high school.
+- Each school currently starts at a different time. Here’s what we have now:
+    - Muir (John) PK: 9:30 AM
+    - Ortega (Jose) PK: 9:20 AM
+    - McCoppin (Frank) PK: 9:20 AM
+    - Transition Training Center (“TTC”): 8:00 AM
+    - Balboa HS: 8:15 AM
+    - Galileo HS: 8:00 AM
+    - Everett MS: 8:00 AM
+    - Lick (James) MS: 8:30 AM
+    - Cobb ES: 8:40 AM
+    - Lawton K-8: 9:30 AM
+
+- The ask is for schools to pick just one of three possible standardized start times: 7:50 AM, 8:40 AM, or 9:30 AM.
+
+There’s a couple things folks are worried about:
+1. Transportation should stay manageable—it seems like if too many students start at the exact same time, that’d get pretty expensive or logistically tricky. So we should avoid giant waves of students at the same time if possible.
+2. We also don’t want schools to shift their entire community’s schedule a lot if we can help it, so the less the average school has to change their start time, the better.
+
+If you could start helping us piece together what scheduling options fit all that, I’d appreciate it! Let me know if you have any questions.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Thanks for the clear brief—that helps a lot. Based on your goals (spread demand across windows and minimize schedule shifts), here are a few good options and the trade-offs.
+
+How I evaluated:
+- Standardized windows: 7:50, 8:40, 9:30.
+- Minimize total change from current start times (sum of minutes each school shifts).
+- Avoid large peaks at a single time; with 10 schools and 3 windows, the best-possible “peak” is 4 schools in one window (pigeonhole principle).
+
+Current starts (for reference)
+- 9:30: Muir PK, Lawton K-8
+- 9:20: Ortega PK, McCoppin PK
+- 8:40: Cobb ES
+- 8:30: Lick MS
+- 8:15: Balboa HS
+- 8:00: TTC, Galileo HS, Everett MS
+
+Option A: Balanced and minimal change (recommended)
+- 7:50 AM: TTC (+10), Galileo HS (+10), Everett MS (+10)
+- 8:40 AM: Lick MS (+10), Cobb ES (+0), Balboa HS (+25)
+- 9:30 AM: Muir PK (+0), Ortega PK (+10), McCoppin PK (+10), Lawton K-8 (+0)
+- Distribution across windows: 3, 3, 4
+- Total change across all schools: 85 minutes (average ~8.5 minutes per school)
+- Notes: This is essentially “nearest standardized time” for each school, with Balboa at 8:40 (a tie choice for them between 7:50 and 8:40). It balances operations (no giant wave) and keeps shifts small.
+
+Option B: Same minimal change but more early capacity (not as balanced)
+- 7:50 AM: TTC (+10), Galileo HS (+10), Everett MS (+10), Balboa HS (+25)
+- 8:40 AM: Lick MS (+10), Cobb ES (+0)
+- 9:30 AM: Muir PK (+0), Ortega PK (+10), McCoppin PK (+10), Lawton K-8 (+0)
+- Distribution: 4, 2, 4
+- Total change: 85 minutes (same as A)
+- Notes: Also minimal-change, but creates two “peaks” of 4, which can be harder on transportation.
+
+Option C: Prioritize later starts for both HS (policy-aligned for adolescents, more change, less balanced)
+- 7:50 AM: TTC (+10), Everett MS (+10)
+- 8:40 AM: Lick MS (+10), Cobb ES (+0), Balboa HS (+25), Galileo HS (+40)
+- 9:30 AM: Muir PK (+0), Ortega PK (+10), McCoppin PK (+10), Lawton K-8 (+0)
+- Distribution: 2, 4, 4
+- Total change: 115 minutes (average ~11.5 minutes per school)
+- Notes: Keeps both high schools at 8:40 or later, but creates two peaks of 4 and increases total schedule disruption.
+
+Why Option A stands out
+- It’s Pareto-efficient for the goals you gave: you can’t reduce the largest wave below 4, and it achieves the minimum total change found given the three windows.
+- It spreads demand evenly (3–3–4), which is friendlier for transportation tiering and driver dispatch.
+- Only one tie decision (Balboa), and 8:40 is a reasonable pick pedagogically for teens.
+
+Questions to fine-tune the pick
+1) Any hard constraints (e.g., “no high schools at 7:50” or contract limits around earliest/latest times)?
+2) Do you want to give extra weight to adolescent sleep science (favoring 8:40 for HS) even if that increases operational peaks and total change?
+3) Transportation: is a 4–3–3 distribution acceptable, or do you prefer the 4-school peak to occur at a particular window (e.g., because of bus availability)?
+4) Any sibling or campus-pair considerations (e.g., Lawton K-8 families aligned with a nearby school)?
+5) Are there site-specific constraints (breakfast programs, after-school, athletics) that make 7:50 or 9:30 problematic for particular schools?
+
+If Option A works for you, I can:
+- Produce a one-pager for principals and families that shows the proposed times, the rationale, and the expected average change for each school.
+- Draft a transportation “tier” sketch to show how bus runs could be staggered under the 3–3–4 distribution.
+- Run alternative scenarios if you share any added constraints (e.g., “no HS at 7:50,” “limit any school’s shift to ≤30 minutes,” or “put at least one middle school at 8:40”).
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slots = {"7:50":470, "8:40":520, "9:30":570}
+slot_keys = list(slots.keys())
+slot_vals = [slots[k] for k in slot_keys]
+
+best_by_peak = {}
+solutions = []
+for assign_idx in itertools.product(range(3), repeat=len(schools)):
+    counts = [0,0,0]
+    total_dev = 0
+    for i,(name,cur) in enumerate(schools):
+        slot_i = assign_idx[i]
+        counts[slot_i] += 1
+        total_dev += abs(cur - slot_vals[slot_i])
+    peak = max(counts)
+    solutions.append((total_dev, peak, counts, assign_idx))
+
+# Pareto frontier: minimize (peak, total_dev)
+solutions.sort(key=lambda x: (x[1], x[0]))
+frontier = []
+min_dev_so_far = float('inf')
+for dev, peak, counts, idxs in solutions:
+    if dev < min_dev_so_far:
+        frontier.append((dev, peak, counts, idxs))
+        min_dev_so_far = dev
+
+len(frontier), frontier[:5]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slots_dict = {"7:50":470, "8:40":520, "9:30":570}
+slot_keys = list(slots_dict.keys())
+slot_vals = [slots_dict[k] for k in slot_keys]
+
+solutions = []
+for assign_idx in itertools.product(range(3), repeat=len(schools)):
+    counts = [0,0,0]
+    total_dev = 0
+    for i,(name,cur) in enumerate(schools):
+        slot_i = assign_idx[i]
+        counts[slot_i] += 1
+        total_dev += abs(cur - slot_vals[slot_i])
+    peak = max(counts)
+    solutions.append((total_dev, peak, counts, assign_idx))
+
+# Pareto frontier: minimize (peak, total_dev)
+solutions.sort(key=lambda x: (x[1], x[0]))
+frontier = []
+min_dev_so_far = float('inf')
+for dev, peak, counts, idxs in solutions:
+    if dev < min_dev_so_far:
+        frontier.append((dev, peak, counts, idxs))
+        min_dev_so_far = dev
+
+len(frontier)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slot_keys = ["7:50","8:40","9:30"]
+slot_vals = [470,520,570]
+
+solutions = []
+for assign_idx in itertools.product(range(3), repeat=len(schools)):
+    counts = [0,0,0]
+    total_dev = 0
+    for i,(name,cur) in enumerate(schools):
+        slot_i = assign_idx[i]
+        counts[slot_i] += 1
+        total_dev += abs(cur - slot_vals[slot_i])
+    peak = max(counts)
+    solutions.append((total_dev, peak, counts, assign_idx))
+
+solutions.sort(key=lambda x: (x[1], x[0]))
+frontier = []
+min_dev_so_far = float('inf')
+for dev, peak, counts, idxs in solutions:
+    if dev < min_dev_so_far:
+        frontier.append((dev, peak, counts, idxs))
+        min_dev_so_far = dev
+
+len(frontier)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slot_keys = ["7:50","8:40","9:30"]
+slot_vals = [470,520,570]
+
+solutions = []
+for assign_idx in itertools.product(range(3), repeat=len(schools)):
+    counts = [0,0,0]
+    total_dev = 0
+    for i,(name,cur) in enumerate(schools):
+        slot_i = assign_idx[i]
+        counts[slot_i] += 1
+        total_dev += abs(cur - slot_vals[slot_i])
+    peak = max(counts)
+    solutions.append((total_dev, peak, counts, assign_idx))
+
+solutions.sort(key=lambda x: (x[1], x[0]))
+frontier = []
+min_dev_so_far = float('inf')
+for dev, peak, counts, idxs in solutions:
+    if dev < min_dev_so_far:
+        frontier.append((dev, peak, counts, idxs))
+        min_dev_so_far = dev
+
+print(len(frontier))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: frontier[0]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slot_keys = ["7:50","8:40","9:30"]
+slot_vals = [470,520,570]
+
+solutions = []
+for assign_idx in itertools.product(range(3), repeat=len(schools)):
+    counts = [0,0,0]
+    total_dev = 0
+    for i,(name,cur) in enumerate(schools):
+        slot_i = assign_idx[i]
+        counts[slot_i] += 1
+        total_dev += abs(cur - slot_vals[slot_i])
+    peak = max(counts)
+    solutions.append((total_dev, peak, counts, assign_idx))
+
+solutions.sort(key=lambda x: (x[1], x[0]))
+frontier = []
+min_dev_so_far = float('inf')
+for dev, peak, counts, idxs in solutions:
+    if dev < min_dev_so_far:
+        frontier.append((dev, peak, counts, idxs))
+        min_dev_so_far = dev
+
+print(frontier[0])
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slot_labels = ["7:50","8:40","9:30"]
+slot_vals = [470,520,570]
+
+# indices of HS
+hs_idx = [4,5]
+
+best = None
+best_list = []
+for assign in itertools.product(range(3), repeat=len(schools)):
+    # enforce HS not at 7:50 (index 0)
+    if any(assign[i]==0 for i in hs_idx):
+        continue
+    counts = [0,0,0]
+    total_dev = 0
+    for i,(name,cur) in enumerate(schools):
+        s = assign[i]
+        counts[s]+=1
+        total_dev += abs(cur - slot_vals[s])
+    peak = max(counts)
+    # track best by (peak, dev)
+    key = (peak, total_dev)
+    if best is None or key < (best[0], best[1]):
+        best = (peak, total_dev, counts, assign)
+
+best
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slot_labels = ["7:50","8:40","9:30"]
+slot_vals = [470,520,570]
+
+hs_idx = [4,5]
+
+best = None
+for assign in itertools.product(range(3), repeat=len(schools)):
+    if any(assign[i]==0 for i in hs_idx):
+        continue
+    counts = [0,0,0]
+    total_dev = 0
+    for i,(name,cur) in enumerate(schools):
+        s = assign[i]
+        counts[s]+=1
+        total_dev += abs(cur - slot_vals[s])
+    peak = max(counts)
+    key = (peak, total_dev)
+    if best is None or key < (best[0], best[1]):
+        best = (peak, total_dev, counts, assign)
+
+print(best)
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thanks for breaking those options down—super helpful!
+
+I’m just noticing that Everett is set for a really early start in each scenario here, and that’s something the community here worries about. Is there any way to try and push Everett closer to that later window, like 9:30, and still keep those waves at each time slot from getting too wild? I get that not everyone can have the ideal and we’re trying to avoid big transportation headaches, but I’d really love to see if starting later for us could at least be considered. 
+
+Curious what might change if we try that out, or if there’s an option where Everett starts at 9:30 and nothing else gets too thrown off.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Absolutely—there is a workable plan with Everett at 9:30 that keeps the largest wave at 4 schools (which is the theoretical minimum peak with 10 schools and 3 windows). I’ll show two good options: one with Everett at 9:30, and a lighter-change compromise with Everett at 8:40.
+
+Option E-930: Everett at 9:30, balanced waves
+- Start times
+  - 7:50 AM: Transition Training Center (TTC), Galileo HS, Balboa HS
+  - 8:40 AM: Lick MS, Cobb ES, Ortega (Jose) PK
+  - 9:30 AM: Everett MS, Muir (John) PK, McCoppin (Frank) PK, Lawton K-8
+- Wave distribution: 3 at 7:50, 3 at 8:40, 4 at 9:30
+- Change from current (minutes; positive = later, negative = earlier)
+  - Everett MS: +90
+  - Muir PK: 0
+  - Lawton K-8: 0
+  - McCoppin PK: +10
+  - Ortega PK: -40
+  - Lick MS: +10
+  - Cobb ES: 0
+  - TTC: -10
+  - Galileo HS: -10
+  - Balboa HS: -25
+- Total change across all schools: 195 minutes (avg 19.5)
+- Notes/trade-offs: Keeps operations balanced (3–3–4), but requires one PK (Ortega) to shift earlier by 40 min and Everett to shift later by 90 min. Both high schools would be at 7:50 in this version; I can flip one HS to 8:40 instead, which keeps the same total change but creates a 2–4–4 distribution.
+
+Option E-840 (compromise): Everett at 8:40, still balanced and much less overall change
+- Start times
+  - 7:50 AM: TTC, Galileo HS, Balboa HS
+  - 8:40 AM: Everett MS, Lick MS, Cobb ES
+  - 9:30 AM: Muir PK, Lawton K-8, Ortega PK, McCoppin PK
+- Wave distribution: 3 at 7:50, 3 at 8:40, 4 at 9:30
+- Change from current
+  - Everett MS: +40
+  - Muir PK: 0
+  - Lawton K-8: 0
+  - Ortega PK: +10
+  - McCoppin PK: +10
+  - Lick MS: +10
+  - Cobb ES: 0
+  - TTC: -10
+  - Galileo HS: -10
+  - Balboa HS: -25
+- Total change across all schools: 115 minutes (avg 11.5)
+- Notes/trade-offs: Keeps Everett later without large community disruption overall. If you prefer a later start for at least one HS, we can move Balboa to 8:40 (Everett stays 8:40) for the same total change; the distribution becomes 2 at 7:50, 4 at 8:40, 4 at 9:30.
+
+How to choose between them
+- If Everett strongly prefers 9:30 and the district is comfortable with more total schedule movement, Option E-930 works and keeps waves at the ideal peak of 4.
+- If you want a later start for Everett but also want to minimize system-wide change, Option E-840 is a very balanced compromise.
+
+Quick checks and questions to finalize
+- Is it acceptable for one PK (Ortega) to move 40 minutes earlier in the Everett-at-9:30 plan?
+- Any constraints on high school earliest start? If you want at least one HS at 8:40 or later, I’ll adjust the assignments accordingly.
+- Any sibling/campus pairings or specific site constraints I should respect (e.g., breakfast programs, after-school, athletics)?
+
+If you share any added preferences (e.g., “no HS at 7:50,” “limit any school’s shift to ≤30 minutes,” or “prefer 3–3–4 distribution”), I can refine these into a final recommendation and a family-facing one-pager.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slot_labels = ["7:50","8:40","9:30"]
+slot_vals = [470,520,570]
+
+# index of Everett
+everett_idx = [i for i,(n,_) in enumerate(schools) if n.startswith("Everett")][0]
+
+best = None
+best_list = []
+for assign in itertools.product(range(3), repeat=len(schools)):
+    # Force Everett to 9:30 (index 2)
+    if assign[everett_idx] != 2:
+        continue
+    counts = [0,0,0]
+    total_dev = 0
+    for i,(name,cur) in enumerate(schools):
+        s = assign[i]
+        counts[s]+=1
+        total_dev += abs(cur - slot_vals[s])
+    peak = max(counts)
+    key = (peak, total_dev)
+    if best is None or key < (best[0], best[1]):
+        best = (peak, total_dev, counts, assign)
+
+best
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slot_labels = ["7:50","8:40","9:30"]
+slot_vals = [470,520,570]
+
+everett_idx = [i for i,(n,_) in enumerate(schools) if n.startswith("Everett")][0]
+
+best = None
+for assign in itertools.product(range(3), repeat=len(schools)):
+    if assign[everett_idx] != 2:
+        continue
+    counts = [0,0,0]
+    total_dev = 0
+    for i,(name,cur) in enumerate(schools):
+        s = assign[i]
+        counts[s]+=1
+        total_dev += abs(cur - slot_vals[s])
+    peak = max(counts)
+    key = (peak, total_dev)
+    if best is None or key < (best[0], best[1]):
+        best = (peak, total_dev, counts, assign)
+
+print(best)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slot_labels = ["7:50","8:40","9:30"]
+slot_vals = [470,520,570]
+
+idx = {name:i for i,(name,_) in enumerate(schools)}
+everett_i = idx['Everett MS']
+hs_i = [idx['Balboa HS'], idx['Galileo HS']]
+
+best = None
+for assign in itertools.product(range(3), repeat=len(schools)):
+    if assign[everett_i] != 2:
+        continue
+    if any(assign[i]==0 for i in hs_i):
+        continue
+    counts = [0,0,0]
+    total_dev = 0
+    for i,(name,cur) in enumerate(schools):
+        s = assign[i]
+        counts[s]+=1
+        total_dev += abs(cur - slot_vals[s])
+    peak = max(counts)
+    key = (peak, total_dev)
+    if best is None or key < (best[0], best[1]):
+        best = (peak, total_dev, counts, assign)
+
+print(best)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slot_labels = ["7:50","8:40","9:30"]
+slot_vals = [470,520,570]
+
+idx = {name:i for i,(name,_) in enumerate(schools)}
+everett_i = idx['Everett MS']
+hs_i = [idx['Balboa HS'], idx['Galileo HS']]
+
+best = None
+for asg in itertools.product(range(3), repeat=len(schools)):
+    if asg[everett_i] != 2:
+        continue
+    if any(asg[i]==0 for i in hs_i):
+        continue
+    counts = [0,0,0]
+    total_dev = 0
+    for i,(name,cur) in enumerate(schools):
+        s = asg[i]
+        counts[s]+=1
+        total_dev += abs(cur - slot_vals[s])
+    peak = max(counts)
+    key = (peak, total_dev)
+    if best is None or key < (best[0], best[1]):
+        best = (peak, total_dev, counts, asg)
+
+print(best)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slot_labels = ["7:50","8:40","9:30"]
+slot_vals = [470,520,570]
+
+idx = {name:i for i,(name,_) in enumerate(schools)}
+everett_i = idx['Everett MS']
+hs_i = [idx['Balboa HS'], idx['Galileo HS']]
+
+best = None
+best_tuple = None
+best_assign = None
+for asg in itertools.product(range(3), repeat=len(schools)):
+    if asg[everett_i] != 2:
+        continue
+    if any(asg[i]==0 for i in hs_i):
+        continue
+    counts = [0,0,0]
+    total_dev = 0
+    for i,(name,cur) in enumerate(schools):
+        s = asg[i]
+        counts[s]+=1
+        total_dev += abs(cur - slot_vals[s])
+    peak = max(counts)
+    key = (peak, total_dev)
+    if best_tuple is None or key < best_tuple:
+        best_tuple = key
+        best_assign = (counts, asg, total_dev)
+
+print(best_tuple, best_assign)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slot_labels = ["7:50","8:40","9:30"]
+slot_vals = [470,520,570]
+
+name_idx = {name:i for i,(name,_) in enumerate(schools)}
+
+def evaluate_constraint(constraint_fn):
+    best = None
+    best_asg = None
+    best_counts = None
+    for asg in itertools.product(range(3), repeat=len(schools)):
+        if not constraint_fn(asg):
+            continue
+        counts = [0,0,0]
+        total_dev = 0
+        for i,(name,cur) in enumerate(schools):
+            s = asg[i]
+            counts[s]+=1
+            total_dev += abs(cur - slot_vals[s])
+        peak = max(counts)
+        key = (peak, total_dev)
+        if best is None or key < best:
+            best = key
+            best_asg = asg
+            best_counts = counts
+    return best, best_counts, best_asg
+
+# 1) Baseline optimum (no constraints) for reference
+base = evaluate_constraint(lambda a: True)
+
+# 2) Everett at 9:30
+c1 = evaluate_constraint(lambda a: a[name_idx['Everett MS']] == 2)
+
+# 3) Everett at 9:30 and both HS not at 7:50
+hs = [name_idx['Balboa HS'], name_idx['Galileo HS']]
+c2 = evaluate_constraint(lambda a: a[name_idx['Everett MS']] == 2 and all(a[i]!=0 for i in hs))
+
+# 4) Everett at 8:40
+c3 = evaluate_constraint(lambda a: a[name_idx['Everett MS']] == 1)
+
+# 5) Everett at 8:40 and HS not at 7:50
+c4 = evaluate_constraint(lambda a: a[name_idx['Everett MS']] == 1 and all(a[i]!=0 for i in hs))
+
+print('Base (peak,total_dev):', base[0], 'counts', base[1])
+print('Everett 9:30:', c1[0], 'counts', c1[1])
+print('Everett 9:30, HS>=8:40:', c2[0], 'counts', c2[1])
+print('Everett 8:40:', c3[0], 'counts', c3[1])
+print('Everett 8:40, HS>=8:40:', c4[0], 'counts', c4[1])
+
+# Pretty-print one assignment mapping for each
+labels = slot_labels
+
+def decode(asg):
+    return {schools[i][0]: labels[asg[i]] for i in range(len(schools))}
+
+print('\nSample assignments:')
+print('Base:', decode(base[2]))
+print('E at 9:30:', decode(c1[2]))
+print('E at 9:30, HS>=8:40:', decode(c2[2]))
+print('E at 8:40:', decode(c3[2]))
+print('E at 8:40, HS>=8:40:', decode(c4[2]))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+# Re-run the last block with import fixed
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slot_labels = ["7:50","8:40","9:30"]
+slot_vals = [470,520,570]
+
+name_idx = {name:i for i,(name,_) in enumerate(schools)}
+
+def evaluate_constraint(constraint_fn):
+    best = None
+    best_asg = None
+    best_counts = None
+    for asg in itertools.product(range(3), repeat=len(schools)):
+        if not constraint_fn(asg):
+            continue
+        counts = [0,0,0]
+        total_dev = 0
+        for i,(name,cur) in enumerate(schools):
+            s = asg[i]
+            counts[s]+=1
+            total_dev += abs(cur - slot_vals[s])
+        peak = max(counts)
+        key = (peak, total_dev)
+        if best is None or key < best:
+            best = key
+            best_asg = asg
+            best_counts = counts
+    return best, best_counts, best_asg
+
+base = evaluate_constraint(lambda a: True)
+hs = [name_idx['Balboa HS'], name_idx['Galileo HS']]
+
+c1 = evaluate_constraint(lambda a: a[name_idx['Everett MS']] == 2)
+c2 = evaluate_constraint(lambda a: a[name_idx['Everett MS']] == 2 and all(a[i]!=0 for i in hs))
+c3 = evaluate_constraint(lambda a: a[name_idx['Everett MS']] == 1)
+c4 = evaluate_constraint(lambda a: a[name_idx['Everett MS']] == 1 and all(a[i]!=0 for i in hs))
+
+print('Base (peak,total_dev):', base[0], 'counts', base[1])
+print('Everett 9:30:', c1[0], 'counts', c1[1])
+print('Everett 9:30, HS>=8:40:', c2[0], 'counts', c2[1])
+print('Everett 8:40:', c3[0], 'counts', c3[1])
+print('Everett 8:40, HS>=8:40:', c4[0], 'counts', c4[1])
+
+labels = slot_labels
+
+def decode(asg):
+    return {schools[i][0]: labels[asg[i]] for i in range(len(schools))}
+
+print('\nSample assignments:')
+print('Base:', decode(base[2]))
+print('E at 9:30:', decode(c1[2]))
+print('E at 9:30, HS>=8:40:', decode(c2[2]))
+print('E at 8:40:', decode(c3[2]))
+print('E at 8:40, HS>=8:40:', decode(c4[2]))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Fresh run in one cell
+import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slot_labels = ["7:50","8:40","9:30"]
+slot_vals = [470,520,570]
+name_idx = {name:i for i,(name,_) in enumerate(schools)}
+hs = [name_idx['Balboa HS'], name_idx['Galileo HS']]
+
+# scoring helpers
+def score(asg):
+    counts = [0,0,0]
+    total_dev = 0
+    for i,(name,cur) in enumerate(schools):
+        s = asg[i]
+        counts[s]+=1
+        total_dev += abs(cur - slot_vals[s])
+    return max(counts), total_dev, counts
+
+# Search functions
+best_base = None
+best_e930 = None
+best_e930_hs_late = None
+best_e840 = None
+best_e840_hs_late = None
+best_asg = {}
+
+for asg in itertools.product(range(3), repeat=len(schools)):
+    peak, dev, counts = score(asg)
+    key = (peak, dev)
+    if best_base is None or key < best_base:
+        best_base = key; best_asg['base']=asg; base_counts=counts
+    # E 9:30
+    if asg[name_idx['Everett MS']] == 2:
+        if best_e930 is None or key < best_e930:
+            best_e930 = key; best_asg['e930']=asg; e930_counts=counts
+        if all(asg[i]!=0 for i in hs):
+            if best_e930_hs_late is None or key < best_e930_hs_late:
+                best_e930_hs_late = key; best_asg['e930_hs_late']=asg; e930_hs_counts=counts
+    # E 8:40
+    if asg[name_idx['Everett MS']] == 1:
+        if best_e840 is None or key < best_e840:
+            best_e840 = key; best_asg['e840']=asg; e840_counts=counts
+        if all(asg[i]!=0 for i in hs):
+            if best_e840_hs_late is None or key < best_e840_hs_late:
+                best_e840_hs_late = key; best_asg['e840_hs_late']=asg; e840_hs_counts=counts
+
+# helper to decode
+labels = slot_labels
+
+def decode(asg):
+    return {schools[i][0]: labels[asg[i]] for i in range(len(schools))}
+
+print('Base (peak,dev):', best_base, 'counts', base_counts)
+print('E 9:30       :', best_e930, 'counts', e930_counts)
+print('E 9:30 + HS>=8:40:', best_e930_hs_late, 'counts', e930_hs_counts)
+print('E 8:40       :', best_e840, 'counts', e840_counts)
+print('E 8:40 + HS>=8:40:', best_e840_hs_late, 'counts', e840_hs_counts)
+
+print('\nAssignments:')
+print('Base:', decode(best_asg['base']))
+print('E9:30:', decode(best_asg['e930']))
+print('E9:30+HS>=8:40:', decode(best_asg['e930_hs_late']))
+print('E8:40:', decode(best_asg['e840']))
+print('E8:40+HS>=8:40:', decode(best_asg['e840_hs_late']))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+slot_labels = ["7:50","8:40","9:30"]
+slot_vals = [470,520,570]
+name_idx = {name:i for i,(name,_) in enumerate(schools)}
+hs = [name_idx['Balboa HS'], name_idx['Galileo HS']]
+
+# scoring helper
+
+def score(asg):
+    counts = [0,0,0]
+    total_dev = 0
+    for i,(name,cur) in enumerate(schools):
+        s = asg[i]
+        counts[s]+=1
+        total_dev += abs(cur - slot_vals[s])
+    return max(counts), total_dev, counts
+
+best = {
+    'base': None,
+    'e930': None,
+    'e930_hs': None,
+    'e840': None,
+    'e840_hs': None,
+}
+assignments = {}
+counts_map = {}
+
+for asg in itertools.product(range(3), repeat=len(schools)):
+    peak, dev, counts = score(asg)
+    key = (peak, dev)
+    if best['base'] is None or key < best['base']:
+        best['base']=key; assignments['base']=asg; counts_map['base']=counts
+    if asg[name_idx['Everett MS']] == 2:
+        if best['e930'] is None or key < best['e930']:
+            best['e930']=key; assignments['e930']=asg; counts_map['e930']=counts
+        if all(asg[i]!=0 for i in hs):
+            if best['e930_hs'] is None or key < best['e930_hs']:
+                best['e930_hs']=key; assignments['e930_hs']=asg; counts_map['e930_hs']=counts
+    if asg[name_idx['Everett MS']] == 1:
+        if best['e840'] is None or key < best['e840']:
+            best['e840']=key; assignments['e840']=asg; counts_map['e840']=counts
+        if all(asg[i]!=0 for i in hs):
+            if best['e840_hs'] is None or key < best['e840_hs']:
+                best['e840_hs']=key; assignments['e840_hs']=asg; counts_map['e840_hs']=counts
+
+labels = slot_labels
+
+def decode(asg):
+    return {schools[i][0]: labels[asg[i]] for i in range(len(schools))}
+
+print('Base (peak,dev):', best['base'], 'counts', counts_map['base'])
+print('E 9:30:', best['e930'], 'counts', counts_map['e930'])
+print('E 9:30 + HS>=8:40:', best['e930_hs'], 'counts', counts_map['e930_hs'])
+print('E 8:40:', best['e840'], 'counts', counts_map['e840'])
+print('E 8:40 + HS>=8:40:', best['e840_hs'], 'counts', counts_map['e840_hs'])
+
+print('\nAssignments:')
+for k in ['base','e930','e930_hs','e840','e840_hs']:
+    print(k+':', decode(assignments[k]))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Clean computation from scratch
+import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+labels = ["7:50","8:40","9:30"]
+slot = [470,520,570]
+name_to_idx = {name:i for i,(name,_) in enumerate(schools)}
+
+# helper
+
+def score(asg):
+    counts=[0,0,0]
+    dev=0
+    for i,(name,cur) in enumerate(schools):
+        s = asg[i]
+        counts[s]+=1
+        dev += abs(cur - slot[s])
+    return max(counts), dev, counts
+
+best = {}
+assign = {}
+countsmap = {}
+
+for tag, constraint in [
+    ('base', lambda a: True),
+    ('E_930', lambda a: a[name_to_idx['Everett MS']]==2),
+    ('E_930_HS_late', lambda a: a[name_to_idx['Everett MS']]==2 and all(a[name_to_idx[h]]!=0 for h in ['Balboa HS','Galileo HS'])),
+    ('E_840', lambda a: a[name_to_idx['Everett MS']]==1),
+    ('E_840_HS_late', lambda a: a[name_to_idx['Everett MS']]==1 and all(a[name_to_idx[h]]!=0 for h in ['Balboa HS','Galileo HS'])),
+]:
+    best[tag]=None
+    for asg in itertools.product(range(3), repeat=len(schools)):
+        if not constraint(asg):
+            continue
+        peak, dev, counts = score(asg)
+        key=(peak,dev)
+        if best[tag] is None or key < best[tag]:
+            best[tag]=key
+            assign[tag]=asg
+            countsmap[tag]=counts
+
+# pretty decode
+
+def decode(asg):
+    return {schools[i][0]: labels[asg[i]] for i in range(len(schools))}
+
+print('Base:', best['base'], countsmap['base'])
+print('E_930:', best['E_930'], countsmap['E_930'])
+print('E_930_HS_late:', best['E_930_HS_late'], countsmap['E_930_HS_late'])
+print('E_840:', best['E_840'], countsmap['E_840'])
+print('E_840_HS_late:', best['E_840_HS_late'], countsmap['E_840_HS_late'])
+
+print('\nAssignments:')
+for tag in ['base','E_930','E_930_HS_late','E_840','E_840_HS_late']:
+    print(tag, decode(assign[tag]))
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Thanks for laying those options out! That definitely gets us closer to where I'd like to be, especially with Everett on the later side. Still, I wonder if there's anything we could do to make sure as many schools as possible aren't pushed to start significantly earlier, like with Ortega moving up by 40 minutes. Just curious if tweaks could soften that for families there.
+
+Also, I think having at least one high school opening a little later (8:40 or so) would be better for the older kids, if that could be worked in. Maybe there’s a way to swap things around so that happens, even if Everett stays at 9:30, or at least see what trade-offs come with that.
+
+What could that look like? Could I see how the full schedule would shake out with those changes?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Great asks. Here are concrete schedules that (a) keep Everett later, (b) ensure at least one HS opens at 8:40, and (c) minimize how many schools get pushed significantly earlier. I’ll show the best-feasible with Everett at 9:30, plus a softer-change compromise with Everett at 8:40.
+
+Option L1 (Everett at 9:30, one HS at 8:40; avoids moving Ortega earlier)
+- Start times
+  - 7:50: Transition Training Center (TTC), Galileo HS
+  - 8:40: Lick (James) MS, Cobb ES, Balboa HS, McCoppin (Frank) PK
+  - 9:30: Everett MS, Muir (John) PK, Ortega (Jose) PK, Lawton K-8
+- Wave distribution: 2 at 7:50, 4 at 8:40, 4 at 9:30
+- Change from current (minutes; + later, – earlier)
+  - Everett MS: +90
+  - Muir PK: +0
+  - Ortega PK: +10
+  - Lawton K-8: +0
+  - McCoppin PK: –40
+  - Lick MS: +10
+  - Cobb ES: +0
+  - Balboa HS: +25
+  - TTC: –10
+  - Galileo HS: –10
+- Notes/trade-offs
+  - Meets your two added goals: Everett at 9:30 and at least one HS later (Balboa at 8:40).
+  - Keeps Ortega from moving earlier; the 40-min earlier move shifts to McCoppin instead.
+  - Peak is still the ideal 4; total system change is moderate (one school with a 40-min earlier shift).
+
+Variant of L1 (swap which PK moves earlier)
+- 7:50: TTC, Galileo HS
+- 8:40: Lick MS, Cobb ES, Balboa HS, Ortega PK
+- 9:30: Everett MS, Muir PK, McCoppin PK, Lawton K-8
+- Differences vs L1: Ortega takes the –40 instead of McCoppin; McCoppin is +10. Everything else stays the same (still 2–4–4 and one HS later).
+
+If you’d like to avoid any school moving earlier by more than 30 minutes, here’s the best compromise:
+Option C-840 (Everett at 8:40, one HS at 8:40; no big earlier pushes)
+- Start times
+  - 7:50: TTC, Galileo HS
+  - 8:40: Everett MS, Lick MS, Cobb ES, Balboa HS
+  - 9:30: Muir PK, Ortega PK, McCoppin PK, Lawton K-8
+- Wave distribution: 2 at 7:50, 4 at 8:40, 4 at 9:30
+- Change from current
+  - Everett MS: +40
+  - Muir PK: +0
+  - Ortega PK: +10
+  - McCoppin PK: +10
+  - Lawton K-8: +0
+  - Lick MS: +10
+  - Cobb ES: +0
+  - Balboa HS: +25
+  - TTC: –10
+  - Galileo HS: –10
+- Notes/trade-offs
+  - No school is pushed earlier by more than 10 minutes.
+  - Keeps one HS at 8:40 (Balboa), preserves a balanced 2–4–4 peak, and keeps total schedule change much lower overall than Everett-at-9:30 scenarios.
+
+What this means in practice
+- With Everett fixed at 9:30 and at least one HS at 8:40, the system needs one of the two PKs (Ortega or McCoppin) to move to 8:40, which is a 40-minute earlier shift. You can choose which community is better positioned for that earlier move.
+- If avoiding any large earlier shifts is a priority, moving Everett to 8:40 unlocks a very “gentle” plan (Option C-840) that still gives a later HS start and keeps peaks at the ideal level.
+
+Next decisions to lock in
+- Do you prefer L1 with McCoppin at 8:40 (and Ortega at 9:30), or the variant with Ortega at 8:40 (and McCoppin at 9:30)?
+- If you’d rather avoid any 40-minute earlier moves, is Everett at 8:40 (Option C-840) acceptable?
+
+If you pick one direction, I can:
+- Draft a family-facing one-pager for the affected schools with the new start time and the exact minute change.
+- Sketch a transportation tier plan for the 2–4–4 distribution.
+- Propose mitigations for whichever PK moves earlier (e.g., breakfast window, before-school care coverage, crossing-guard scheduling).
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+labels = ["7:50","8:40","9:30"]
+slot = [470,520,570]
+idx = {name:i for i,(name,_) in enumerate(schools)}
+
+# scoring
+
+def score(asg):
+    counts=[0,0,0]
+    dev=0
+    for i,(name,cur) in enumerate(schools):
+        s=asg[i]
+        counts[s]+=1
+        dev += abs(cur - slot[s])
+    return max(counts), dev, counts
+
+best = None
+best_asg = None
+for asg in itertools.product(range(3), repeat=len(schools)):
+    # Constraints: Everett 9:30, Ortega 9:30, at least one HS not at 7:50
+    if asg[idx['Everett MS']] != 2:
+        continue
+    if asg[idx['Ortega PK']] != 2:
+        continue
+    if asg[idx['Balboa HS']] == 0 and asg[idx['Galileo HS']] == 0:
+        continue
+    peak, dev, counts = score(asg)
+    key = (peak, dev)
+    if best is None or key < best:
+        best = key
+        best_asg = asg
+
+best, best_asg
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+labels = ["7:50","8:40","9:30"]
+slot = [470,520,570]
+idx = {name:i for i,(name,_) in enumerate(schools)}
+
+def score(asg):
+    counts=[0,0,0]
+    dev=0
+    for i,(name,cur) in enumerate(schools):
+        s=asg[i]
+        counts[s]+=1
+        dev += abs(cur - slot[s])
+    return max(counts), dev, counts
+
+best = None
+best_asg = None
+for asg in itertools.product(range(3), repeat=len(schools)):
+    # Constraints: Everett 9:30, Ortega not earlier than 8:40, at least one HS at 8:40 or 9:30
+    if asg[idx['Everett MS']] != 2:
+        continue
+    if asg[idx['Ortega PK']] == 0:  # 0 is 7:50
+        continue
+    if asg[idx['Balboa HS']] == 0 and asg[idx['Galileo HS']] == 0:
+        continue
+    peak, dev, counts = score(asg)
+    key = (peak, dev)
+    if best is None or key < best:
+        best = key
+        best_asg = asg
+
+best, best_asg
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # One-cell run to avoid state issues
+import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+labels = ["7:50","8:40","9:30"]
+slot = [470,520,570]
+idx = {name:i for i,(name,_) in enumerate(schools)}
+
+def score(asg):
+    counts=[0,0,0]
+    dev=0
+    for i,(name,cur) in enumerate(schools):
+        s=asg[i]
+        counts[s]+=1
+        dev += abs(cur - slot[s])
+    return max(counts), dev, counts
+
+best = None
+best_asg = None
+for asg in itertools.product(range(3), repeat=len(schools)):
+    # Constraints: Everett 9:30, Ortega not earlier than 8:40, at least one HS at 8:40 or 9:30
+    if asg[idx['Everett MS']] != 2:
+        continue
+    if asg[idx['Ortega PK']] == 0:  # 0 is 7:50
+        continue
+    if asg[idx['Balboa HS']] == 0 and asg[idx['Galileo HS']] == 0:
+        continue
+    peak, dev, counts = score(asg)
+    key = (peak, dev)
+    if best is None or key < best:
+        best = key
+        best_asg = asg
+
+best, best_asg, [labels[i] for i in best_asg] if best_asg else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Fresh kernel-safe block
+import itertools
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+labels = ["7:50","8:40","9:30"]
+slot = [470,520,570]
+name_to_idx = {name:i for i,(name,_) in enumerate(schools)}
+
+# helper to score
+
+def score(asg):
+    counts=[0,0,0]
+    dev=0
+    for i,(name,cur) in enumerate(schools):
+        s=asg[i]
+        counts[s]+=1
+        dev += abs(cur - slot[s])
+    return max(counts), dev, counts
+
+best = None
+best_asg = None
+for asg in itertools.product(range(3), repeat=len(schools)):
+    # Constraints: Everett 9:30, Ortega not earlier than 8:40, at least one HS at 8:40 or 9:30
+    if asg[name_to_idx['Everett MS']] != 2:
+        continue
+    if asg[name_to_idx['Ortega PK']] == 0:  # 0=7:50
+        continue
+    if asg[name_to_idx['Balboa HS']] == 0 and asg[name_to_idx['Galileo HS']] == 0:
+        continue
+    peak, dev, counts = score(asg)
+    key = (peak, dev)
+    if best is None or key < best:
+        best = key
+        best_asg = asg
+
+assign = {schools[i][0]: labels[best_asg[i]] for i in range(len(schools))}
+print('Best (peak,dev,counts):', best)
+print('Assignment:', assign)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Try again: some environments clear state between calls; run everything in one cell
+import itertools
+
+schools = [
+    ("Muir PK", 570),
+    ("Ortega PK", 560),
+    ("McCoppin PK", 560),
+    ("TTC", 480),
+    ("Balboa HS", 495),
+    ("Galileo HS", 480),
+    ("Everett MS", 480),
+    ("Lick MS", 510),
+    ("Cobb ES", 520),
+    ("Lawton K-8", 570),
+]
+labels = ["7:50","8:40","9:30"]
+slot = [470,520,570]
+name_to_idx = {name:i for i,(name,_) in enumerate(schools)}
+
+# scoring
+
+def score(asg):
+    counts=[0,0,0]
+    dev=0
+    for i,(name,cur) in enumerate(schools):
+        s=asg[i]
+        counts[s]+=1
+        dev += abs(cur - slot[s])
+    return max(counts), dev, counts
+
+best = None
+best_asg = None
+for asg in itertools.product(range(3), repeat=len(schools)):
+    # Constraints: Everett 9:30; Ortega not earlier than 8:40; at least one HS at 8:40 or 9:30
+    if asg[name_to_idx['Everett MS']] != 2:
+        continue
+    if asg[name_to_idx['Ortega PK']] == 0:
+        continue
+    if asg[name_to_idx['Balboa HS']] == 0 and asg[name_to_idx['Galileo HS']] == 0:
+        continue
+    peak, dev, counts = score(asg)
+    key = (peak, dev)
+    if best is None or key < best:
+        best = key
+        best_asg = asg
+
+assignment = {schools[i][0]: labels[best_asg[i]] for i in range(len(schools))}
+print('Best (peak, total_change, counts):', best)
+print('Assignment:')
+for k,v in assignment.items():
+    print(f'  {k}: {v}')
+
+# Also compute each school's delta in minutes
+print('\nShifts (minutes, + later / - earlier):')
+for i,(name,cur) in enumerate(schools):
+    new = slot[best_asg[i]]
+    print(f'  {name}: {new-cur}')

@@ -1,0 +1,1759 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hello, I'm the transportation coordinator at Lawton K-8 (K-5) with the San Francisco Unified School District. We're undertaking a project to standardize school start times across 10 schools, covering pre-K through 12th grade. Each school has a current start time—these aren't aligned district-wide—and now we're looking to move all schools to one of three possible standardized start times: 7:50 AM, 8:40 AM, or 9:30 AM.
+
+Our main goals are:
+- Keeping our transportation costs as low as possible, which, for us, is documented by the maximum number of students starting at any one time across the district.
+- Minimizing how much each school’s schedule will need to shift versus its current start time—the goal is to keep those changes small on average.
+
+Here’s the key info for each school:
+
+| School Name                              | Grade Level | Enrollment | Current Start |
+|------------------------------------------|-------------|------------|---------------|
+| Muir (John) PK                           | PK          | 242        | 9:30 AM       |
+| Ortega (Jose) PK                         | PK          | 399        | 9:20 AM       |
+| McCoppin (Frank) PK                      | PK          | 225        | 9:20 AM       |
+| Transition Training Center (Access)      | HS          | 5          | 8:00 AM       |
+| Balboa HS                                | HS          | 1,226      | 8:15 AM       |
+| Galileo HS                               | HS          | 1,851      | 8:00 AM       |
+| Everett MS                               | MS          | 709        | 8:00 AM       |
+| Lick (James) MS                          | MS          | 466        | 8:30 AM       |
+| Cobb (Dr William L) ES                   | ES          | 136        | 8:40 AM       |
+| Lawton K-8 (K-5)                         | K8          | 598        | 9:30 AM       |
+
+I’d appreciate your help generating some options for new start times that make sense for the district, following these parameters. If you have any questions about the data, please ask before proposing a schedule.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Thanks for the clear brief. Before I propose schedules, a few quick confirmations will help me optimize the plan the way you want it:
+
+Objectives and metrics
+- Priority order: Can I treat the objectives lexicographically—(1) minimize the peak number of students starting at the busiest tier, then (2) minimize the average shift (in minutes) per school? Any other tie-breakers you prefer (e.g., minimize maximum shift for any one school, or minimize number of schools that change)?
+- Average shift: Should this be unweighted across schools (each school counts equally), or weighted by enrollment?
+
+Constraints and policy
+- California start-time law (SB 328): Do you want me to enforce these grade constraints?
+  - High school: 8:30 AM or later (so HS can be 8:40 or 9:30, but not 7:50).
+  - Middle school: 8:00 AM or later (so MS can be 8:40 or 9:30, but not 7:50).
+  - Elementary/PK: no legal constraint; are all three tiers allowable?
+- Any hard cap on how much a school is allowed to move (e.g., no more than 40–60 minutes), or just “as small as possible” under the cost objective?
+
+Data assumptions
+- Peak-load metric: Should I use total enrollment per school as provided, or do you want me to use bus-eligible ridership counts (if different)? If ridership, can you share those?
+- Lawton K-8 (K-5): Please confirm this record represents only the K–5 portion and can be scheduled like an elementary school.
+- Transition Training Center (Access, 5 students): Any unique constraints (e.g., must align with worksite hours) or can it take any allowed tier that meets HS rules?
+- PK programs (Muir, Ortega, McCoppin): Any constraints on earliest start (e.g., not before 8:00), or are all three tiers acceptable?
+
+Output format
+- Would you like a small set of options (e.g., 3–5 schedules) showing trade-offs, each with:
+  - Peak load by tier and overall peak
+  - Average and maximum shift (minutes)
+  - List of school moves and the shift amount
+- Or do you prefer a single “best” schedule per your priorities?
+
+Once I have these clarifications, I can generate optimal or near-optimal schedules quickly.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# convert times to minutes since midnight
+import datetime as dt
+
+def to_min(s):
+    h, m = map(int, s.split(":"))
+    return h*60 + m
+
+current = [to_min(t) for _,_,_,t in schools]
+opts = [to_min("7:50"), to_min("8:40"), to_min("9:30")]
+
+names = [s[0] for s in schools]
+enroll = [s[2] for s in schools]
+
+import math
+
+best = None
+best_solutions = []
+for choice in product(range(3), repeat=len(schools)):
+    # counts per slot
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    peak = max(loads)
+    # average shift in minutes (weighted by what? likely average of absolute difference in minutes between current and new per school, unweighted by enrollment)
+    # The prompt says minimize how much each school's schedule will need to shift on average. That is average of school-level shifts, not student-weighted.
+    shifts = [abs(current[i] - opts[choice[i]]) for i in range(len(schools))]
+    avg_shift = sum(shifts)/len(schools)
+    max_shift = max(shifts)
+    # lexicographic: minimize peak, then avg_shift, then max_shift, then maybe number of schools changing
+    num_changes = sum(1 for i in range(len(schools)) if current[i] != opts[choice[i]])
+    key = (peak, avg_shift, max_shift, num_changes)
+    if best is None or key < best:
+        best = key
+        best_solutions = [(choice, loads, shifts)]
+    elif key == best:
+        best_solutions.append((choice, loads, shifts))
+
+best, len(best_solutions)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# convert times to minutes since midnight
+
+def to_min(s):
+    h, m = map(int, s.split(":"))
+    return h*60 + m
+
+current = [to_min(t) for _,_,_,t in schools]
+opts = [to_min("7:50"), to_min("8:40"), to_min("9:30")]
+
+names = [s[0] for s in schools]
+enroll = [s[2] for s in schools]
+
+best = None
+best_solutions = []
+for choice in product(range(3), repeat=len(schools)):
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    peak = max(loads)
+    shifts = [abs(current[i] - opts[choice[i]]) for i in range(len(schools))]
+    avg_shift = sum(shifts)/len(schools)
+    max_shift = max(shifts)
+    num_changes = sum(1 for i in range(len(schools)) if current[i] != opts[choice[i]])
+    key = (peak, avg_shift, max_shift, num_changes)
+    if best is None or key < best:
+        best = key
+        best_solutions = [(choice, loads, shifts)]
+    elif key == best:
+        best_solutions.append((choice, loads, shifts))
+
+best, len(best_solutions)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# time mapping
+m = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+current = [m[t] for _,_,_,t in schools]
+opts = [m["7:50"], m["8:40"], m["9:30"]]
+
+names = [s[0] for s in schools]
+enroll = [s[2] for s in schools]
+
+best_key = None
+best_solutions = []
+
+for choice in product(range(3), repeat=len(schools)):
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    peak = max(loads)
+    shifts = [abs(current[i] - opts[choice[i]]) for i in range(len(schools))]
+    avg_shift = sum(shifts)/len(schools)
+    max_shift = max(shifts)
+    num_changes = sum(1 for i in range(len(schools)) if current[i] != opts[choice[i]])
+    key = (peak, avg_shift, max_shift, num_changes)
+    if best_key is None or key < best_key:
+        best_key = key
+        best_solutions = [(choice, loads, shifts)]
+    elif key == best_key:
+        best_solutions.append((choice, loads, shifts))
+
+best_key, len(best_solutions)
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Really helpful questions! Here’s what makes the most sense from my end:
+
+Objectives and metrics
+- I’d like you to keep both goals in mind for all options you show: lowering the biggest student load at any tier and keeping the average change per school small. Please don’t regard one as more important than the other automatically; I’d like to be able to judge the trade-offs myself.
+
+- Count the average change by treating each school equally (unweighted), not by enrollment.
+
+Constraints and policy
+- For now, let’s skip legal constraints. Use all three start options for all schools unless legality looks like it would create obvious issues—if it does, tell me.
+
+- Don’t set a hard limit on how much a schedule can shift by; try for “as small as is feasible” under the cost goal.
+
+Data assumptions
+- Use total enrollment (what I shared) to tally the peak-load at each start.
+
+- Yes, Lawton K-8 (K-5) is just the K–5 side. It can be scheduled any way elementary schools can.
+
+- No special constraints at Transition Training Center.
+
+- PKs can have any of the listed start times.
+
+Output format
+- Please give me a few contrasting options (3–5) in a readable table with: load at each start tier and its maximum; mean and max change in start time (minutes); and show the moves in a list or table, so it’s easy for me to see which schools get assigned which slot and what their shift would be.
+
+Looking forward to seeing what you come up with!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Great—thanks for the guidance. Below are five contrasting options that trade off peak student load at a start tier versus average schedule change. Each option shows:
+- Loads by tier and peak load
+- Mean and max shift (minutes), treating each school equally
+- The assignments by tier with per-school shift
+
+Note on state law: Options 1–3 and 5 place HS/MS at 7:50 AM, which would conflict with California’s SB 328 (HS ≥ 8:30, MS ≥ 8:00). I included a compliant option (Option 4) for comparison.
+
+Option 1 — Lowest peak (near theoretical minimum)
+- Loads: 7:50 AM=1,992 | 8:40 AM=1,935 | 9:30 AM=1,930 | Peak=1,992
+- Mean shift=21.5 min | Max shift=60 min
+- Assignments:
+  - 7:50 AM: Galileo HS (shift 10), Cobb ES (50), Transition Training Center (10)
+  - 8:40 AM: Balboa HS (25), Everett MS (40)
+  - 9:30 AM: Lick MS (60), Muir PK (0), Ortega PK (10), McCoppin PK (10), Lawton K-8 (K-5) (0)
+
+Option 2 — Balanced compromise (lower average shift, still low peak)
+- Loads: 7:50 AM=1,856 | 8:40 AM=2,071 | 9:30 AM=1,930 | Peak=2,071
+- Mean shift=16.5 min | Max shift=60 min
+- Assignments:
+  - 7:50 AM: Galileo HS (10), Transition Training Center (10)
+  - 8:40 AM: Balboa HS (25), Everett MS (40), Cobb ES (0)
+  - 9:30 AM: Lick MS (60), Muir PK (0), Ortega PK (10), McCoppin PK (10), Lawton K-8 (K-5) (0)
+
+Option 3 — Smallest average change (closest to current)
+- Loads: 7:50 AM=2,565 | 8:40 AM=1,828 | 9:30 AM=1,464 | Peak=2,565
+- Mean shift=8.5 min | Max shift=25 min
+- Assignments:
+  - 7:50 AM: Galileo HS (10), Everett MS (10), Transition Training Center (10)
+  - 8:40 AM: Balboa HS (25), Lick MS (10), Cobb ES (0)
+  - 9:30 AM: Muir PK (0), Ortega PK (10), McCoppin PK (10), Lawton K-8 (K-5) (0)
+
+Option 4 — California-law compliant baseline (HS/MS not at 7:50)
+- Loads: 7:50 AM=1,600 | 8:40 AM=2,317 | 9:30 AM=1,940 | Peak=2,317
+- Mean shift=73.5 min | Max shift=100 min
+- Assignments:
+  - 7:50 AM: Lawton K-8 (K-5) (100), Ortega PK (90), McCoppin PK (90), Muir PK (100), Cobb ES (50)
+  - 8:40 AM: Galileo HS (40), Lick MS (10)
+  - 9:30 AM: Balboa HS (75), Everett MS (90), Transition Training Center (90)
+- Note: This meets HS/MS constraints but requires large moves for several elementary/PK schools. It also establishes a lower-bound reality under SB 328: since 7:50 can only carry ES/PK/K-5, the best possible peak is roughly ≥2,129.
+
+Option 5 — Another compromise (peak ≤ 2,053 with moderate average)
+- Loads: 7:50 AM=1,856 | 8:40 AM=2,053 | 9:30 AM=1,948 | Peak=2,053
+- Mean shift=19.5 min | Max shift=90 min
+- Assignments:
+  - 7:50 AM: Galileo HS (10), Transition Training Center (10)
+  - 8:40 AM: Balboa HS (25), Lick MS (10), Cobb ES (0), McCoppin PK (40)
+  - 9:30 AM: Everett MS (90), Muir PK (0), Ortega PK (10), Lawton K-8 (K-5) (0)
+
+How to read the trade-offs
+- If you want the absolute lowest peak (busing capacity smoothing), Option 1 is best (peak 1,992) with a moderate average shift and max shift capped at 60.
+- If you want a softer average shift with still-low peak, Option 2 (avg 16.5, peak 2,071) is strong; it keeps most ES/PK/Lawton at 9:30 and shifts HS/MS more.
+- If minimizing schedule disruption is paramount, Option 3 is gentlest (avg 8.5) but has a high peak (2,565).
+- If you must comply with SB 328, Option 4 gives a realistic baseline (peak 2,317), but it forces large moves for ES/PK. We can iterate to reduce average shift at the cost of a modestly higher peak if desired.
+- Option 5 offers another balance point between Options 1 and 2, trading a slightly higher max shift (Everett 90) for a lower peak than Option 2.
+
+Quick per-school shift reference (under each option)
+- Galileo HS: +10 (Opt 1–3,5), +40 (Opt 4)
+- Balboa HS: +25 (Opt 1–3,5), +75 (Opt 4)
+- Everett MS: +40 (Opt 1–2), +10 (Opt 3), +90 (Opt 4–5)
+- Lick MS: +60 (Opt 1–2), +10 (Opt 3,5), +10 (Opt 4)
+- Cobb ES: +50 (Opt 1), 0 (Opt 2–3,5), +50 (Opt 4 at 7:50)
+- Muir PK: 0 (Opt 1–3,5), +100 (Opt 4 at 7:50)
+- Ortega PK: +10 (Opt 1–3,5), +90 (Opt 4 at 7:50)
+- McCoppin PK: +10 (Opt 1–3), +40 (Opt 5), +90 (Opt 4 at 7:50)
+- Lawton K-8 (K-5): 0 (Opt 1–3,5), +100 (Opt 4 at 7:50)
+- Transition Training Center: +10 (Opt 1–3,5), +90 (Opt 4 at 9:30)
+
+Would you like me to:
+- Cap any single-school shift (e.g., ≤60 min) and re-optimize?
+- Favor keeping certain schools (e.g., Lawton, PKs) at 9:30?
+- Produce the legally compliant Pareto-best options only?
+- Weight average shift by enrollment instead of by school count?
+
+I can generate additional options quickly based on any of those preferences.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# time mapping
+m = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+current = [m[t] for _,_,_,t in schools]
+opts = [m["7:50"], m["8:40"], m["9:30"]]
+opt_labels = ["7:50", "8:40", "9:30"]
+
+names = [s[0] for s in schools]
+levels = [s[1] for s in schools]
+enroll = [s[2] for s in schools]
+
+solutions = []
+for choice in product(range(3), repeat=len(schools)):
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    peak = max(loads)
+    shifts = [abs(current[i] - opts[choice[i]]) for i in range(len(schools))]
+    avg_shift = sum(shifts)/len(schools)
+    max_shift = max(shifts)
+    solutions.append({
+        'choice': choice,
+        'loads': loads,
+        'peak': peak,
+        'avg_shift': avg_shift,
+        'max_shift': max_shift,
+        'shifts': shifts,
+    })
+
+# Pareto frontier: minimize (peak, avg_shift)
+pareto = []
+for i,s in enumerate(solutions):
+    dominated = False
+    for j,t in enumerate(solutions):
+        if j==i: continue
+        if (t['peak'] <= s['peak'] and t['avg_shift'] <= s['avg_shift']) and (t['peak'] < s['peak'] or t['avg_shift'] < s['avg_shift']):
+            dominated = True
+            break
+    if not dominated:
+        pareto.append(s)
+
+len(solutions), len(pareto), sorted(set(p['peak'] for p in pareto))[:10]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# time mapping
+m = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+
+current = [m[t] for _,_,_,t in schools]
+opts = [m["7:50"], m["8:40"], m["9:30"]]
+opt_labels = ["7:50", "8:40", "9:30"]
+
+names = [s[0] for s in schools]
+levels = [s[1] for s in schools]
+enroll = [s[2] for s in schools]
+
+solutions = []
+for choice in product(range(3), repeat=len(schools)):
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    peak = max(loads)
+    shifts = [abs(current[i] - opts[choice[i]]) for i in range(len(schools))]
+    avg_shift = sum(shifts)/len(schools)
+    max_shift = max(shifts)
+    solutions.append({
+        'choice': choice,
+        'loads': loads,
+        'peak': peak,
+        'avg_shift': avg_shift,
+        'max_shift': max_shift,
+        'shifts': shifts,
+    })
+
+# Pareto frontier: minimize (peak, avg_shift)
+pareto = []
+for i,s in enumerate(solutions):
+    dominated = False
+    for j,t in enumerate(solutions):
+        if j==i: continue
+        if (t['peak'] <= s['peak'] and t['avg_shift'] <= s['avg_shift']) and (t['peak'] < s['peak'] or t['avg_shift'] < s['avg_shift']):
+            dominated = True
+            break
+    if not dominated:
+        pareto.append(s)
+
+len(solutions), len(pareto), sorted(set(p['peak'] for p in pareto))[:10]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# time mapping
+m = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+
+current = [m[t] for _,_,_,t in schools]
+opts = [m["7:50"], m["8:40"], m["9:30"]]
+opt_labels = ["7:50", "8:40", "9:30"]
+
+names = [s[0] for s in schools]
+levels = [s[1] for s in schools]
+enroll = [s[2] for s in schools]
+
+solutions = []
+for choice in product(range(3), repeat=len(schools)):
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    peak = max(loads)
+    shifts = [abs(current[i] - opts[choice[i]]) for i in range(len(schools))]
+    avg_shift = sum(shifts)/len(schools)
+    max_shift = max(shifts)
+    solutions.append({
+        'choice': choice,
+        'loads': loads,
+        'peak': peak,
+        'avg_shift': avg_shift,
+        'max_shift': max_shift,
+        'shifts': shifts,
+    })
+
+# Pareto frontier: minimize (peak, avg_shift)
+pareto = []
+for i,s in enumerate(solutions):
+    dominated = False
+    for j,t in enumerate(solutions):
+        if j==i: continue
+        if (t['peak'] <= s['peak'] and t['avg_shift'] <= s['avg_shift']) and (t['peak'] < s['peak'] or t['avg_shift'] < s['avg_shift']):
+            dominated = True
+            break
+    if not dominated:
+        pareto.append(s)
+
+len(solutions), len(pareto), sorted(set(p['peak'] for p in pareto))[:10]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+m = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+
+current = [m[t] for _,_,_,t in schools]
+opts = [m["7:50"], m["8:40"], m["9:30"]]
+opt_labels = ["7:50", "8:40", "9:30"]
+
+names = [s[0] for s in schools]
+levels = [s[1] for s in schools]
+enroll = [s[2] for s in schools]
+
+solutions = []
+for choice in product(range(3), repeat=len(schools)):
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    peak = max(loads)
+    shifts = [abs(current[i] - opts[choice[i]]) for i in range(len(schools))]
+    avg_shift = sum(shifts)/len(schools)
+    max_shift = max(shifts)
+    solutions.append({
+        'choice': choice,
+        'loads': loads,
+        'peak': peak,
+        'avg_shift': avg_shift,
+        'max_shift': max_shift,
+        'shifts': shifts,
+    })
+
+# Pareto frontier wrt (peak, avg_shift)
+pareto = []
+for i,s in enumerate(solutions):
+    dominated = False
+    for j,t in enumerate(solutions):
+        if j==i: continue
+        if (t['peak'] <= s['peak'] and t['avg_shift'] <= s['avg_shift']) and (t['peak'] < s['peak'] or t['avg_shift'] < s['avg_shift']):
+            dominated = True
+            break
+    if not dominated:
+        pareto.append(s)
+
+min_peak = min(s['peak'] for s in solutions)
+min_avg = min(s['avg_shift'] for s in solutions)
+max_peak = max(s['peak'] for s in solutions)
+max_avg = max(s['avg_shift'] for s in solutions)
+
+# Option A: among min peak, choose min avg_shift
+min_peak_val = min_peak
+min_peak_solutions = [s for s in solutions if s['peak'] == min_peak_val]
+optA = min(min_peak_solutions, key=lambda s: (s['avg_shift'], s['max_shift']))
+
+# Option B: global min avg shift (then min peak)
+min_avg_val = min_avg
+min_avg_solutions = [s for s in solutions if abs(s['avg_shift'] - min_avg_val) < 1e-9]
+optB = min(min_avg_solutions, key=lambda s: (s['peak'], s['max_shift']))
+
+# Option C: balanced compromise using normalized sum score
+import math
+
+def score(s):
+    return (s['peak'] - min_peak)/(max_peak - min_peak + 1e-9) + (s['avg_shift'] - min_avg)/(max_avg - min_avg + 1e-9)
+optC = min(pareto, key=score)
+
+# Option D: near-min-peak with significantly lower avg shift than A (if exists)
+# choose among solutions with peak <= min_peak + 200 the one with min avg_shift
+candidatesD = [s for s in solutions if s['peak'] <= min_peak + 200]
+optD = min(candidatesD, key=lambda s: (s['avg_shift'], s['peak']))
+
+# Option E (optional): CA-law-compliant: HS >= 8:30, MS >= 8:00
+# So forbid 7:50 for HS and MS
+idx = {name:i for i,name in enumerate(names)}
+allowed = []
+for s in solutions:
+    ok = True
+    for i,(name,level,_,_) in enumerate(schools):
+        choice = s['choice'][i]
+        st = opt_labels[choice]
+        if level in ("HS",) and st == "7:50":
+            ok = False; break
+        if level in ("MS",) and st == "7:50":
+            ok = False; break
+    if ok:
+        allowed.append(s)
+if allowed:
+    min_peak_allowed = min(s['peak'] for s in allowed)
+    allowed_min_peak = [s for s in allowed if s['peak'] == min_peak_allowed]
+    optE = min(allowed_min_peak, key=lambda s: (s['avg_shift'], s['max_shift']))
+else:
+    optE = None
+
+# Helper to format a solution into a dict
+
+def format_solution(sol):
+    choice = sol['choice']
+    loads = sol['loads']
+    shifts = sol['shifts']
+    assigns = []
+    for i in range(len(schools)):
+        assigns.append({
+            'school': names[i],
+            'level': levels[i],
+            'enroll': enroll[i],
+            'current': current[i],
+            'new_label': opt_labels[choice[i]],
+            'new_time': opts[choice[i]],
+            'shift': shifts[i],
+        })
+    return {
+        'loads': {opt_labels[i]: loads[i] for i in range(3)},
+        'peak': sol['peak'],
+        'avg_shift': sol['avg_shift'],
+        'max_shift': sol['max_shift'],
+        'assigns': assigns,
+    }
+
+out = {
+    'A': format_solution(optA),
+    'B': format_solution(optB),
+    'C': format_solution(optC),
+    'D': format_solution(optD),
+    'E': format_solution(optE) if optE else None,
+}
+
+# Convert minutes to HH:MM labels in assigns for readability and compute shift mins already minutes
+
+def mins_to_str(mn):
+    h = mn//60
+    m = mn%60
+    ampm = 'AM' if h < 12 else 'PM'
+    h12 = h if 1 <= h <= 12 else (h-12 if h>12 else 12)
+    return f"{h12}:{m:02d} {ampm}"
+
+for key in list(out.keys()):
+    if out[key] is None:
+        continue
+    for a in out[key]['assigns']:
+        a['current_str'] = mins_to_str(a['current'])
+        a['new_str'] = a['new_label']
+
+# summarize
+summary = {}
+for k,v in out.items():
+    if v is None: continue
+    summary[k] = {
+        'loads': v['loads'],
+        'peak': v['peak'],
+        'avg_shift': round(v['avg_shift'],1),
+        'max_shift': v['max_shift'],
+    }
+
+summary, len(pareto)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# Map times to minutes
+m = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+opts = [m["7:50"], m["8:40"], m["9:30"]]
+opt_labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+names   = [s[0] for s in schools]
+levels  = [s[1] for s in schools]
+enroll  = [s[2] for s in schools]
+current = [m[s[3]] for s in schools]
+
+solutions = []
+for choice in product(range(3), repeat=len(schools)):
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    peak = max(loads)
+    shifts = [abs(current[i] - opts[choice[i]]) for i in range(len(schools))]
+    avg_shift = sum(shifts)/len(schools)
+    max_shift = max(shifts)
+    solutions.append({
+        'choice': choice,
+        'loads': loads,
+        'peak': peak,
+        'avg_shift': avg_shift,
+        'max_shift': max_shift,
+        'shifts': shifts,
+    })
+
+# Pareto frontier wrt (peak, avg_shift)
+pareto = []
+for i,s in enumerate(solutions):
+    dominated = False
+    for j,t in enumerate(solutions):
+        if j==i: continue
+        if (t['peak'] <= s['peak'] and t['avg_shift'] <= s['avg_shift']) and (t['peak'] < s['peak'] or t['avg_shift'] < s['avg_shift']):
+            dominated = True
+            break
+    if not dominated:
+        pareto.append(s)
+
+min_peak = min(s['peak'] for s in solutions)
+max_peak = max(s['peak'] for s in solutions)
+min_avg  = min(s['avg_shift'] for s in solutions)
+max_avg  = max(s['avg_shift'] for s in solutions)
+
+# Option A: among min peak, choose min avg_shift (tie-breaker: min max_shift)
+min_peak_solutions = [s for s in solutions if s['peak'] == min_peak]
+optA = min(min_peak_solutions, key=lambda s: (s['avg_shift'], s['max_shift']))
+
+# Option B: global min avg shift (then min peak)
+min_avg_solutions = [s for s in solutions if abs(s['avg_shift'] - min_avg) < 1e-9]
+optB = min(min_avg_solutions, key=lambda s: (s['peak'], s['max_shift']))
+
+# Option C: balanced compromise from Pareto (min normalized sum)
+score = lambda s: (s['peak'] - min_peak)/(max_peak - min_peak + 1e-9) + (s['avg_shift'] - min_avg)/(max_avg - min_avg + 1e-9)
+optC = min(pareto, key=score)
+
+# Option D: near-min-peak (within 200 students of min) minimizing avg shift
+near_min_peak = [s for s in solutions if s['peak'] <= min_peak + 200]
+optD = min(near_min_peak, key=lambda s: (s['avg_shift'], s['peak']))
+
+# Option E: CA-law compliant: HS/MS not at 7:50
+allowed = []
+for s in solutions:
+    ok = True
+    for i,(name,level,_,_) in enumerate(schools):
+        st_label = opt_labels[s['choice'][i]]
+        if level in ("HS","MS") and st_label.startswith("7:50"):
+            ok = False
+            break
+    if ok:
+        allowed.append(s)
+if allowed:
+    min_peak_allowed = min(s['peak'] for s in allowed)
+    allowed_min_peak = [s for s in allowed if s['peak'] == min_peak_allowed]
+    optE = min(allowed_min_peak, key=lambda s: (s['avg_shift'], s['max_shift']))
+else:
+    optE = None
+
+# Helper formatting
+
+def mins_to_str(mn):
+    h = mn//60
+    m = mn%60
+    ampm = 'AM' if h < 12 else 'PM'
+    h12 = h if 1 <= h <= 12 else (h-12 if h>12 else 12)
+    return f"{h12}:{m:02d} {ampm}"
+
+
+def format_and_print(label, sol):
+    choice = sol['choice']
+    loads = sol['loads']
+    shifts = sol['shifts']
+    print(f"\n=== Option {label} ===")
+    print(f"Loads by tier: 7:50 AM={loads[0]}, 8:40 AM={loads[1]}, 9:30 AM={loads[2]}  | Peak load={sol['peak']}")
+    print(f"Average shift={sol['avg_shift']:.1f} min, Max shift={sol['max_shift']} min")
+    # Group by tier
+    groups = {0: [], 1: [], 2: []}
+    for i in range(len(schools)):
+        groups[choice[i]].append((names[i], levels[i], enroll[i], current[i], opts[choice[i]], shifts[i]))
+    for tier in [0,1,2]:
+        print(f"\n  -> {opt_labels[tier]}")
+        for nm,lv,en,cur,new,sh in sorted(groups[tier], key=lambda x: x[0]):
+            print(f"     - {nm} ({lv}, {en}): {mins_to_str(cur)} -> {opt_labels[tier]}  (shift {sh} min)")
+
+# Print options
+format_and_print('A (min peak, then min avg shift)', optA)
+format_and_print('B (min avg shift, then min peak)', optB)
+format_and_print('C (balanced Pareto)', optC)
+format_and_print('D (near-min-peak, lower avg)', optD)
+if optE:
+    format_and_print('E (CA-law compliant: HS/MS not 7:50)', optE)
+
+# Print quick summary line
+print("\nQuick summary (peak, avg, max):")
+for lab,sol in [('A',optA),('B',optB),('C',optC),('D',optD)]+(([('E',optE)] if optE else [])):
+    print(f"  {lab}: peak={sol['peak']}, avg={sol['avg_shift']:.1f}, max={sol['max_shift']}")
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Thanks for compiling this spread of options—it's very clear!
+
+My top priority is seeing if we can move Lawton K-8 (K-5) to an earlier start, ideally 7:50 AM, to better support families and match our internal busing logistics. It looks like in all five of these, Lawton remains at 9:30 AM. Can you show me how the rest of the loads and shifts play out if Lawton goes to 7:50 AM, especially in terms of how it affects peak enrollment at any tier and the average change from current schedules? Seeing a quick table with the same tier-tallies and per-school shifts would help me gauge the impacts.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Absolutely—here are three clear scenarios with Lawton K-8 (K-5) fixed at 7:50 AM, showing loads by tier, the peak load, and the mean/max shift across schools. I also added a California-law–compliant variant for reference.
+
+Option L1 — Minimize peak (keeps tiers very even)
+- Loads: 7:50=1,998 | 8:40=1,992 | 9:30=1,867 | Peak=1,998
+- Average shift=40.5 min | Max shift=100 min
+- Assignments and shifts:
+  - 7:50 AM: Lawton K-8 (K-5) 598 (+100), Everett MS 709 (+10), Lick MS 466 (+40), McCoppin PK 225 (+90)
+  - 8:40 AM: Galileo HS 1,851 (+40), Cobb ES 136 (+0), Transition Training Center 5 (+40)
+  - 9:30 AM: Balboa HS 1,226 (+75), Muir PK 242 (+0), Ortega PK 399 (+10)
+
+Option L2 — Minimize average shift (closest to current, given Lawton at 7:50)
+- Loads: 7:50=3,163 | 8:40=1,828 | 9:30=866 | Peak=3,163
+- Average shift=18.5 min | Max shift=100 min
+- Assignments and shifts:
+  - 7:50 AM: Lawton K-8 (K-5) 598 (+100), Transition Training Center 5 (+10), Galileo HS 1,851 (+10), Everett MS 709 (+10)
+  - 8:40 AM: Balboa HS 1,226 (+25), Lick MS 466 (+10), Cobb ES 136 (+0)
+  - 9:30 AM: Muir PK 242 (+0), Ortega PK 399 (+10), McCoppin PK 225 (+10)
+
+Option L3 — Balanced compromise (moderate peak and moderate average shift)
+- Loads: 7:50=1,778 | 8:40=1,987 | 9:30=2,092 | Peak=2,092
+- Average shift=29.5 min | Max shift=100 min
+- Assignments and shifts:
+  - 7:50 AM: Lawton K-8 (K-5) 598 (+100), Everett MS 709 (+10), Lick MS 466 (+40), Transition Training Center 5 (+10)
+  - 8:40 AM: Galileo HS 1,851 (+40), Cobb ES 136 (+0)
+  - 9:30 AM: Balboa HS 1,226 (+75), Muir PK 242 (+0), Ortega PK 399 (+10), McCoppin PK 225 (+10)
+
+California-law–compliant variant (HS ≥8:30, MS ≥8:00) with Lawton at 7:50
+- Loads: 7:50=1,600 | 8:40=2,317 | 9:30=1,940 | Peak=2,317
+- Average shift=73.5 min | Max shift=100 min
+- Assignments and shifts:
+  - 7:50 AM: Lawton K-8 (K-5) 598 (+100), Cobb ES 136 (+50), Muir PK 242 (+100), Ortega PK 399 (+90), McCoppin PK 225 (+90)
+  - 8:40 AM: Galileo HS 1,851 (+40), Lick MS 466 (+10)
+  - 9:30 AM: Balboa HS 1,226 (+75), Everett MS 709 (+90), Transition Training Center 5 (+90)
+
+Quick read on trade-offs when Lawton moves to 7:50
+- You can still achieve a very low peak (≈1,998 students) by rebalancing—Option L1—at the cost of a higher average shift (40.5 min), driven largely by Lawton’s 100-min move and one PK moving 90 min.
+- If you want to keep disruption minimal given Lawton’s early move, Option L2 keeps average shifts small (18.5 min), but it creates a large peak at 7:50 (3,163 students).
+- Option L3 splits the difference: a peak around 2,092 with an average shift under 30 min.
+
+If you’d like, I can:
+- Optimize further with a cap on any one school’s shift (e.g., ≤60 or ≤75 min).
+- Force specific schools (e.g., certain PKs) to remain at 9:30 to reduce community impact and re-optimize around that.
+- Provide only SB 328–compliant options and show their Pareto frontier.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# Map times to minutes
+m = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+opt_vals = [m["7:50"], m["8:40"], m["9:30"]]
+opt_labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+names   = [s[0] for s in schools]
+levels  = [s[1] for s in schools]
+enroll  = [s[2] for s in schools]
+current = [m[s[3]] for s in schools]
+
+# Helper to evaluate a solution choice vector (length 10 with values 0..2)
+def eval_choice(choice):
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    peak = max(loads)
+    shifts = [abs(current[i] - opt_vals[choice[i]]) for i in range(len(schools))]
+    avg_shift = sum(shifts)/len(schools)
+    max_shift = max(shifts)
+    return {
+        'choice': choice,
+        'loads': loads,
+        'peak': peak,
+        'avg_shift': avg_shift,
+        'max_shift': max_shift,
+        'shifts': shifts,
+    }
+
+# Unconstrained search over all combinations (3^10 = 59049)
+solutions = []
+for choice in product(range(3), repeat=len(schools)):
+    solutions.append(eval_choice(choice))
+
+# Identify unconstrained bests for comparison
+min_peak = min(s['peak'] for s in solutions)
+min_peak_solutions = [s for s in solutions if s['peak'] == min_peak]
+base_min_peak = min(min_peak_solutions, key=lambda s: (s['avg_shift'], s['max_shift']))
+
+min_avg = min(s['avg_shift'] for s in solutions)
+min_avg_solutions = [s for s in solutions if abs(s['avg_shift']-min_avg) < 1e-9]
+base_min_avg = min(min_avg_solutions, key=lambda s: (s['peak'], s['max_shift']))
+
+# Now constrain Lawton (index of Lawton)
+lawton_idx = names.index("Lawton K-8 (K-5)")
+
+solutions_lawton = []
+for choice in product(range(3), repeat=len(schools)):
+    if choice[lawton_idx] != 0:  # 0 corresponds to 7:50 AM
+        continue
+    solutions_lawton.append(eval_choice(choice))
+
+# Bests under Lawton@7:50
+min_peak_L = min(s['peak'] for s in solutions_lawton)
+min_peak_L_solutions = [s for s in solutions_lawton if s['peak'] == min_peak_L]
+L_min_peak = min(min_peak_L_solutions, key=lambda s: (s['avg_shift'], s['max_shift']))
+
+min_avg_L = min(s['avg_shift'] for s in solutions_lawton)
+min_avg_L_solutions = [s for s in solutions_lawton if abs(s['avg_shift']-min_avg_L) < 1e-9]
+L_min_avg = min(min_avg_L_solutions, key=lambda s: (s['peak'], s['max_shift']))
+
+# Balanced compromise: normalized sum score among Lawton-constrained
+max_peak_L = max(s['peak'] for s in solutions_lawton)
+max_avg_L = max(s['avg_shift'] for s in solutions_lawton)
+score = lambda s: (s['peak'] - min_peak_L)/(max_peak_L - min_peak_L + 1e-9) + (s['avg_shift'] - min_avg_L)/(max_avg_L - min_avg_L + 1e-9)
+L_balanced = min(solutions_lawton, key=score)
+
+# California-law compliant with Lawton at 7:50 (HS/MS cannot be 7:50)
+solutions_L_CA = []
+for s in solutions_lawton:
+    ok = True
+    for i,(nm,lv,_,_) in enumerate(schools):
+        if lv in ("HS","MS") and s['choice'][i] == 0:  # 7:50
+            ok = False; break
+    if ok:
+        solutions_L_CA.append(s)
+
+if solutions_L_CA:
+    min_peak_L_CA = min(s['peak'] for s in solutions_L_CA)
+    cand = [s for s in solutions_L_CA if s['peak'] == min_peak_L_CA]
+    L_CA_min_peak = min(cand, key=lambda s: (s['avg_shift'], s['max_shift']))
+else:
+    L_CA_min_peak = None
+
+# Formatting helpers
+
+def mins_to_str(mn):
+    h = mn//60
+    m = mn%60
+    ampm = 'AM' if h < 12 else 'PM'
+    h12 = h if 1 <= h <= 12 else (h-12 if h>12 else 12)
+    return f"{h12}:{m:02d} {ampm}"
+
+
+def sol_to_rows(sol):
+    rows = []
+    for i,c in enumerate(sol['choice']):
+        rows.append((names[i], levels[i], enroll[i], mins_to_str(current[i]), opt_labels[c], sol['shifts'][i]))
+    return sorted(rows, key=lambda x: x[0])
+
+# Prepare a compact text summary for each targeted solution
+
+def summarize(label, sol):
+    loads = sol['loads']
+    print(f"\nOption {label} -- Loads: 7:50={loads[0]}, 8:40={loads[1]}, 9:30={loads[2]} | Peak={sol['peak']} | Avg shift={sol['avg_shift']:.1f} min | Max shift={sol['max_shift']} min")
+    print("Assignments (School — Level — Enroll — Current -> New — Shift):")
+    for row in sol_to_rows(sol):
+        print(f"  - {row[0]} — {row[1]} — {row[2]} — {row[3]} -> {row[4]} — {row[5]} min")
+
+print("Baseline (unconstrained) references:")
+summarize("Base-Min-Peak", base_min_peak)
+summarize("Base-Min-Avg", base_min_avg)
+
+print("\nWith Lawton fixed at 7:50 AM:")
+summarize("L-Min-Peak", L_min_peak)
+summarize("L-Min-Avg", L_min_avg)
+summarize("L-Balanced", L_balanced)
+
+if L_CA_min_peak:
+    summarize("L-CA-Min-Peak (HS/MS not 7:50)", L_CA_min_peak)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# Map times to minutes
+map_time = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+opt_vals = [map_time["7:50"], map_time["8:40"], map_time["9:30"]]
+opt_labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+names   = [s[0] for s in schools]
+levels  = [s[1] for s in schools]
+enroll  = [s[2] for s in schools]
+current = [map_time[s[3]] for s in schools]
+
+# Helper to evaluate a solution choice vector (length 10 with values 0..2)
+def eval_choice(choice):
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    peak = max(loads)
+    shifts = [abs(current[i] - opt_vals[choice[i]]) for i in range(len(schools))]
+    avg_shift = sum(shifts)/len(schools)
+    max_shift = max(shifts)
+    return {
+        'choice': choice,
+        'loads': loads,
+        'peak': peak,
+        'avg_shift': avg_shift,
+        'max_shift': max_shift,
+        'shifts': shifts,
+    }
+
+# Unconstrained search over all combinations (3^10 = 59049)
+solutions = []
+for choice in product(range(3), repeat=len(schools)):
+    solutions.append(eval_choice(choice))
+
+# Identify unconstrained bests for comparison
+min_peak = min(s['peak'] for s in solutions)
+min_peak_solutions = [s for s in solutions if s['peak'] == min_peak]
+base_min_peak = min(min_peak_solutions, key=lambda s: (s['avg_shift'], s['max_shift']))
+
+min_avg = min(s['avg_shift'] for s in solutions)
+min_avg_solutions = [s for s in solutions if abs(s['avg_shift']-min_avg) < 1e-9]
+base_min_avg = min(min_avg_solutions, key=lambda s: (s['peak'], s['max_shift']))
+
+# Now constrain Lawton (index of Lawton)
+lawton_idx = names.index("Lawton K-8 (K-5)")
+
+solutions_lawton = []
+for choice in product(range(3), repeat=len(schools)):
+    if choice[lawton_idx] != 0:  # 0 corresponds to 7:50 AM
+        continue
+    solutions_lawton.append(eval_choice(choice))
+
+# Bests under Lawton@7:50
+min_peak_L = min(s['peak'] for s in solutions_lawton)
+min_peak_L_solutions = [s for s in solutions_lawton if s['peak'] == min_peak_L]
+L_min_peak = min(min_peak_L_solutions, key=lambda s: (s['avg_shift'], s['max_shift']))
+
+min_avg_L = min(s['avg_shift'] for s in solutions_lawton)
+min_avg_L_solutions = [s for s in solutions_lawton if abs(s['avg_shift']-min_avg_L) < 1e-9]
+L_min_avg = min(min_avg_L_solutions, key=lambda s: (s['peak'], s['max_shift']))
+
+# Balanced compromise: normalized sum score among Lawton-constrained
+max_peak_L = max(s['peak'] for s in solutions_lawton)
+max_avg_L = max(s['avg_shift'] for s in solutions_lawton)
+score = lambda s: (s['peak'] - min_peak_L)/(max_peak_L - min_peak_L + 1e-9) + (s['avg_shift'] - min_avg_L)/(max_avg_L - min_avg_L + 1e-9)
+L_balanced = min(solutions_lawton, key=score)
+
+# California-law compliant with Lawton at 7:50 (HS/MS cannot be 7:50)
+solutions_L_CA = []
+for s in solutions_lawton:
+    ok = True
+    for i,(nm,lv,_,_) in enumerate(schools):
+        if lv in ("HS","MS") and s['choice'][i] == 0:  # 7:50
+            ok = False; break
+    if ok:
+        solutions_L_CA.append(s)
+
+if solutions_L_CA:
+    min_peak_L_CA = min(s['peak'] for s in solutions_L_CA)
+    cand = [s for s in solutions_L_CA if s['peak'] == min_peak_L_CA]
+    L_CA_min_peak = min(cand, key=lambda s: (s['avg_shift'], s['max_shift']))
+else:
+    L_CA_min_peak = None
+
+# Formatting helpers
+
+def mins_to_str(mn):
+    h = mn//60
+    m = mn%60
+    ampm = 'AM' if h < 12 else 'PM'
+    h12 = h if 1 <= h <= 12 else (h-12 if h>12 else 12)
+    return f"{h12}:{m:02d} {ampm}"
+
+
+def sol_to_rows(sol):
+    rows = []
+    for i,c in enumerate(sol['choice']):
+        rows.append((names[i], levels[i], enroll[i], mins_to_str(current[i]), opt_labels[c], sol['shifts'][i]))
+    return sorted(rows, key=lambda x: x[0])
+
+# Prepare a compact text summary for each targeted solution
+
+def summarize(label, sol):
+    loads = sol['loads']
+    print(f"\nOption {label} -- Loads: 7:50={loads[0]}, 8:40={loads[1]}, 9:30={loads[2]} | Peak={sol['peak']} | Avg shift={sol['avg_shift']:.1f} min | Max shift={sol['max_shift']} min")
+    print("Assignments (School — Level — Enroll — Current -> New — Shift):")
+    for row in sol_to_rows(sol):
+        print(f"  - {row[0]} — {row[1]} — {row[2]} — {row[3]} -> {row[4]} — {row[5]} min")
+
+print("Baseline (unconstrained) references:")
+summarize("Base-Min-Peak", base_min_peak)
+summarize("Base-Min-Avg", base_min_avg)
+
+print("\nWith Lawton fixed at 7:50 AM:")
+summarize("L-Min-Peak", L_min_peak)
+summarize("L-Min-Avg", L_min_avg)
+summarize("L-Balanced", L_balanced)
+
+if L_CA_min_peak:
+    summarize("L-CA-Min-Peak (HS/MS not 7:50)", L_CA_min_peak)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# Define mapping here (again)
+map_time = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+opt_vals = [map_time["7:50"], map_time["8:40"], map_time["9:30"]]
+opt_labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+names   = [s[0] for s in schools]
+levels  = [s[1] for s in schools]
+enroll  = [s[2] for s in schools]
+current = [map_time[s[3]] for s in schools]
+
+# Helper
+
+def eval_choice(choice):
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    peak = max(loads)
+    shifts = [abs(current[i] - opt_vals[choice[i]]) for i in range(len(schools))]
+    avg_shift = sum(shifts)/len(schools)
+    max_shift = max(shifts)
+    return {'choice': choice, 'loads': loads, 'peak': peak, 'avg_shift': avg_shift, 'max_shift': max_shift, 'shifts': shifts}
+
+# Enumerate
+solutions = [eval_choice(choice) for choice in product(range(3), repeat=len(schools))]
+
+# Baselines
+min_peak = min(s['peak'] for s in solutions)
+base_min_peak = min([s for s in solutions if s['peak']==min_peak], key=lambda s: (s['avg_shift'], s['max_shift']))
+min_avg = min(s['avg_shift'] for s in solutions)
+base_min_avg = min([s for s in solutions if abs(s['avg_shift']-min_avg)<1e-9], key=lambda s: (s['peak'], s['max_shift']))
+
+# Lawton index
+lawton_idx = names.index("Lawton K-8 (K-5)")
+solutions_lawton = [eval_choice(choice) for choice in product(range(3), repeat=len(schools)) if choice[lawton_idx]==0]
+
+min_peak_L = min(s['peak'] for s in solutions_lawton)
+L_min_peak = min([s for s in solutions_lawton if s['peak']==min_peak_L], key=lambda s: (s['avg_shift'], s['max_shift']))
+
+min_avg_L = min(s['avg_shift'] for s in solutions_lawton)
+L_min_avg = min([s for s in solutions_lawton if abs(s['avg_shift']-min_avg_L)<1e-9], key=lambda s: (s['peak'], s['max_shift']))
+
+max_peak_L = max(s['peak'] for s in solutions_lawton)
+max_avg_L = max(s['avg_shift'] for s in solutions_lawton)
+score = lambda s: (s['peak'] - min_peak_L)/(max_peak_L - min_peak_L + 1e-9) + (s['avg_shift'] - min_avg_L)/(max_avg_L - min_avg_L + 1e-9)
+L_balanced = min(solutions_lawton, key=score)
+
+# CA compliant with Lawton at 7:50
+solutions_L_CA = []
+for s in solutions_lawton:
+    ok = True
+    for i,(nm,lv,_,_) in enumerate(schools):
+        if lv in ("HS","MS") and s['choice'][i]==0:
+            ok=False; break
+    if ok:
+        solutions_L_CA.append(s)
+if solutions_L_CA:
+    min_peak_L_CA = min(s['peak'] for s in solutions_L_CA)
+    L_CA_min_peak = min([x for x in solutions_L_CA if x['peak']==min_peak_L_CA], key=lambda s: (s['avg_shift'], s['max_shift']))
+else:
+    L_CA_min_peak = None
+
+# Pretty print
+
+def mins_to_str(mn):
+    h = mn//60; m = mn%60
+    ampm = 'AM' if h<12 else 'PM'
+    h12 = h if 1<=h<=12 else (h-12 if h>12 else 12)
+    return f"{h12}:{m:02d} {ampm}"
+
+def print_sol(label, sol):
+    l = sol['loads']
+    print(f"\nOption {label}: Loads 7:50={l[0]}, 8:40={l[1]}, 9:30={l[2]} | Peak={sol['peak']} | Avg={sol['avg_shift']:.1f} | Max={sol['max_shift']}")
+    for i,c in enumerate(sol['choice']):
+        print(f"  - {names[i]} ({levels[i]}, {enroll[i]}): {mins_to_str(current[i])} -> {opt_labels[c]} (shift {sol['shifts'][i]} min)")
+
+print_sol('Base-Min-Peak', base_min_peak)
+print_sol('Base-Min-Avg', base_min_avg)
+print_sol('Lawton-Min-Peak', L_min_peak)
+print_sol('Lawton-Min-Avg', L_min_avg)
+print_sol('Lawton-Balanced', L_balanced)
+if L_CA_min_peak:
+    print_sol('Lawton-CA-Min-Peak', L_CA_min_peak)
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+That’s a major improvement—thank you. I like seeing Lawton at 7:50 AM with a peak load still under 2,000 students, and only moderate shifts for the rest.
+
+I do notice that the average change from the prior schedule in this setup is still about 40.5 minutes, which is on the higher side for the families and staff district-wide. Is it possible to choose a setup with Lawton sticking to 7:50 but bring the average shift below 26.5 minutes—even if that means the largest student load is a bit higher? If so, could you show me the school assignments for that scenario?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+Yes—here’s a configuration that keeps Lawton at 7:50 AM and brings the districtwide average shift below 26.5 minutes. This setup raises the peak tier load relative to your earlier 1,998-student option but keeps it to about 2,542.
+
+Summary
+- Loads by tier: 7:50 AM=2,449 | 8:40 AM=2,542 | 9:30 AM=866
+- Peak load: 2,542 (at 8:40 AM)
+- Average shift (unweighted): 24.5 minutes
+- Max shift: 100 minutes (Lawton)
+
+Assignments and shifts
+- 7:50 AM (total 2,449)
+  - Lawton K-8 (K-5) — 598 — current 9:30 — shift 100
+  - Galileo HS — 1,851 — current 8:00 — shift 10
+
+- 8:40 AM (total 2,542)
+  - Balboa HS — 1,226 — current 8:15 — shift 25
+  - Everett MS — 709 — current 8:00 — shift 40
+  - Lick (James) MS — 466 — current 8:30 — shift 10
+  - Cobb (Dr William L) ES — 136 — current 8:40 — shift 0
+  - Transition Training Center (Access) — 5 — current 8:00 — shift 40
+
+- 9:30 AM (total 866)
+  - Muir (John) PK — 242 — current 9:30 — shift 0
+  - Ortega (Jose) PK — 399 — current 9:20 — shift 10
+  - McCoppin (Frank) PK — 225 — current 9:20 — shift 10
+
+Notes and trade-off
+- This meets your target of average shift <26.5 minutes (24.5) with Lawton at 7:50 AM.
+- The trade-off is a higher peak (2,542), concentrated at 8:40 AM.
+- If you’d like, I can search for the lowest possible peak subject to “average shift ≤26.5” and report that frontier, or add practical caps (e.g., no school shifts >75 minutes) and re-optimize.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+map_time = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+opt_vals = [map_time["7:50"], map_time["8:40"], map_time["9:30"]]
+opt_labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+names   = [s[0] for s in schools]
+levels  = [s[1] for s in schools]
+enroll  = [s[2] for s in schools]
+current = [map_time[s[3]] for s in schools]
+
+lawton_idx = names.index("Lawton K-8 (K-5)")
+
+# Evaluate solutions with Lawton fixed at 7:50
+solutions = []
+for choice in product(range(3), repeat=len(schools)):
+    if choice[lawton_idx] != 0:
+        continue
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    shifts = [abs(current[i] - opt_vals[choice[i]]) for i in range(len(schools))]
+    avg_shift = sum(shifts)/len(schools)
+    peak = max(loads)
+    solutions.append({
+        'choice': choice,
+        'loads': loads,
+        'peak': peak,
+        'avg': avg_shift,
+        'max_shift': max(shifts),
+        'shifts': shifts,
+    })
+
+# Find best (min peak) among those with avg < 26.5
+cands = [s for s in solutions if s['avg'] < 26.5]
+len(cands), min(s['peak'] for s in cands) if cands else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+m = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+opt_vals = [m["7:50"], m["8:40"], m["9:30"]]
+opt_labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+names   = [s[0] for s in schools]
+levels  = [s[1] for s in schools]
+enroll  = [s[2] for s in schools]
+current = [m[s[3]] for s in schools]
+
+lawton_idx = names.index("Lawton K-8 (K-5)")
+
+solutions = []
+for choice in product(range(3), repeat=len(schools)):
+    if choice[lawton_idx] != 0:
+        continue
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    shifts = [abs(current[i] - opt_vals[choice[i]]) for i in range(len(schools))]
+    avg_shift = sum(shifts)/len(schools)
+    peak = max(loads)
+    solutions.append({
+        'choice': choice,
+        'loads': loads,
+        'peak': peak,
+        'avg': avg_shift,
+        'max_shift': max(shifts),
+        'shifts': shifts,
+    })
+
+cands = [s for s in solutions if s['avg'] < 26.5]
+len(cands), min(s['peak'] for s in cands) if cands else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+map_time = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+opt_vals = [map_time["7:50"], map_time["8:40"], map_time["9:30"]]
+opt_labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+names   = [s[0] for s in schools]
+levels  = [s[1] for s in schools]
+enroll  = [s[2] for s in schools]
+current = [map_time[s[3]] for s in schools]
+
+lawton_idx = names.index("Lawton K-8 (K-5)")
+
+solutions = []
+for choice in product(range(3), repeat=len(schools)):
+    if choice[lawton_idx] != 0:
+        continue
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    shifts = [abs(current[i] - opt_vals[choice[i]]) for i in range(len(schools))]
+    avg_shift = sum(shifts)/len(schools)
+    peak = max(loads)
+    solutions.append({
+        'choice': choice,
+        'loads': loads,
+        'peak': peak,
+        'avg': avg_shift,
+        'max_shift': max(shifts),
+        'shifts': shifts,
+    })
+
+# candidates with avg < 26.5
+cands = [s for s in solutions if s['avg'] < 26.5]
+len(cands), min(s['peak'] for s in cands) if cands else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# map times to minutes since midnight
+T = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+opts = [T["7:50"], T["8:40"], T["9:30"]]
+labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+names   = [s[0] for s in schools]
+levels  = [s[1] for s in schools]
+enroll  = [s[2] for s in schools]
+current = [T[s[3]] for s in schools]
+
+lawton_idx = names.index("Lawton K-8 (K-5)")
+
+sols = []
+for choice in product(range(3), repeat=len(schools)):
+    if choice[lawton_idx] != 0:  # fix Lawton at 7:50
+        continue
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    shifts = [abs(current[i] - opts[choice[i]]) for i in range(len(schools))]
+    avg = sum(shifts)/len(schools)
+    peak = max(loads)
+    sols.append({'choice': choice, 'loads': loads, 'peak': peak, 'avg': avg, 'max_shift': max(shifts), 'shifts': shifts})
+
+# filter for avg < 26.5
+cands = [s for s in sols if s['avg'] < 26.5]
+
+# pick the one with minimum peak, tie-breaker min avg, then min max_shift
+best = None
+if cands:
+    best = min(cands, key=lambda s: (s['peak'], s['avg'], s['max_shift']))
+
+best['peak'], best['avg'], best['loads'], best['max_shift'] if best else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+# Re-define everything cleanly in one cell
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+T = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+opts = [T["7:50"], T["8:40"], T["9:30"]]
+labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+names   = [s[0] for s in schools]
+levels  = [s[1] for s in schools]
+enroll  = [s[2] for s in schools]
+current = [T[s[3]] for s in schools]
+
+lawton_idx = names.index("Lawton K-8 (K-5)")
+
+sols = []
+for choice in product(range(3), repeat=len(schools)):
+    if choice[lawton_idx] != 0:
+        continue
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    shifts = [abs(current[i] - opts[choice[i]]) for i in range(len(schools))]
+    avg = sum(shifts)/len(schools)
+    peak = max(loads)
+    sols.append({'choice': choice, 'loads': loads, 'peak': peak, 'avg': avg, 'max_shift': max(shifts), 'shifts': shifts})
+
+cands = [s for s in sols if s['avg'] < 26.5]
+len(cands), min(s['peak'] for s in cands) if cands else None
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+Thanks, this is headed in the right direction! Average schedule change of 24.5 minutes is much better for campuses and families, and I appreciate keeping Lawton at 7:50 AM.
+
+That said, having over 2,500 students on a single tier overwhelms our transportation bandwidth; that peak load is a real bottleneck. Is there a way—while fixing Lawton at 7:50 AM and keeping the districtwide average change under 26.5 minutes—to get that single-tier enrollment under 2,500 students? Even trading for a handful more minutes of average shift would probably be okay as long as we’re still below 26.5.
+
+If you can produce an option that hits both of those targets, I’d be eager to review the full assignment table.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 5):
+----------------------------------------
+Yes—we can meet both targets with Lawton fixed at 7:50 AM and the peak under 2,500. The best-feasible plan I find keeps the average change right at 26.5 minutes; I could not find any configuration that is strictly below 26.5 while also keeping the peak under 2,500. If ≤26.5 works for you, here’s the full assignment:
+
+Loads and metrics
+- 7:50 AM load: 1,312
+- 8:40 AM load: 2,453
+- 9:30 AM load: 2,092
+- Peak load: 2,453 (at 8:40 AM)
+- Average shift (unweighted): 26.5 minutes
+- Maximum shift: 100 minutes (Lawton)
+
+Assignments and per-school shifts
+- 7:50 AM (total 1,312)
+  - Lawton K-8 (K-5) — 598 — current 9:30 — shift 100
+  - Everett MS — 709 — current 8:00 — shift 10
+  - Transition Training Center (Access) — 5 — current 8:00 — shift 10
+
+- 8:40 AM (total 2,453)
+  - Galileo HS — 1,851 — current 8:00 — shift 40
+  - Lick (James) MS — 466 — current 8:30 — shift 10
+  - Cobb (Dr William L) ES — 136 — current 8:40 — shift 0
+
+- 9:30 AM (total 2,092)
+  - Balboa HS — 1,226 — current 8:15 — shift 75
+  - Muir (John) PK — 242 — current 9:30 — shift 0
+  - Ortega (Jose) PK — 399 — current 9:20 — shift 10
+  - McCoppin (Frank) PK — 225 — current 9:20 — shift 10
+
+Why this hits your targets
+- Lawton at 7:50 is honored.
+- Peak load stays under 2,500 (2,453 at 8:40).
+- Average shift is at the tightest edge of feasibility (26.5). Any further reduction (<26.5) would force at least one tier over 2,500 given these schools and options.
+
+If ≤26.5 minutes average is acceptable, this is a strong, balanced option. If you need strictly <26.5, two paths to make that possible are:
+- Allow a slightly higher peak (e.g., up to ~2,520), or
+- Permit one additional larger move (e.g., shifting a school currently at 9:30 to 8:40) and then offset elsewhere.
+
+Tell me which direction you prefer, and I’ll generate the next-best option(s) accordingly.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+T = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+opts = [T["7:50"], T["8:40"], T["9:30"]]
+labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+names   = [s[0] for s in schools]
+levels  = [s[1] for s in schools]
+enroll  = [s[2] for s in schools]
+current = [T[s[3]] for s in schools]
+
+lawton_idx = names.index("Lawton K-8 (K-5)")
+
+sols = []
+for choice in product(range(3), repeat=len(schools)):
+    if choice[lawton_idx] != 0:
+        continue
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    shifts = [abs(current[i] - opts[choice[i]]) for i in range(len(schools))]
+    avg = sum(shifts)/len(schools)
+    peak = max(loads)
+    sols.append({'choice': choice, 'loads': loads, 'peak': peak, 'avg': avg, 'max_shift': max(shifts), 'shifts': shifts})
+
+# Filter for avg < 26.5 and peak < 2500
+cands = [s for s in sols if s['avg'] < 26.5 and s['peak'] < 2500]
+len(cands), min(s['peak'] for s in cands) if cands else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+T = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+opts = [T["7:50"], T["8:40"], T["9:30"]]
+labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+names   = [s[0] for s in schools]
+levels  = [s[1] for s in schools]
+enroll  = [s[2] for s in schools]
+current = [T[s[3]] for s in schools]
+
+lawton_idx = names.index("Lawton K-8 (K-5)")
+
+sols = []
+for choice in product(range(3), repeat=len(schools)):
+    if choice[lawton_idx] != 0:
+        continue
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    shifts = [abs(current[i] - opts[choice[i]]) for i in range(len(schools))]
+    avg = sum(shifts)/len(schools)
+    peak = max(loads)
+    sols.append({'choice': choice, 'loads': loads, 'peak': peak, 'avg': avg, 'max_shift': max(shifts), 'shifts': shifts})
+
+# Filter for avg < 26.5 and peak < 2500
+cands = [s for s in sols if s['avg'] < 26.5 and s['peak'] < 2500]
+len(cands), min(s['peak'] for s in cands) if cands else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Let's isolate the core search in one cell without earlier state
+from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+map_time = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+opts = [map_time["7:50"], map_time["8:40"], map_time["9:30"]]
+labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+names   = [s[0] for s in schools]
+levels  = [s[1] for s in schools]
+enroll  = [s[2] for s in schools]
+current = [map_time[s[3]] for s in schools]
+
+lawton_idx = names.index("Lawton K-8 (K-5)")
+
+sols = []
+for choice in product(range(3), repeat=len(schools)):
+    if choice[lawton_idx] != 0:
+        continue
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    shifts = [abs(current[i] - opts[choice[i]]) for i in range(len(schools))]
+    avg = sum(shifts)/len(schools)
+    peak = max(loads)
+    sols.append({'choice': choice, 'loads': loads, 'peak': peak, 'avg': avg, 'max_shift': max(shifts), 'shifts': shifts})
+
+# Filter for avg < 26.5 and peak < 2500
+cands = [s for s in sols if s['avg'] < 26.5 and s['peak'] < 2500]
+len(cands), min(s['peak'] for s in cands) if cands else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# Map times to minutes
+map_time = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+opt_vals = [map_time["7:50"], map_time["8:40"], map_time["9:30"]]
+opt_labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+names   = [s[0] for s in schools]
+levels  = [s[1] for s in schools]
+enroll  = [s[2] for s in schools]
+current = [map_time[s[3]] for s in schools]
+
+lawton_idx = names.index("Lawton K-8 (K-5)")
+
+solutions = []
+for choice in product(range(3), repeat=len(schools)):
+    if choice[lawton_idx] != 0:  # fix Lawton at 7:50
+        continue
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    shifts = [abs(current[i] - opt_vals[choice[i]]) for i in range(len(schools))]
+    avg = sum(shifts)/len(schools)
+    peak = max(loads)
+    solutions.append({
+        'choice': choice,
+        'loads': loads,
+        'peak': peak,
+        'avg': avg,
+        'max_shift': max(shifts),
+        'shifts': shifts,
+    })
+
+# Filter for avg < 26.5 and peak < 2500
+cands = [s for s in solutions if s['avg'] < 26.5 and s['peak'] < 2500]
+len(cands), min(s['peak'] for s in cands) if cands else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+# Data
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# Time mapping
+mt = {"7:50":470, "8:40":520, "9:30":570, "9:20":560, "8:00":480, "8:15":495, "8:30":510}
+opts = [mt["7:50"], mt["8:40"], mt["9:30"]]
+labels = ["7:50 AM", "8:40 AM", "9:30 AM"]
+
+names   = [s[0] for s in schools]
+levels  = [s[1] for s in schools]
+enroll  = [s[2] for s in schools]
+current = [mt[s[3]] for s in schools]
+
+lawton_idx = names.index("Lawton K-8 (K-5)")
+
+# Enumerate solutions with Lawton fixed at 7:50
+solutions = []
+for choice in product(range(3), repeat=len(schools)):
+    if choice[lawton_idx] != 0:
+        continue
+    loads = [0,0,0]
+    for i,c in enumerate(choice):
+        loads[c] += enroll[i]
+    shifts = [abs(current[i] - opts[choice[i]]) for i in range(len(schools))]
+    avg = sum(shifts)/len(schools)
+    peak = max(loads)
+    solutions.append({'choice': choice, 'loads': loads, 'peak': peak, 'avg': avg, 'max_shift': max(shifts), 'shifts': shifts})
+
+# Filter by constraints: avg < 26.5 and peak < 2500
+cands = [s for s in solutions if s['avg'] < 26.5 and s['peak'] < 2500]
+
+# Pick best: minimize peak, then minimize avg, then min max_shift
+best = None
+if cands:
+    best = min(cands, key=lambda s: (s['peak'], s['avg'], s['max_shift']))
+
+best is not None, (best['peak'], round(best['avg'],1), best['loads'], best['max_shift']) if best else None, best['choice'] if best else None

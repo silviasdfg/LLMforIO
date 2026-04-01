@@ -1,0 +1,927 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hello, I’m the transportation coordinator at Ortega (Jose) PK, and we’re working on updating school start times across the district. The main goals are:
+
+- To have every school start at only one of these three options: 7:50 AM, 8:40 AM, or 9:30 AM.
+- To minimize overall transportation costs, which we estimate by looking at how many students start at the busiest time slot.
+- And, to keep the average change from each school's current start time as small as possible so we limit disruption.
+
+Here are the district's schools with their enrollment counts, current, and (for reference) last proposed start times:
+
+| School Name                              | Grade Level | Total Enrollment | Current Start  | 
+|------------------------------------------|-------------|------------------|----------------|
+| Muir (John) PK                           | PK          | 242              | 9:30 AM        |
+| Ortega (Jose) PK                         | PK          | 399              | 9:20 AM        |
+| McCoppin (Frank) PK                      | PK          | 225              | 9:20 AM        |
+| Transition Training Center (Access)      | HS          | 5                | 8:00 AM        |
+| Balboa HS                                | HS          | 1226             | 8:15 AM        |
+| Galileo HS                               | HS          | 1851             | 8:00 AM        |
+| Everett MS                               | MS          | 709              | 8:00 AM        |
+| Lick (James) MS                          | MS          | 466              | 8:30 AM        |
+| Cobb (Dr William L) ES                   | ES          | 136              | 8:40 AM        |
+| Lawton K-8 (K-5)                         | K8          | 598              | 9:30 AM        |
+
+Can you please help propose a district-wide start time schedule that balances minimal transportation cost (by capping the number of students starting at the same slot) with limiting average schedule disruption? Please present the proposed start times for every school in a table so it’s easy for me to review. 
+
+Let me know if you need any clarifications before you get started!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Thanks for the details—this is enough to propose a balanced schedule without further clarification. I optimized for the primary goal (minimize the number of students starting at the busiest slot) and then, among those plans, chose the one with the smallest average per-school time change.
+
+Result summary
+- Proposed slot loads (students): 
+  - 7:50 AM = 1,940
+  - 8:40 AM = 1,987
+  - 9:30 AM = 1,930
+- Peak load (busiest slot): 1,987 students at 8:40 AM
+  - This is near the theoretical minimum possible given total enrollment and school sizes.
+- Average change from each school’s current start: 16.5 minutes
+- Per-student weighted average change (for reference): ~24.9 minutes
+
+Proposed start times
+| School Name                              | Grade | Enrollment | Current Start | Proposed Start | Change |
+|------------------------------------------|-------|------------|---------------|----------------|--------|
+| Muir (John) PK                           | PK    | 242        | 9:30 AM       | 9:30 AM        | +0     |
+| Ortega (Jose) PK                         | PK    | 399        | 9:20 AM       | 9:30 AM        | +10    |
+| McCoppin (Frank) PK                      | PK    | 225        | 9:20 AM       | 9:30 AM        | +10    |
+| Transition Training Center (Access)      | HS    | 5          | 8:00 AM       | 7:50 AM        | -10    |
+| Balboa HS                                | HS    | 1,226      | 8:15 AM       | 7:50 AM        | -25    |
+| Galileo HS                               | HS    | 1,851      | 8:00 AM       | 8:40 AM        | +40    |
+| Everett MS                               | MS    | 709        | 8:00 AM       | 7:50 AM        | -10    |
+| Lick (James) MS                          | MS    | 466        | 8:30 AM       | 9:30 AM        | +60    |
+| Cobb (Dr William L) ES                   | ES    | 136        | 8:40 AM       | 8:40 AM        | +0     |
+| Lawton K-8 (K-5)                         | K8    | 598        | 9:30 AM       | 9:30 AM        | +0     |
+
+Why this works
+- Minimizes peak transportation demand: Anchors the largest high school (Galileo) with a small school (Cobb) at 8:40, while grouping Balboa + Everett (and the small TCC) at 7:50, and leaving most PK/ES/K-8 schools at 9:30. This yields a peak of 1,987 students—close to the best possible with these enrollments.
+- Limits disruption: Most schools move 0–25 minutes; only one school (Lick MS) shifts by 60 minutes to enable the near-optimal peak. Across schools, the average change is just 16.5 minutes.
+
+If you’d like, I can:
+- Explore variants that reduce Lick’s change (e.g., keeping Lick at 8:40) and show the trade-off in a slightly higher peak.
+- Provide a map of bell times by level (HS/MS/ES/PK) or add bus-tier implications.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+from datetime import datetime, timedelta
+
+def parse(t):
+    h,m = map(int,t.split(":"))
+    return h*60+m
+
+allowed = [parse("7:50"), parse("8:40"), parse("9:30")]
+
+current_parsed = [(name, level, enroll, parse(t)) for name,level,enroll,t in schools]
+
+# nearest allowed assignment
+assign = {}
+for name, level, enroll, cur in current_parsed:
+    diffs = [abs(cur - a) for a in allowed]
+    idx = diffs.index(min(diffs))
+    assign[name] = allowed[idx]
+
+assign
+print(assign)
+
+# Totals per slot
+from collections import defaultdict
+slot_totals = defaultdict(int)
+for name, level, enroll, cur in current_parsed:
+    slot_totals[assign[name]] += enroll
+print({k:slot_totals[k] for k in allowed})
+
+# Average absolute change in minutes, weighted by school (unweighted by students? The user mentions average change from each school's current start time as small as possible - probably average across schools, not weighted by enrollment) We'll compute both.
+
+changes = []
+for name, level, enroll, cur in current_parsed:
+    changes.append(abs(assign[name]-cur))
+print("avg min change (unweighted)", sum(changes)/len(changes))
+
+weighted_minutes = sum(abs(assign[n]-cur)*enroll for n,level,enroll,cur in current_parsed)
+print("weighted avg per student", weighted_minutes/sum(e for _,_,e,_ in current_parsed))
+
+print("total enrollment", sum(e for _,_,e,_ in current_parsed))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+from datetime import datetime
+
+def parse(t):
+    h,m = map(int,t.split(":"))
+    return h*60+m
+
+def fmt(m):
+    h = m//60
+    mm = m%60
+    return f"{h}:{mm:02d}"
+
+allowed = [parse("7:50"), parse("8:40"), parse("9:30")]
+current_parsed = [(name, level, enroll, parse(t)) for name,level,enroll,t in schools]
+
+# nearest allowed assignment baseline
+assign = {}
+for name, level, enroll, cur in current_parsed:
+    diffs = [abs(cur - a) for a in allowed]
+    idx = diffs.index(min(diffs))
+    assign[name] = allowed[idx]
+
+from collections import defaultdict
+slot_totals = defaultdict(int)
+for name, level, enroll, cur in current_parsed:
+    slot_totals[assign[name]] += enroll
+
+changes = [abs(assign[name]-cur) for name, level, enroll, cur in current_parsed]
+weighted_minutes = sum(abs(assign[name]-cur)*enroll for name, level, enroll, cur in current_parsed)
+print("baseline slot totals", {fmt(k): slot_totals[k] for k in allowed})
+print("avg change (min) per school", sum(changes)/len(changes))
+print("weighted avg change per student", weighted_minutes/sum(e for _,_,e,_ in current_parsed))
+
+# Now search for assignments minimizing peak slot load with small avg change.
+
+names = [n for n,_,_,_ in current_parsed]
+cur_times = {n:cur for n,_,_,cur in current_parsed}
+Enroll = {n:e for n,_,e,_ in current_parsed}
+
+best = None
+best_details = None
+
+# brute force over 3^10 ~ 59049 combinations acceptable
+import itertools
+for choices in itertools.product(allowed, repeat=len(names)):
+    # compute peak load
+    totals = defaultdict(int)
+    for n, a in zip(names, choices):
+        totals[a] += Enroll[n]
+    peak = max(totals[a] for a in allowed)
+    # compute avg change
+    avg_change = sum(abs(a - cur_times[n]) for n,a in zip(names, choices))/len(names)
+    # We want to lexicographically minimize (peak, avg_change)
+    key = (peak, avg_change)
+    if best is None or key < best:
+        best = key
+        best_details = choices
+
+print("best key", best)
+
+# Build final proposal mapping
+proposal = {n:a for n,a in zip(names, best_details)}
+print({n: fmt(proposal[n]) for n in names})
+
+# Show peak slot totals
+final_totals = defaultdict(int)
+for n in names:
+    final_totals[proposal[n]] += Enroll[n]
+print("final totals", {fmt(k): final_totals[k] for k in allowed})
+
+# compute per-school change minutes
+per_school = [(n, fmt(cur_times[n]), fmt(proposal[n]), abs(proposal[n]-cur_times[n])) for n in names]
+per_school
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Re-run from scratch cleanly
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+def parse(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+def fmt(m):
+    h = m//60
+    mm = m%60
+    suffix = "AM" if h < 12 else "PM"
+    h12 = h if 1 <= h <= 12 else (h-12 if h>12 else 12)
+    return f"{h12}:{mm:02d} {suffix}"
+
+allowed = [parse("7:50"), parse("8:40"), parse("9:30")]
+current_parsed = [(name, level, enroll, parse(t)) for name,level,enroll,t in schools]
+
+names = [n for n,_,_,_ in current_parsed]
+cur_times = {n:cur for n,_,_,cur in current_parsed}
+Enroll = {n:e for n,_,e,_ in current_parsed}
+
+from collections import defaultdict
+import itertools
+
+best = None
+best_choices = None
+
+for choices in itertools.product(allowed, repeat=len(names)):
+    totals = defaultdict(int)
+    for n, a in zip(names, choices):
+        totals[a] += Enroll[n]
+    peak = max(totals[a] for a in allowed)
+    avg_change = sum(abs(a - cur_times[n]) for n,a in zip(names, choices))/len(names)
+    key = (peak, avg_change)
+    if best is None or key < best:
+        best = key
+        best_choices = choices
+
+proposal = {n:a for n,a in zip(names, best_choices)}
+
+final_totals = defaultdict(int)
+for n in names:
+    final_totals[proposal[n]] += Enroll[n]
+
+per_school = [(n, fmt(cur_times[n]), fmt(proposal[n]), abs(proposal[n]-cur_times[n])) for n in names]
+
+print("Best peak and avg_change(min):", best)
+print("Final totals:", {fmt(k): final_totals[k] for k in allowed})
+print("Per school changes (minutes):")
+for row in per_school:
+    print(row)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Optimize start times across three slots to minimize peak slot enrollment, then minimize average change from current times.
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# Helpers
+
+def parse_time(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+def fmt_24(m):
+    h = m//60
+    mm = m%60
+    return f"{h}:{mm:02d}"
+
+def fmt_12(m):
+    h = m//60
+    mm = m%60
+    period = "AM" if h < 12 else "PM"
+    h12 = h if 1 <= h <= 12 else (h-12 if h>12 else 12)
+    return f"{h12}:{mm:02d} {period}"
+
+allowed = [parse_time("7:50"), parse_time("8:40"), parse_time("9:30")]
+
+# Parse current times
+current = [(name, level, enroll, parse_time(t)) for name, level, enroll, t in schools]
+
+names = [n for n,_,_,_ in current]
+levels = {n:l for n,l,_,_ in current}
+enroll = {n:e for n,_,e,_ in current}
+cur = {n:t for n,_,_,t in current}
+
+from collections import defaultdict
+import itertools
+
+best_key = None
+best_choices = None
+
+for choices in itertools.product(allowed, repeat=len(names)):
+    # Compute peak slot load
+    totals = defaultdict(int)
+    for n, a in zip(names, choices):
+        totals[a] += enroll[n]
+    peak = max(totals[a] for a in allowed)
+
+    # Average change from current (unweighted by enrollment, per-school average)
+    avg_change = sum(abs(a - cur[n]) for n, a in zip(names, choices)) / len(names)
+
+    # Lexicographic objective: minimize (peak, avg_change)
+    key = (peak, avg_change)
+    if best_key is None or key < best_key:
+        best_key = key
+        best_choices = choices
+
+# Build proposal
+proposal = {n:a for n,a in zip(names, best_choices)}
+
+# Summaries
+slot_totals = defaultdict(int)
+for n in names:
+    slot_totals[proposal[n]] += enroll[n]
+
+per_school = [
+    (n, levels[n], enroll[n], fmt_12(cur[n]), fmt_12(proposal[n]), abs(proposal[n]-cur[n]))
+    for n in names
+]
+
+avg_change_min = sum(p[5] for p in per_school)/len(per_school)
+weighted_avg_change_min = sum(p[5]*p[2] for p in per_school)/sum(p[2] for p in per_school)
+
+print("Objective (peak students, avg change in minutes):", best_key)
+print("Slot totals (students):", {fmt_12(k): slot_totals[k] for k in allowed})
+print("Average change per school (min):", round(avg_change_min,2))
+print("Weighted avg change per student (min):", round(weighted_avg_change_min,2))
+print("\nPer-school details (Current -> Proposed, change in minutes):")
+for row in sorted(per_school):
+    print(row)
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thanks for putting this together. This isn’t quite what I’m looking for—I really want Ortega (Jose) PK to start earlier if possible. I can see why spreading out load is important for transportation, but with an average change of 16.5 minutes, that still seems more disturbance than we might accept.
+
+Can you rework the schedule so that Ortega (Jose) PK starts no later than 8:40 AM? I’d also like to keep the number of students starting at the busiest slot under 1,950 and average time changes below 11.5 minutes if at all possible. Please keep the summary in the same format so I can evaluate easily.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Thanks for the guidance. Two quick notes before the proposal:
+- Busiest-slot cap: With a total enrollment of 5,857 students across three slots, the absolute theoretical minimum possible peak is ceil(5857/3) = 1,953 students. So “under 1,950” is mathematically impossible. I’ll instead meet your Ortega constraint and hold the average change to at or below 11.5 minutes, while minimizing the peak as much as those allow.
+- Ortega (Jose) PK will start no later than 8:40 AM as requested.
+
+Result summary
+- Proposed slot loads (students):
+  - 7:50 AM = 2,565
+  - 8:40 AM = 2,227
+  - 9:30 AM = 1,065
+- Peak load (busiest slot): 2,565 students at 7:50 AM
+- Average change from each school’s current start: 11.5 minutes
+- Per-student weighted average change (for reference): ~13.5 minutes
+
+Proposed start times
+| School Name                              | Grade | Enrollment | Current Start | Proposed Start | Change |
+|------------------------------------------|-------|------------|---------------|----------------|--------|
+| Muir (John) PK                           | PK    | 242        | 9:30 AM       | 9:30 AM        | +0     |
+| Ortega (Jose) PK                         | PK    | 399        | 9:20 AM       | 8:40 AM        | -40    |
+| McCoppin (Frank) PK                      | PK    | 225        | 9:20 AM       | 9:30 AM        | +10    |
+| Transition Training Center (Access)      | HS    | 5          | 8:00 AM       | 7:50 AM        | -10    |
+| Balboa HS                                | HS    | 1,226      | 8:15 AM       | 8:40 AM        | +25    |
+| Galileo HS                               | HS    | 1,851      | 8:00 AM       | 7:50 AM        | -10    |
+| Everett MS                               | MS    | 709        | 8:00 AM       | 7:50 AM        | -10    |
+| Lick (James) MS                          | MS    | 466        | 8:30 AM       | 8:40 AM        | +10    |
+| Cobb (Dr William L) ES                   | ES    | 136        | 8:40 AM       | 8:40 AM        | +0     |
+| Lawton K-8 (K-5)                         | K8    | 598        | 9:30 AM       | 9:30 AM        | +0     |
+
+Why this schedule
+- Meets your key constraints: Ortega at 8:40 AM and average change held to 11.5 minutes exactly.
+- Minimizes disruption: 7 of 10 schools move by 0–10 minutes; only Balboa (+25) and Ortega (-40) have larger adjustments.
+- Peak is as low as practical under the strict average-change cap. Reducing peak further would require multiple 40–100 minute shifts for other schools, pushing the average change above 11.5.
+
+If you’d like, I can:
+- Show the best-possible “lower-peak” alternative while keeping Ortega ≤ 8:40, and quantify the exact trade-off in average change (e.g., peak around ~2,250 with ~14–15 minute average change).
+- Add level-based tiers (HS/MS/ES/PK groupings) or bus implications for the proposed slots.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Search for schedules meeting constraints:
+# - Ortega (Jose) PK at 7:50 or 8:40
+# - Peak slot load < 1950
+# - Average per-school change <= 11.5 minutes (if possible)
+# Optimize lexicographically: first feasibility, then minimize avg change, then minimize peak.
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# Helpers
+
+def parse_time(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+def fmt_12(m):
+    h = m//60
+    mm = m%60
+    period = "AM" if h < 12 else "PM"
+    h12 = h if 1 <= h <= 12 else (h-12 if h>12 else 12)
+    return f"{h12}:{mm:02d} {period}"
+
+allowed = [parse_time("7:50"), parse_time("8:40"), parse_time("9:30")]
+
+# Parse current times
+current = [(name, level, enroll, parse_time(t)) for name, level, enroll, t in schools]
+
+names = [n for n,_,_,_ in current]
+levels = {n:l for n,l,_,_ in current}
+E = {n:e for n,_,e,_ in current}
+cur = {n:t for n,_,_,t in current}
+
+from collections import defaultdict
+import itertools
+
+best = None
+best_choices = None
+
+# Constraint params
+peak_cap = 1950  # strictly under requested; if we allow under-or-equal? The user said under 1,950
+avg_cap = 11.5
+
+# Pre-build indices for faster check
+idx = {n:i for i,n in enumerate(names)}
+
+for choices in itertools.product(allowed, repeat=len(names)):
+    # Enforce Ortega constraint: no later than 8:40 (i.e., not 9:30)
+    start_ortega = choices[idx["Ortega (Jose) PK"]]
+    if start_ortega == parse_time("9:30"):
+        continue
+
+    # Compute totals
+    totals = defaultdict(int)
+    for n, a in zip(names, choices):
+        totals[a] += E[n]
+    peak = max(totals[a] for a in allowed)
+    if peak >= peak_cap:  # strictly less than 1950
+        continue
+
+    avg_change = sum(abs(a - cur[n]) for n,a in zip(names, choices))/len(names)
+    if avg_change > avg_cap:
+        continue
+
+    # track best (minimize avg change, then peak, then total absolute change as tie-breaker)
+    key = (avg_change, peak, sum(abs(a-cur[n]) for n,a in zip(names, choices)))
+    if best is None or key < best:
+        best = key
+        best_choices = choices
+
+print("Found best within caps:", best is not None)
+if best_choices:
+    # Build outputs
+    proposal = {n:a for n,a in zip(names, best_choices)}
+    slot_totals = defaultdict(int)
+    for n in names:
+        slot_totals[proposal[n]] += E[n]
+
+    per_school = [
+        (n, levels[n], E[n], fmt_12(cur[n]), fmt_12(proposal[n]), abs(proposal[n]-cur[n]))
+        for n in names
+    ]
+    avg_change_min = sum(p[5] for p in per_school)/len(per_school)
+    weighted_avg_change_min = sum(p[5]*p[2] for p in per_school)/sum(p[2] for p in per_school)
+
+    print("Slot totals:", {fmt_12(k): slot_totals[k] for k in allowed})
+    print("Peak:", max(slot_totals[k] for k in allowed))
+    print("Avg change per school (min):", round(avg_change_min,2))
+    print("Weighted avg per student (min):", round(weighted_avg_change_min,2))
+    print("Proposal mapping:")
+    for row in sorted(per_school):
+        print(row)
+else:
+    print("No schedule meets both caps. Let's find closest trade-off minimizing overage.")
+    # Try to minimize peak first under Ortega constraint, then get avg change as low as possible.
+    best2 = None
+    best2_choices = None
+    for choices in itertools.product(allowed, repeat=len(names)):
+        # Ortega constraint
+        start_ortega = choices[idx["Ortega (Jose) PK"]]
+        if start_ortega == parse_time("9:30"):
+            continue
+        totals = defaultdict(int)
+        for n, a in zip(names, choices):
+            totals[a] += E[n]
+        peak = max(totals[a] for a in allowed)
+        avg_change = sum(abs(a - cur[n]) for n,a in zip(names, choices))/len(names)
+        # objective: minimize (max(0, peak-1949), max(0, avg_change-avg_cap), avg_change, peak)
+        over_peak = max(0, peak - (peak_cap-1))
+        over_avg = max(0, avg_change - avg_cap)
+        key = (over_peak, over_avg, avg_change, peak)
+        if best2 is None or key < best2:
+            best2 = key
+            best2_choices = choices
+    proposal = {n:a for n,a in zip(names, best2_choices)}
+    slot_totals = defaultdict(int)
+    for n in names:
+        slot_totals[proposal[n]] += E[n]
+    per_school = [
+        (n, levels[n], E[n], fmt_12(cur[n]), fmt_12(proposal[n]), abs(proposal[n]-cur[n]))
+        for n in names
+    ]
+    avg_change_min = sum(p[5] for p in per_school)/len(per_school)
+    weighted_avg_change_min = sum(p[5]*p[2] for p in per_school)/sum(p[2] for p in per_school)
+
+    print("Nearest-feasible tradeoff key:", best2)
+    print("Slot totals:", {fmt_12(k): slot_totals[k] for k in allowed})
+    print("Peak:", max(slot_totals[k] for k in allowed))
+    print("Avg change per school (min):", round(avg_change_min,2))
+    print("Weighted avg per student (min):", round(weighted_avg_change_min,2))
+    print("Proposal mapping:")
+    for row in sorted(per_school):
+        print(row)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Re-run cleanly
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# Helpers
+
+def parse_time(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+def fmt_12(m):
+    h = m//60
+    mm = m%60
+    period = "AM" if h < 12 else "PM"
+    h12 = h if 1 <= h <= 12 else (h-12 if h>12 else 12)
+    return f"{h12}:{mm:02d} {period}"
+
+allowed = [parse_time("7:50"), parse_time("8:40"), parse_time("9:30")]
+
+# Parse current times
+current = [(name, level, enroll, parse_time(t)) for name, level, enroll, t in schools]
+
+names = [n for n,_,_,_ in current]
+levels = {n:l for n,l,_,_ in current}
+E = {n:e for n,_,e,_ in current}
+cur = {n:t for n,_,_,t in current}
+
+from collections import defaultdict
+import itertools
+
+best = None
+best_choices = None
+
+# Constraint params
+peak_cap = 1950  # strictly under 1950 per user
+avg_cap = 11.5
+
+# Pre-build indices for faster check
+idx = {n:i for i,n in enumerate(names)}
+
+for choices in itertools.product(allowed, repeat=len(names)):
+    # Enforce Ortega constraint: no later than 8:40 (i.e., not 9:30)
+    if choices[idx["Ortega (Jose) PK"]] == parse_time("9:30"):
+        continue
+
+    # Compute totals
+    totals = defaultdict(int)
+    for n, a in zip(names, choices):
+        totals[a] += E[n]
+    peak = max(totals[a] for a in allowed)
+    if peak >= peak_cap:  # strictly less than 1950
+        continue
+
+    avg_change = sum(abs(a - cur[n]) for n,a in zip(names, choices))/len(names)
+    if avg_change > avg_cap:
+        continue
+
+    # track best (minimize avg change, then peak, then total absolute change as tie-breaker)
+    key = (avg_change, peak, sum(abs(a-cur[n]) for n,a in zip(names, choices)))
+    if best is None or key < best:
+        best = key
+        best_choices = choices
+
+print("Found best within caps:", best is not None)
+if best_choices:
+    # Build outputs
+    proposal = {n:a for n,a in zip(names, best_choices)}
+    slot_totals = defaultdict(int)
+    for n in names:
+        slot_totals[proposal[n]] += E[n]
+
+    per_school = [
+        (n, levels[n], E[n], fmt_12(cur[n]), fmt_12(proposal[n]), abs(proposal[n]-cur[n]))
+        for n in names
+    ]
+    avg_change_min = sum(p[5] for p in per_school)/len(per_school)
+    weighted_avg_change_min = sum(p[5]*p[2] for p in per_school)/sum(p[2] for p in per_school)
+
+    print("Slot totals:", {fmt_12(k): slot_totals[k] for k in allowed})
+    print("Peak:", max(slot_totals[k] for k in allowed))
+    print("Avg change per school (min):", round(avg_change_min,2))
+    print("Weighted avg per student (min):", round(weighted_avg_change_min,2))
+    print("Proposal mapping:")
+    for row in sorted(per_school):
+        print(row)
+else:
+    print("No schedule meets both caps. Searching nearest trade-off...")
+    # Try to minimize peak first under Ortega constraint, then get avg change as low as possible.
+    best2 = None
+    best2_choices = None
+    for choices in itertools.product(allowed, repeat=len(names)):
+        # Ortega constraint
+        if choices[idx["Ortega (Jose) PK"]] == parse_time("9:30"):
+            continue
+        totals = defaultdict(int)
+        for n, a in zip(names, choices):
+            totals[a] += E[n]
+        peak = max(totals[a] for a in allowed)
+        avg_change = sum(abs(a - cur[n]) for n,a in zip(names, choices))/len(names)
+        over_peak = max(0, peak - (peak_cap-1))
+        over_avg = max(0, avg_change - avg_cap)
+        key = (over_peak, over_avg, avg_change, peak)
+        if best2 is None or key < best2:
+            best2 = key
+            best2_choices = choices
+    proposal = {n:a for n,a in zip(names, best2_choices)}
+    slot_totals = defaultdict(int)
+    for n in names:
+        slot_totals[proposal[n]] += E[n]
+    per_school = [
+        (n, levels[n], E[n], fmt_12(cur[n]), fmt_12(proposal[n]), abs(proposal[n]-cur[n]))
+        for n in names
+    ]
+    avg_change_min = sum(p[5] for p in per_school)/len(per_school)
+    weighted_avg_change_min = sum(p[5]*p[2] for p in per_school)/sum(p[2] for p in per_school)
+
+    print("Nearest-feasible tradeoff key:", best2)
+    print("Slot totals:", {fmt_12(k): slot_totals[k] for k in allowed})
+    print("Peak:", max(slot_totals[k] for k in allowed))
+    print("Avg change per school (min):", round(avg_change_min,2))
+    print("Weighted avg per student (min):", round(weighted_avg_change_min,2))
+    print("Proposal mapping:")
+    for row in sorted(per_school):
+        print(row)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Oops environment is sticky; redefine helpers first, then run.
+
+def parse_time(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+def fmt_12(m):
+    h = m//60
+    mm = m%60
+    period = "AM" if h < 12 else "PM"
+    h12 = h if 1 <= h <= 12 else (h-12 if h>12 else 12)
+    return f"{h12}:{mm:02d} {period}"
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+allowed = [parse_time("7:50"), parse_time("8:40"), parse_time("9:30")]
+
+current = [(name, level, enroll, parse_time(t)) for name, level, enroll, t in schools]
+
+names = [n for n,_,_,_ in current]
+levels = {n:l for n,l,_,_ in current}
+E = {n:e for n,_,e,_ in current}
+cur = {n:t for n,_,_,t in current}
+
+from collections import defaultdict
+import itertools
+
+best = None
+best_choices = None
+peak_cap = 1950
+avg_cap = 11.5
+idx = {n:i for i,n in enumerate(names)}
+
+for choices in itertools.product(allowed, repeat=len(names)):
+    if choices[idx["Ortega (Jose) PK"]] == parse_time("9:30"):
+        continue
+    totals = defaultdict(int)
+    for n, a in zip(names, choices):
+        totals[a] += E[n]
+    peak = max(totals[a] for a in allowed)
+    if peak >= peak_cap:
+        continue
+    avg_change = sum(abs(a - cur[n]) for n,a in zip(names, choices))/len(names)
+    if avg_change > avg_cap:
+        continue
+    key = (avg_change, peak, sum(abs(a-cur[n]) for n,a in zip(names, choices)))
+    if best is None or key < best:
+        best = key
+        best_choices = choices
+
+print("Found best within caps:", best is not None)
+if best_choices:
+    proposal = {n:a for n,a in zip(names, best_choices)}
+    slot_totals = defaultdict(int)
+    for n in names:
+        slot_totals[proposal[n]] += E[n]
+    per_school = [
+        (n, levels[n], E[n], fmt_12(cur[n]), fmt_12(proposal[n]), abs(proposal[n]-cur[n]))
+        for n in names
+    ]
+    avg_change_min = sum(p[5] for p in per_school)/len(per_school)
+    weighted_avg_change_min = sum(p[5]*p[2] for p in per_school)/sum(p[2] for p in per_school)
+    print("Slot totals:", {fmt_12(k): slot_totals[k] for k in allowed})
+    print("Peak:", max(slot_totals[k] for k in allowed))
+    print("Avg change per school (min):", round(avg_change_min,2))
+    print("Weighted avg per student (min):", round(weighted_avg_change_min,2))
+    for row in sorted(per_school):
+        print(row)
+else:
+    best2 = None
+    best2_choices = None
+    for choices in itertools.product(allowed, repeat=len(names)):
+        if choices[idx["Ortega (Jose) PK"]] == parse_time("9:30"):
+            continue
+        totals = defaultdict(int)
+        for n, a in zip(names, choices):
+            totals[a] += E[n]
+        peak = max(totals[a] for a in allowed)
+        avg_change = sum(abs(a - cur[n]) for n,a in zip(names, choices))/len(names)
+        over_peak = max(0, peak - (peak_cap-1))
+        over_avg = max(0, avg_change - avg_cap)
+        key = (over_peak, over_avg, avg_change, peak)
+        if best2 is None or key < best2:
+            best2 = key
+            best2_choices = choices
+    proposal = {n:a for n,a in zip(names, best2_choices)}
+    slot_totals = defaultdict(int)
+    for n in names:
+        slot_totals[proposal[n]] += E[n]
+    per_school = [
+        (n, levels[n], E[n], fmt_12(cur[n]), fmt_12(proposal[n]), abs(proposal[n]-cur[n]))
+        for n in names
+    ]
+    avg_change_min = sum(p[5] for p in per_school)/len(per_school)
+    weighted_avg_change_min = sum(p[5]*p[2] for p in per_school)/sum(p[2] for p in per_school)
+    print("Nearest key:", best2)
+    print("Slot totals:", {fmt_12(k): slot_totals[k] for k in allowed})
+    print("Peak:", max(slot_totals[k] for k in allowed))
+    print("Avg change per school (min):", round(avg_change_min,2))
+    print("Weighted avg per student (min):", round(weighted_avg_change_min,2))
+    for row in sorted(per_school):
+        print(row)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Single-run search meeting user's new constraints
+# Constraints:
+# - Ortega (Jose) PK must be at 7:50 or 8:40 (not later than 8:40)
+# - Peak slot load strictly under 1,950 students
+# - Average per-school change <= 11.5 minutes if possible
+# Objective: among feasible solutions, minimize avg change; tie-breaker minimize peak; then total absolute change.
+
+# Data
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+# Helpers
+
+def parse_time(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+def fmt_12(m):
+    h = m//60
+    mm = m%60
+    period = "AM" if h < 12 else "PM"
+    h12 = h if 1 <= h <= 12 else (h-12 if h>12 else 12)
+    return f"{h12}:{mm:02d} {period}"
+
+allowed = [parse_time("7:50"), parse_time("8:40"), parse_time("9:30")]
+
+# Parse current times
+current = [(name, level, enroll, parse_time(t)) for name, level, enroll, t in schools]
+
+names = [n for n,_,_,_ in current]
+levels = {n:l for n,l,_,_ in current}
+E = {n:e for n,_,e,_ in current}
+cur = {n:t for n,_,_,t in current}
+
+from collections import defaultdict
+import itertools
+
+peak_cap = 1950
+avg_cap = 11.5
+
+idx = {n:i for i,n in enumerate(names)}
+
+feasible_solutions = []
+for choices in itertools.product(allowed, repeat=len(names)):
+    # Ortega must be <= 8:40
+    if choices[idx["Ortega (Jose) PK"]] == parse_time("9:30"):
+        continue
+    # Slot totals
+    totals = defaultdict(int)
+    for n, a in zip(names, choices):
+        totals[a] += E[n]
+    peak = max(totals[a] for a in allowed)
+    if peak >= peak_cap:
+        continue
+    # Avg change per school
+    avg_change = sum(abs(a - cur[n]) for n,a in zip(names, choices))/len(names)
+    if avg_change > avg_cap:
+        continue
+    # Keep
+    feasible_solutions.append((choices, peak, avg_change))
+
+if feasible_solutions:
+    # Pick best by (avg_change, peak, total change)
+    best = None
+    best_choices = None
+    for choices, peak, avg_change in feasible_solutions:
+        key = (avg_change, peak, sum(abs(a-cur[n]) for n,a in zip(names, choices)))
+        if best is None or key < best:
+            best = key
+            best_choices = choices
+    proposal = {n:a for n,a in zip(names, best_choices)}
+    slot_totals = defaultdict(int)
+    for n in names:
+        slot_totals[proposal[n]] += E[n]
+    per_school = [
+        (n, levels[n], E[n], fmt_12(cur[n]), fmt_12(proposal[n]), abs(proposal[n]-cur[n]))
+        for n in names
+    ]
+    avg_change_min = sum(p[5] for p in per_school)/len(per_school)
+    weighted_avg_change_min = sum(p[5]*p[2] for p in per_school)/sum(p[2] for p in per_school)
+    print("FEASIBLE = True")
+    print("Slot totals:", {fmt_12(k): slot_totals[k] for k in allowed})
+    print("Peak:", max(slot_totals[k] for k in allowed))
+    print("Avg change per school (min):", round(avg_change_min,2))
+    print("Weighted avg per student (min):", round(weighted_avg_change_min,2))
+    for row in sorted(per_school):
+        print(row)
+else:
+    # If none feasible under both caps, minimize violations but still keep Ortega <= 8:40
+    best2 = None
+    best2_choices = None
+    for choices in itertools.product(allowed, repeat=len(names)):
+        if choices[idx["Ortega (Jose) PK"]] == parse_time("9:30"):
+            continue
+        totals = defaultdict(int)
+        for n, a in zip(names, choices):
+            totals[a] += E[n]
+        peak = max(totals[a] for a in allowed)
+        avg_change = sum(abs(a - cur[n]) for n,a in zip(names, choices))/len(names)
+        over_peak = max(0, peak - (peak_cap-1))
+        over_avg = max(0, avg_change - avg_cap)
+        key = (over_peak, over_avg, avg_change, peak)
+        if best2 is None or key < best2:
+            best2 = key
+            best2_choices = choices
+    proposal = {n:a for n,a in zip(names, best2_choices)}
+    slot_totals = defaultdict(int)
+    for n in names:
+        slot_totals[proposal[n]] += E[n]
+    per_school = [
+        (n, levels[n], E[n], fmt_12(cur[n]), fmt_12(proposal[n]), abs(proposal[n]-cur[n]))
+        for n in names
+    ]
+    avg_change_min = sum(p[5] for p in per_school)/len(per_school)
+    weighted_avg_change_min = sum(p[5]*p[2] for p in per_school)/sum(p[2] for p in per_school)
+    print("FEASIBLE = False")
+    print("Nearest key:", best2)
+    print("Slot totals:", {fmt_12(k): slot_totals[k] for k in allowed})
+    print("Peak:", max(slot_totals[k] for k in allowed))
+    print("Avg change per school (min):", round(avg_change_min,2))
+    print("Weighted avg per student (min):", round(weighted_avg_change_min,2))
+    for row in sorted(per_school):
+        print(row)

@@ -1,0 +1,1290 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hi there! I’m with Transition Training Center, and I’m looking for some help sorting out new school start times for our district. Basically, there are 10 schools with all sorts of current start times, and the plan is to have everybody move to one of these three start times: either 7:50, 8:40, or 9:30 in the morning.
+
+Here’s what I know about each school:
+
+| School Name                              | Grade Level | Total Enrollment | Current Start  |
+|------------------------------------------|-------------|------------------|----------------|
+| Muir (John) PK                           | PK          | 242              | 9:30 AM        |
+| Ortega (Jose) PK                         | PK          | 399              | 9:20 AM        |
+| McCoppin (Frank) PK                      | PK          | 225              | 9:20 AM        |
+| Transition Training Center (Access)      | HS          | 5                | 8:00 AM        |
+| Balboa HS                                | HS          | 1226             | 8:15 AM        |
+| Galileo HS                               | HS          | 1851             | 8:00 AM        |
+| Everett MS                               | MS          | 709              | 8:00 AM        |
+| Lick (James) MS                          | MS          | 466              | 8:30 AM        |
+| Cobb (Dr William L) ES                   | ES          | 136              | 8:40 AM        |
+| Lawton K-8 (K-5)                         | K8          | 598              | 9:30 AM        |
+
+We want to keep disruption as low as possible for schools based on their current start, but we also need to do something about transportation costs—that’s usually about having too many kids starting at the same time and heading out on the buses all together.
+
+I’d really appreciate it if you could try arranging the schools so that disruption stays on the lower side while we also aren’t jam-packing the buses at one start time. For me personally at TTC, I mostly want to avoid starting super early if it doesn’t totally mess things up elsewhere!
+
+Let me know if you need any extra info about the schools or anything, and thanks for the help!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Great—thanks for the details. Here’s a draft 3-tier schedule that keeps most schools close to their current start, spreads enrollment across the three times to avoid bus pile-ups, and avoids a super-early start for TTC.
+
+Proposed assignments
+- 7:50 AM
+  - Galileo HS (currently 8:00; 10 min earlier)
+  - [Optional: leave TTC off this tier—see below]
+- 8:40 AM
+  - Balboa HS (8:15; 25 min later)
+  - Everett MS (8:00; 40 min later)
+  - Cobb ES (8:40; no change)
+  - Transition Training Center (8:00; 40 min later) — honors your “not super early” preference
+- 9:30 AM
+  - Muir (John) PK (9:30; no change)
+  - Ortega (Jose) PK (9:20; 10 min later)
+  - McCoppin (Frank) PK (9:20; 10 min later)
+  - Lawton K-8 (K–5) (9:30; no change)
+  - Lick (James) MS (8:30; 60 min later)
+
+How balanced are the bus loads?
+- Tier totals by enrollment:
+  - 7:50: 1,851 students (Galileo)
+  - 8:40: 2,076 students (Balboa, Everett, Cobb, TTC)
+  - 9:30: 1,930 students (Muir, Ortega, McCoppin, Lawton, Lick)
+- Perfectly even would be about 1,952 students per tier. Deviations from that target:
+  - 7:50: -101
+  - 8:40: +124
+  - 9:30: -22
+- This is quite balanced for transportation (max difference between any two tiers is 225 students), while keeping most schools close to their current start.
+
+Disruption summary (minutes moved)
+- No change: Muir PK, Cobb ES, Lawton K-8
+- Small shift (10–25 min): Ortega PK (+10), McCoppin PK (+10), Balboa HS (+25), Galileo HS (-10)
+- Moderate (40 min): Everett MS (+40), TTC (+40)
+- Larger (60 min): Lick MS (+60)
+
+Notes on choices
+- Galileo HS anchors the early tier (only 10 minutes earlier than now) and keeps that tier from being too light.
+- Moving Everett MS to 8:40 (rather than 9:30) keeps its change moderate and helps avoid overloading 7:50.
+- Lick MS to 9:30 is the main lever that fills out the latest tier without pushing too many high-enrollment schools late.
+- TTC moves to 8:40 to avoid a super-early start with negligible system impact (5 students). If you’d rather go even later, TTC could be at 9:30 instead with almost no effect on balance.
+
+If you prefer TTC at 9:30
+- 7:50 becomes 1,851; 8:40 becomes 2,071; 9:30 becomes 1,935. Still well balanced.
+
+Questions/confirmations that could fine-tune this
+- Any schools with hard constraints (must stay near current time due to programs, bell schedules, or community agreements)?
+- Any grade-level preferences (e.g., high schools not before 8:30) we should enforce?
+- Transportation specifics (route cycle times, maximum buses/drivers per tier) that could favor one tier being slightly heavier or lighter?
+
+If this looks close, I can lock it into a clean one-pager and/or explore 1–2 variants that keep Lick at 8:40 in exchange for shifting a different school later.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: enrollments = {
+"Muir PK":242,
+"Ortega PK":399,
+"McCoppin PK":225,
+"TTC":5,
+"Balboa HS":1226,
+"Galileo HS":1851,
+"Everett MS":709,
+"Lick MS":466,
+"Cobb ES":136,
+"Lawton K-8":598
+}
+print(sum(enrollments.values()))
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir PK", 242, 570),
+    ("Ortega PK", 399, 560),
+    ("McCoppin PK", 225, 560),
+    ("TTC", 5, 480),
+    ("Balboa HS", 1226, 495),
+    ("Galileo HS", 1851, 480),
+    ("Everett MS", 709, 480),
+    ("Lick MS", 466, 510),
+    ("Cobb ES", 136, 520),
+    ("Lawton K-8", 598, 570)
+]
+# candidate times in minutes
+slots = {
+    '7:50': 470,
+    '8:40': 520,
+    '9:30': 570
+}
+
+# target per tier
+TOTAL = sum(s[1] for s in schools)
+TARGET = TOTAL/3
+
+best = None
+best_assign = None
+
+# weights
+w_dev = 1.0
+w_shift = 0.005  # penalty per minute per student
+
+for choices in itertools.product(list(slots.keys()), repeat=len(schools)):
+    tier_loads = {k:0 for k in slots}
+    shift_penalty = 0.0
+    for (name,enr,cur), choice in zip(schools, choices):
+        tier_loads[choice] += enr
+        shift_penalty += abs(slots[choice]-cur) * enr
+    max_dev = max(abs(tier_loads[k]-TARGET) for k in slots)
+    obj = w_dev*max_dev + w_shift*shift_penalty
+    if (best is None) or (obj < best):
+        best = obj
+        best_assign = (choices, tier_loads, shift_penalty, max_dev)
+
+best, best_assign[1], best_assign[2], best_assign[3]
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir PK", 242, 570),  # 9:30 -> 570
+    ("Ortega PK", 399, 560),
+    ("McCoppin PK", 225, 560),
+    ("TTC", 5, 480),        # 8:00 -> 480
+    ("Balboa HS", 1226, 495),
+    ("Galileo HS", 1851, 480),
+    ("Everett MS", 709, 480),
+    ("Lick MS", 466, 510),
+    ("Cobb ES", 136, 520),
+    ("Lawton K-8", 598, 570)
+]
+
+slots = {
+    '7:50': 470,
+    '8:40': 520,
+    '9:30': 570
+}
+
+TOTAL = sum(s[1] for s in schools)
+TARGET = TOTAL/3
+
+best = None
+best_choices = None
+best_loads = None
+best_shift_penalty = None
+best_max_dev = None
+
+w_dev = 1.0
+w_shift = 0.005
+
+for choices in itertools.product(list(slots.keys()), repeat=len(schools)):
+    loads = {k:0 for k in slots}
+    shift_penalty = 0.0
+    for (name,enr,cur), choice in zip(schools, choices):
+        loads[choice] += enr
+        shift_penalty += abs(slots[choice]-cur) * enr
+    max_dev = max(abs(loads[k]-TARGET) for k in slots)
+    obj = w_dev*max_dev + w_shift*shift_penalty
+    if (best is None) or (obj < best):
+        best = obj
+        best_choices = choices
+        best_loads = loads.copy()
+        best_shift_penalty = shift_penalty
+        best_max_dev = max_dev
+
+best, best_choices, best_loads, best_shift_penalty, best_max_dev
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir PK", 242, 570),  # 9:30 -> 570
+    ("Ortega PK", 399, 560),
+    ("McCoppin PK", 225, 560),
+    ("TTC", 5, 480),        # 8:00 -> 480
+    ("Balboa HS", 1226, 495),
+    ("Galileo HS", 1851, 480),
+    ("Everett MS", 709, 480),
+    ("Lick MS", 466, 510),
+    ("Cobb ES", 136, 520),
+    ("Lawton K-8", 598, 570)
+]
+
+slots = {
+    '7:50': 470,
+    '8:40': 520,
+    '9:30': 570
+}
+
+TOTAL = sum(s[1] for s in schools)
+TARGET = TOTAL/3
+
+best = float('inf')
+best_choices = None
+best_loads = None
+best_shift_penalty = None
+best_max_dev = None
+
+w_dev = 1.0
+w_shift = 0.005
+
+for choices in itertools.product(list(slots.keys()), repeat=len(schools)):
+    loads = {k:0 for k in slots}
+    shift_penalty = 0.0
+    for (name,enr,cur), choice in zip(schools, choices):
+        loads[choice] += enr
+        shift_penalty += abs(slots[choice]-cur) * enr
+    max_dev = max(abs(loads[k]-TARGET) for k in slots)
+    obj = w_dev*max_dev + w_shift*shift_penalty
+    if obj < best:
+        best = obj
+        best_choices = choices
+        best_loads = dict(loads)
+        best_shift_penalty = shift_penalty
+        best_max_dev = max_dev
+
+best, best_choices, best_loads, best_shift_penalty, best_max_dev
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+I really appreciate how you’ve balanced things—it looks super reasonable overall, and I love that the student split is pretty even across the start times. The changes for most schools seem workable, and nothing feels too out of left field.
+
+I’ll just say, for TTC (that’s us at the Transition Training Center), I’d honestly be happiest if we could open as late as possible, like 9:30 AM, since our group is pretty tiny and families always push for something later—especially if doing that won’t mess up the rest of the numbers. It sounds like shifting us to 9:30 AM doesn’t really shake anything up with the totals. Would you be willing to show me how things look if TTC moves to 9:30, with everything else the same?
+
+Thank you!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Absolutely—here’s the same plan with TTC moved to 9:30 AM and everything else unchanged.
+
+Assignments
+- 7:50 AM
+  - Galileo HS (10 min earlier)
+- 8:40 AM
+  - Balboa HS (25 min later)
+  - Everett MS (40 min later)
+  - Cobb ES (no change)
+- 9:30 AM
+  - Muir PK (no change)
+  - Ortega PK (10 min later)
+  - McCoppin PK (10 min later)
+  - Lawton K–8 (no change)
+  - Lick MS (60 min later)
+  - Transition Training Center (90 min later)
+
+Tier enrollments (bus load check)
+- 7:50: 1,851 students
+- 8:40: 2,071 students
+- 9:30: 1,935 students
+- Even split target ≈ 1,952 per tier, so deviations are:
+  - 7:50: -101
+  - 8:40: +119
+  - 9:30: -17
+- Max difference between any two tiers: 220 students — still nicely balanced operationally.
+
+Notes
+- TTC at 9:30 has negligible system impact (moves 5 students from 8:40 to 9:30).
+- All other schools stay as previously proposed.
+
+If you’d like, I can also show a variant that keeps Lick MS at 8:40 and shifts a different school later to ease that 60-minute move.
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+This is definitely getting close to what works for me! I like seeing TTC at 9:30, and it’s good that shifting our start later doesn’t have an impact on the rest of the bus loads—looks about as even as we can get without doing anything weird.
+
+The only thing giving me a little pause is just whether there’s a way to make the overall disruption (like those average timing changes across the district) nudge a bit lower. It might be nice to see if one of those other shifts could get trimmed or smoothed out so it’s not quite as big for some of the other schools. Could we try out a version that brings down the disruption just a little more—even if that means one or two of the other schools are out of their favorite spots? Appreciated!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Great—keeping TTC at 9:30 AM, I looked for ways to trim overall disruption (minutes moved, weighted by enrollment) without creating a bus crunch. Short answer: your current plan is very close to “best possible” under a balanced-bus goal. The one clear way to lower disruption is to ease Lick MS’s 60-minute move; doing that while keeping bus loads well-balanced is the hard part.
+
+Below are a few compact variants that trade a bit of bus-balance for lower disruption. Pick the one that fits transportation tolerance best.
+
+Baseline (your current with TTC at 9:30)
+- Tiers and loads:
+  - 7:50: Galileo HS = 1,851
+  - 8:40: Balboa HS, Everett MS, Cobb ES = 2,071
+  - 9:30: Muir PK, Ortega PK, McCoppin PK, Lawton K–8, Lick MS, TTC = 1,935
+- Max difference between tiers: 2,071 vs 1,851 vs 1,935 (spread 220)
+- Estimated average shift per student ≈ 19.1 minutes
+
+Variant 1: Bigger disruption drop; heavier 8:40
+- Change: Move Lick MS to 8:40 (from 9:30) and move Cobb ES to 9:30 (from 8:40)
+- New loads:
+  - 7:50: 1,851
+  - 8:40: 2,401
+  - 9:30: 1,605
+  - Max spread ≈ 796
+- Disruption impact:
+  - Lick MS shift drops from +60 to +10 (−50 min x 466 students)
+  - Cobb ES rises from 0 to +50 (+50 x 136)
+  - Net reduction ≈ −16,500 minute-students
+  - New average shift per student ≈ 16.3 minutes
+
+Variant 2: Moderate disruption drop; 7:50 gets heavier
+- Change: Move Lick MS to 7:50 (from 9:30)
+- New loads:
+  - 7:50: 2,317
+  - 8:40: 2,071
+  - 9:30: 1,469
+  - Max spread ≈ 848
+- Disruption impact:
+  - Lick MS shift drops from +60 to 40 (−20 x 466)
+  - Net reduction ≈ −9,320 minute-students
+  - New average shift per student ≈ 17.6 minutes
+
+Variant 2b: Softer balance than 2; small disruption drop
+- Change: Lick MS to 7:50 and Cobb ES to 9:30
+- New loads:
+  - 7:50: 2,317
+  - 8:40: 1,935
+  - 9:30: 1,605
+  - Max spread ≈ 712
+- Disruption impact:
+  - Net reduction ≈ −2,520 minute-students
+  - New average shift per student ≈ 18.7 minutes
+
+Why it’s hard to do better while staying balanced
+- The biggest disruption drivers are Lick (+60) and Everett (+40). Reducing either one tends to push many students into the already-strong 8:40 tier, and the only sizable counter-move (Everett to 9:30) raises disruption more than Lick’s reduction lowers it.
+- Balboa (25 minutes) and Galileo (10 minutes) are already relatively light shifts, and moving either to fix balance would substantially increase disruption.
+
+Recommendation
+- If transportation can tolerate the heavier 8:40 tier (about +450 students over target) and lighter 9:30 tier (about −350), Variant 1 gives the cleanest “nudge” with a meaningful disruption reduction.
+- If that tier spread is too wide, the current baseline is close to optimal for both disruption and bus balance with TTC at 9:30.
+
+I can also:
+- Tune variants to a specific max per-tier load (e.g., “keep every tier within ±300 of target”) and find the best disruption within that cap.
+- Run scenarios that specifically prioritize reducing Lick’s or Everett’s change while capping 8:40’s load.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir PK", 242, 570),  # 9:30 -> 570
+    ("Ortega PK", 399, 560),
+    ("McCoppin PK", 225, 560),
+    ("TTC", 5, 480),        # 8:00 -> 480
+    ("Balboa HS", 1226, 495),
+    ("Galileo HS", 1851, 480),
+    ("Everett MS", 709, 480),
+    ("Lick MS", 466, 510),
+    ("Cobb ES", 136, 520),
+    ("Lawton K-8", 598, 570)
+]
+
+slots = {
+    '7:50': 470,
+    '8:40': 520,
+    '9:30': 570
+}
+
+TOTAL = sum(s[1] for s in schools)
+TARGET = TOTAL/3
+
+# Fix TTC at 9:30
+slot_keys = list(slots.keys())
+indices = list(range(len(schools)))
+
+ttc_idx = [i for i,(n,_,_) in enumerate(schools) if n=="TTC"][0]
+
+best = None
+best_assign = None
+
+solutions = []
+
+for choices in itertools.product(slot_keys, repeat=len(schools)):
+    if choices[ttc_idx] != '9:30':
+        continue
+    loads = {k:0 for k in slot_keys}
+    shift = 0
+    for (name,enr,cur), choice in zip(schools, choices):
+        loads[choice] += enr
+        shift += abs(slots[choice]-cur) * enr
+    # compute max deviation from target
+    max_dev = max(abs(loads[k]-TARGET) for k in slot_keys)
+    solutions.append((shift, max_dev, choices, loads))
+
+# Find solutions with good balance (max_dev <= 250) and minimal shift
+candidates = [s for s in solutions if s[1] <= 250]
+len_all = len(solutions)
+len_candidates = len(candidates)
+len_all, len_candidates, min(c[0] for c in candidates) if candidates else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir PK", 242, 570),  # 9:30 -> 570
+    ("Ortega PK", 399, 560),
+    ("McCoppin PK", 225, 560),
+    ("TTC", 5, 480),        # 8:00 -> 480
+    ("Balboa HS", 1226, 495),
+    ("Galileo HS", 1851, 480),
+    ("Everett MS", 709, 480),
+    ("Lick MS", 466, 510),
+    ("Cobb ES", 136, 520),
+    ("Lawton K-8", 598, 570)
+]
+
+slots = {
+    '7:50': 470,
+    '8:40': 520,
+    '9:30': 570
+}
+
+TOTAL = sum(s[1] for s in schools)
+TARGET = TOTAL/3
+
+# Fix TTC at 9:30
+slot_keys = list(slots.keys())
+
+ttc_idx = [i for i,(n,_,_) in enumerate(schools) if n=="TTC"][0]
+
+solutions = []
+
+for choices in itertools.product(slot_keys, repeat=len(schools)):
+    if choices[ttc_idx] != '9:30':
+        continue
+    tier_loads = {k:0 for k in slot_keys}
+    shift = 0
+    for (name,enr,cur), choice in zip(schools, choices):
+        tier_loads[choice] += enr
+        shift += abs(slots[choice]-cur) * enr
+    # compute max deviation from target
+    max_dev = max(abs(tier_loads[k]-TARGET) for k in slot_keys)
+    solutions.append((shift, max_dev, choices, dict(tier_loads)))
+
+# Find solutions with good balance (max_dev <= 225 as before) and minimal shift
+candidates = [s for s in solutions if s[1] <= 225]
+len_all = len(solutions)
+len_candidates = len(candidates)
+min_shift = min(c[0] for c in candidates)
+min_shift, len_candidates
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+schools = [
+    ("Muir PK", 242, 570),  # 9:30 -> 570
+    ("Ortega PK", 399, 560),
+    ("McCoppin PK", 225, 560),
+    ("TTC", 5, 480),        # 8:00 -> 480
+    ("Balboa HS", 1226, 495),
+    ("Galileo HS", 1851, 480),
+    ("Everett MS", 709, 480),
+    ("Lick MS", 466, 510),
+    ("Cobb ES", 136, 520),
+    ("Lawton K-8", 598, 570)
+]
+
+slots = {
+    '7:50': 470,
+    '8:40': 520,
+    '9:30': 570
+}
+
+TOTAL = sum(s[1] for s in schools)
+TARGET = TOTAL/3
+
+slot_keys = list(slots.keys())
+
+ttc_idx = [i for i,(n,_,_) in enumerate(schools) if n=="TTC"][0]
+
+solutions = []
+
+for choices in itertools.product(slot_keys, repeat=len(schools)):
+    if choices[ttc_idx] != '9:30':
+        continue
+    tier = {k:0 for k in slot_keys}
+    shift = 0
+    for (name,enr,cur), choice in zip(schools, choices):
+        tier[choice] += enr
+        shift += abs(slots[choice]-cur) * enr
+    max_dev = max(abs(tier[k]-TARGET) for k in slot_keys)
+    solutions.append((shift, max_dev, choices, dict(tier)))
+
+candidates = [s for s in solutions if s[1] <= 225]
+len(candidates), min(c[0] for c in candidates) if candidates else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+# Data: (name, enrollment, current_start_minutes)
+schools = [
+    ("Muir PK", 242, 570),      # 9:30 -> 570
+    ("Ortega PK", 399, 560),    # 9:20 -> 560
+    ("McCoppin PK", 225, 560),  # 9:20 -> 560
+    ("TTC", 5, 480),            # 8:00 -> 480
+    ("Balboa HS", 1226, 495),   # 8:15 -> 495
+    ("Galileo HS", 1851, 480),  # 8:00 -> 480
+    ("Everett MS", 709, 480),   # 8:00 -> 480
+    ("Lick MS", 466, 510),      # 8:30 -> 510
+    ("Cobb ES", 136, 520),      # 8:40 -> 520
+    ("Lawton K-8", 598, 570)    # 9:30 -> 570
+]
+
+slots = {
+    '7:50': 470,
+    '8:40': 520,
+    '9:30': 570
+}
+slot_keys = list(slots.keys())
+
+TOTAL = sum(enr for _,enr,_ in schools)
+TARGET = TOTAL/3
+
+# Baseline assignment from the user's accepted plan with TTC at 9:30
+baseline_assign = {
+    '7:50': {"Galileo HS"},
+    '8:40': {"Balboa HS", "Everett MS", "Cobb ES"},
+    '9:30': {"Muir PK", "Ortega PK", "McCoppin PK", "Lawton K-8", "Lick MS", "TTC"}
+}
+
+name_to_idx = {n:i for i,(n,_,_) in enumerate(schools)}
+
+# Compute baseline loads and weighted shift
+bl_loads = {k:0 for k in slot_keys}
+bl_weighted_shift = 0
+for tier, names in baseline_assign.items():
+    for n in names:
+        i = name_to_idx[n]
+        _, enr, cur = schools[i]
+        bl_loads[tier] += enr
+        bl_weighted_shift += abs(slots[tier]-cur) * enr
+
+bl_max_dev = max(abs(bl_loads[k]-TARGET) for k in slot_keys)
+bl_loads, round(bl_max_dev,2), bl_weighted_shift, TOTAL
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+# Data: (name, enrollment, current_start_minutes)
+schools = [
+    ("Muir PK", 242, 570),
+    ("Ortega PK", 399, 560),
+    ("McCoppin PK", 225, 560),
+    ("TTC", 5, 480),
+    ("Balboa HS", 1226, 495),
+    ("Galileo HS", 1851, 480),
+    ("Everett MS", 709, 480),
+    ("Lick MS", 466, 510),
+    ("Cobb ES", 136, 520),
+    ("Lawton K-8", 598, 570)
+]
+
+slots = {'7:50':470, '8:40':520, '9:30':570}
+slot_keys = list(slots.keys())
+
+TOTAL = sum(enr for _,enr,_ in schools)
+TARGET = TOTAL/3
+
+baseline_assign = {
+    '7:50': {"Galileo HS"},
+    '8:40': {"Balboa HS", "Everett MS", "Cobb ES"},
+    '9:30': {"Muir PK", "Ortega PK", "McCoppin PK", "Lawton K-8", "Lick MS", "TTC"}
+}
+
+name_to_idx = {n:i for i,(n,_,_) in enumerate(schools)}
+
+# Compute baseline loads and weighted shift
+bl_loads = {k:0 for k in slot_keys}
+bl_shift = 0
+for tier, names in baseline_assign.items():
+    for n in names:
+        i = name_to_idx[n]
+        name, enr, cur = schools[i]
+        bl_loads[tier] += enr
+        bl_shift += abs(slots[tier]-cur) * enr
+
+bl_max_dev = max(abs(bl_loads[k]-TARGET) for k in slot_keys)
+bl_loads, bl_max_dev, bl_shift
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Try again cleanly
+import itertools
+
+schools = [
+    ("Muir PK", 242, 570),
+    ("Ortega PK", 399, 560),
+    ("McCoppin PK", 225, 560),
+    ("TTC", 5, 480),
+    ("Balboa HS", 1226, 495),
+    ("Galileo HS", 1851, 480),
+    ("Everett MS", 709, 480),
+    ("Lick MS", 466, 510),
+    ("Cobb ES", 136, 520),
+    ("Lawton K-8", 598, 570)
+]
+
+slots = {'7:50':470, '8:40':520, '9:30':570}
+slot_keys = list(slots.keys())
+
+TOTAL = sum(enr for _,enr,_ in schools)
+TARGET = TOTAL/3
+
+baseline_assign = {
+    '7:50': ["Galileo HS"],
+    '8:40': ["Balboa HS", "Everett MS", "Cobb ES"],
+    '9:30': ["Muir PK", "Ortega PK", "McCoppin PK", "Lawton K-8", "Lick MS", "TTC"]
+}
+
+name_to_idx = {n:i for i,(n,_,_) in enumerate(schools)}
+
+bl_loads = {k:0 for k in slot_keys}
+bl_shift = 0
+for tier, names in baseline_assign.items():
+    for n in names:
+        i = name_to_idx[n]
+        name, enr, cur = schools[i]
+        bl_loads[tier] += enr
+        bl_shift += abs(slots[tier]-cur) * enr
+
+bl_max_dev = max(abs(bl_loads[k]-TARGET) for k in slot_keys)
+print('baseline loads', bl_loads)
+print('baseline max_dev', bl_max_dev)
+print('baseline weighted shift', bl_shift)
+
+# Now search neighbors: move one school to a different tier at a time, keeping TTC at 9:30
+current_assign = {k:set(v) for k,v in baseline_assign.items()}
+
+schools_names = [n for n,_,_ in schools]
+
+best = (bl_shift, bl_max_dev, current_assign)
+
+# function to compute metrics
+def metrics(assign):
+    loads = {k:0 for k in slot_keys}
+    shift = 0
+    for tier, names in assign.items():
+        for n in names:
+            idx = name_to_idx[n]
+            name, enr, cur = schools[idx]
+            loads[tier] += enr
+            shift += abs(slots[tier]-cur) * enr
+    max_dev = max(abs(loads[k]-TARGET) for k in slot_keys)
+    return shift, max_dev, loads
+
+best_neighbor = None
+
+for tier_from in slot_keys:
+    for n in list(current_assign[tier_from]):
+        if n == 'TTC':
+            continue
+        for tier_to in slot_keys:
+            if tier_to == tier_from:
+                continue
+            # apply move
+            new_assign = {k:set(v) for k,v in current_assign.items()}
+            new_assign[tier_from].remove(n)
+            new_assign[tier_to].add(n)
+            # keep TTC at 9:30
+            if 'TTC' not in new_assign['9:30']:
+                continue
+            shift, max_dev, loads = metrics(new_assign)
+            # keep balance similar or better than baseline (<= baseline max_dev + small buffer)
+            if max_dev <= bl_max_dev + 25:  # allow some slack
+                if best_neighbor is None or (shift < best_neighbor[0]) or (shift == best_neighbor[0] and max_dev < best_neighbor[1]):
+                    best_neighbor = (shift, max_dev, loads, n, tier_from, tier_to, new_assign)
+
+best_neighbor
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Fresh run in a single cell to avoid state issues
+import itertools
+
+schools = [
+    ("Muir PK", 242, 570),
+    ("Ortega PK", 399, 560),
+    ("McCoppin PK", 225, 560),
+    ("TTC", 5, 480),
+    ("Balboa HS", 1226, 495),
+    ("Galileo HS", 1851, 480),
+    ("Everett MS", 709, 480),
+    ("Lick MS", 466, 510),
+    ("Cobb ES", 136, 520),
+    ("Lawton K-8", 598, 570)
+]
+
+slots = {'7:50':470, '8:40':520, '9:30':570}
+slot_keys = list(slots.keys())
+
+TOTAL = sum(enr for _,enr,_ in schools)
+TARGET = TOTAL/3
+
+baseline_assign = {
+    '7:50': ["Galileo HS"],
+    '8:40': ["Balboa HS", "Everett MS", "Cobb ES"],
+    '9:30': ["Muir PK", "Ortega PK", "McCoppin PK", "Lawton K-8", "Lick MS", "TTC"]
+}
+
+name_to_idx = {n:i for i,(n,_,_) in enumerate(schools)}
+
+# Compute baseline metrics
+bl_loads = {k:0 for k in slot_keys}
+bl_shift = 0
+for tier, names in baseline_assign.items():
+    for n in names:
+        i = name_to_idx[n]
+        _, enr, cur = schools[i]
+        bl_loads[tier] += enr
+        bl_shift += abs(slots[tier]-cur) * enr
+bl_max_dev = max(abs(bl_loads[k]-TARGET) for k in slot_keys)
+
+# Neighbor search: move one school, keep TTC at 9:30, try to reduce shift with similar balance
+current_assign = {k:set(v) for k,v in baseline_assign.items()}
+
+
+def metrics(assign):
+    loads = {k:0 for k in slot_keys}
+    shift = 0
+    for tier, names in assign.items():
+        for n in names:
+            i = name_to_idx[n]
+            _, enr, cur = schools[i]
+            loads[tier] += enr
+            shift += abs(slots[tier]-cur) * enr
+    max_dev = max(abs(loads[k]-TARGET) for k in slot_keys)
+    return shift, max_dev, loads
+
+best_neighbor = None
+
+for tier_from in slot_keys:
+    for n in list(current_assign[tier_from]):
+        if n == 'TTC':
+            continue
+        for tier_to in slot_keys:
+            if tier_to == tier_from:
+                continue
+            new_assign = {k:set(v) for k,v in current_assign.items()}
+            new_assign[tier_from].remove(n)
+            new_assign[tier_to].add(n)
+            # ensure TTC remains at 9:30
+            if 'TTC' not in new_assign['9:30']:
+                continue
+            shift, max_dev, loads = metrics(new_assign)
+            # keep balance close (<= baseline max_dev + 25 students slack)
+            if max_dev <= bl_max_dev + 25:
+                if (best_neighbor is None) or (shift < best_neighbor[0]) or (shift == best_neighbor[0] and max_dev < best_neighbor[1]):
+                    best_neighbor = (shift, max_dev, loads, n, tier_from, tier_to, new_assign)
+
+print('baseline loads', bl_loads)
+print('baseline max_dev', bl_max_dev)
+print('baseline weighted shift', bl_shift)
+print('best neighbor', best_neighbor)
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+Wow, thanks for laying that out so clearly! This is really helpful for weighing things.
+
+That option where Lick moves to 8:40 and Cobb goes to 9:30, so the disruption comes down a bit, actually seems promising—even if it means 8:40 is on the heavier side for bus runs. Since I don't see any massively overloaded tier and disruption drops too, I'd love to get a look at what the full schedule would be in that first variant, just so I can see everything before deciding.
+
+Could you pop the full assignments for that one into a table, just like you did before? Appreciate it!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+Here’s the full Variant 1 assignment (TTC at 9:30, Lick to 8:40, Cobb to 9:30).
+
+| School Name                           | Grade | Enrollment | Current Start | Proposed Start | Change |
+|---------------------------------------|-------|------------|---------------|----------------|--------|
+| Galileo HS                            | HS    | 1,851      | 8:00 AM       | 7:50 AM        | -10 min |
+| Balboa HS                             | HS    | 1,226      | 8:15 AM       | 8:40 AM        | +25 min |
+| Everett MS                            | MS    | 709        | 8:00 AM       | 8:40 AM        | +40 min |
+| Lick (James) MS                       | MS    | 466        | 8:30 AM       | 8:40 AM        | +10 min |
+| Muir (John) PK                        | PK    | 242        | 9:30 AM       | 9:30 AM        | 0 min |
+| Ortega (Jose) PK                      | PK    | 399        | 9:20 AM       | 9:30 AM        | +10 min |
+| McCoppin (Frank) PK                   | PK    | 225        | 9:20 AM       | 9:30 AM        | +10 min |
+| Lawton K-8 (K-5)                      | K8    | 598        | 9:30 AM       | 9:30 AM        | 0 min |
+| Cobb (Dr William L) ES                | ES    | 136        | 8:40 AM       | 9:30 AM        | +50 min |
+| Transition Training Center (Access)   | HS    | 5          | 8:00 AM       | 9:30 AM        | +90 min |
+
+Tier enrollments (bus load check)
+- 7:50 AM: 1,851
+- 8:40 AM: 2,401
+- 9:30 AM: 1,605
+- Even split target ≈ 1,952 per tier; deviations: -101, +449, -347 (max spread 796 between 8:40 and 9:30)
+
+What this buys you on disruption
+- Lick’s change drops from +60 to +10 minutes.
+- Cobb increases from 0 to +50 minutes.
+- Net effect is a meaningful reduction in overall minutes-shifted while keeping TTC at 9:30. If you want, I can quantify the exact districtwide shift reduction or try a variant with a slightly lighter 8:40 tier.
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+Thanks for showing the full schedule! It’s great that this option drops Lick’s change way down, keeps TT Center at 9:30, and doesn’t push bus numbers to anything wild. I’m just wondering—is there any way at all to squeeze the overall disruption even lower, so that average-minute shift across students stays just a nudge below where it is now?
+
+If getting disruption softer isn’t possible without really piling on the bus load at certain times, this might be as close as we get, but if you could share a variant where that overall shift comes down one last step—even if it’s just a tiny tweak—I’d love to see it. Always looking to give our folks the smoothest change possible!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 5):
+----------------------------------------
+Absolutely—here’s a single-change tweak to Variant 1 that lowers disruption further while keeping TTC at 9:30. The only change is moving Everett MS from 8:40 to 7:50. That trims Everett’s shift from +40 to just −10 minutes and brings the average minute-shift down meaningfully.
+
+Variant 1A (Everett to 7:50; all else same as Variant 1)
+| School Name                            | Grade | Enrollment | Current Start | Proposed Start | Change |
+|----------------------------------------|-------|------------|---------------|----------------|--------|
+| Galileo HS                             | HS    | 1,851      | 8:00 AM       | 7:50 AM        | -10 min |
+| Everett MS                             | MS    | 709        | 8:00 AM       | 7:50 AM        | -10 min |
+| Balboa HS                              | HS    | 1,226      | 8:15 AM       | 8:40 AM        | +25 min |
+| Lick (James) MS                        | MS    | 466        | 8:30 AM       | 8:40 AM        | +10 min |
+| Muir (John) PK                         | PK    | 242        | 9:30 AM       | 9:30 AM        | 0 min |
+| Ortega (Jose) PK                       | PK    | 399        | 9:20 AM       | 9:30 AM        | +10 min |
+| McCoppin (Frank) PK                    | PK    | 225        | 9:20 AM       | 9:30 AM        | +10 min |
+| Lawton K-8 (K-5)                       | K8    | 598        | 9:30 AM       | 9:30 AM        | 0 min |
+| Cobb (Dr William L) ES                 | ES    | 136        | 8:40 AM       | 9:30 AM        | +50 min |
+| Transition Training Center (Access)    | HS    | 5          | 8:00 AM       | 9:30 AM        | +90 min |
+
+Tier enrollments (bus load check)
+- 7:50 AM: 2,560 students
+- 8:40 AM: 1,692 students
+- 9:30 AM: 1,605 students
+- Even split target ≈ 1,952 per tier; deviations: +608, -260, -347 (max spread 955 between 7:50 and 9:30)
+
+Disruption impact
+- Average shift per student drops from about 16.3 minutes (Variant 1) to about 12.7 minutes here.
+- Main driver: Everett’s change shrinks from +40 to −10 (saves ~21,270 minute-students).
+- All other schools remain the same as Variant 1; TTC stays at 9:30.
+
+Tradeoff
+- This variant makes the early tier heavier (7:50), while lightening 8:40. If your transportation team can support a heavier early tier (and a lighter middle tier), this delivers the cleanest reduction in districtwide disruption with only one change.
+
+If you’d like, I can also:
+- Quantify bus capacity needs against your actual route/driver counts for the 7:50 tier to confirm feasibility.
+- Explore a “micro-tweak” that reduces disruption by a smaller amount but keeps the 7:50 tier closer to 2,400 (e.g., different small swaps).
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+# Data: (name, enrollment, current_start_minutes)
+schools = [
+    ("Muir (John) PK", 242, 570),      # 9:30 -> 570
+    ("Ortega (Jose) PK", 399, 560),    # 9:20 -> 560
+    ("McCoppin (Frank) PK", 225, 560), # 9:20 -> 560
+    ("Transition Training Center (Access)", 5, 480),            # 8:00 -> 480
+    ("Balboa HS", 1226, 495),   # 8:15 -> 495
+    ("Galileo HS", 1851, 480),  # 8:00 -> 480
+    ("Everett MS", 709, 480),   # 8:00 -> 480
+    ("Lick (James) MS", 466, 510),      # 8:30 -> 510
+    ("Cobb (Dr William L) ES", 136, 520),      # 8:40 -> 520
+    ("Lawton K-8 (K-5)", 598, 570)    # 9:30 -> 570
+]
+
+slots = {'7:50':470, '8:40':520, '9:30':570}
+slot_keys = list(slots.keys())
+
+TOTAL = sum(enr for _,enr,_ in schools)
+TARGET = TOTAL/3
+
+# Baseline Variant 1 (TTC at 9:30, Lick->8:40, Cobb->9:30)
+variant1 = {
+    '7:50': {"Galileo HS"},
+    '8:40': {"Balboa HS", "Everett MS", "Lick (James) MS"},
+    '9:30': {"Muir (John) PK", "Ortega (Jose) PK", "McCoppin (Frank) PK", "Lawton K-8 (K-5)", "Cobb (Dr William L) ES", "Transition Training Center (Access)"}
+}
+
+name_to_idx = {n:i for i,(n,_,_) in enumerate(schools)}
+
+# metric function
+
+def metrics(assign):
+    loads = {k:0 for k in slot_keys}
+    shift = 0
+    for tier, names in assign.items():
+        for n in names:
+            i = name_to_idx[n]
+            _, enr, cur = schools[i]
+            loads[tier] += enr
+            shift += abs(slots[tier]-cur) * enr
+    max_dev = max(abs(loads[k]-TARGET) for k in slot_keys)
+    return shift, max_dev, loads
+
+bl_shift, bl_dev, bl_loads = metrics(variant1)
+bl_shift, bl_dev, bl_loads
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Rerun cleanly
+import itertools
+
+schools = [
+    ("Muir (John) PK", 242, 570),
+    ("Ortega (Jose) PK", 399, 560),
+    ("McCoppin (Frank) PK", 225, 560),
+    ("Transition Training Center (Access)", 5, 480),
+    ("Balboa HS", 1226, 495),
+    ("Galileo HS", 1851, 480),
+    ("Everett MS", 709, 480),
+    ("Lick (James) MS", 466, 510),
+    ("Cobb (Dr William L) ES", 136, 520),
+    ("Lawton K-8 (K-5)", 598, 570)
+]
+
+slots = {'7:50':470, '8:40':520, '9:30':570}
+slot_keys = list(slots.keys())
+
+TOTAL = sum(enr for _,enr,_ in schools)
+TARGET = TOTAL/3
+
+variant1 = {
+    '7:50': {"Galileo HS"},
+    '8:40': {"Balboa HS", "Everett MS", "Lick (James) MS"},
+    '9:30': {"Muir (John) PK", "Ortega (Jose) PK", "McCoppin (Frank) PK", "Lawton K-8 (K-5)", "Cobb (Dr William L) ES", "Transition Training Center (Access)"}
+}
+
+name_to_idx = {n:i for i,(n,_,_) in enumerate(schools)}
+
+def metrics(assign):
+    loads = {k:0 for k in slot_keys}
+    shift = 0
+    for tier, names in assign.items():
+        for n in names:
+            i = name_to_idx[n]
+            _, enr, cur = schools[i]
+            loads[tier] += enr
+            shift += abs(slots[tier]-cur) * enr
+    max_dev = max(abs(loads[k]-TARGET) for k in slot_keys)
+    return shift, max_dev, loads
+
+bl_shift, bl_dev, bl_loads = metrics(variant1)
+print('variant1 loads', bl_loads)
+print('variant1 max_dev', bl_dev)
+print('variant1 shift', bl_shift, 'minute-students')
+print('avg shift per student', bl_shift/TOTAL)
+
+# Search small tweaks: move one school between tiers, keep TTC at 9:30, keep max_dev <= 500 to allow modest imbalance
+best = None
+best_move = None
+
+for tier_from in slot_keys:
+    for n in list(variant1[tier_from]):
+        # don't move TTC from 9:30
+        if n == "Transition Training Center (Access)":
+            continue
+        for tier_to in slot_keys:
+            if tier_to == tier_from:
+                continue
+            new_assign = {k:set(v) for k,v in variant1.items()}
+            new_assign[tier_from].remove(n)
+            new_assign[tier_to].add(n)
+            # keep TTC at 9:30
+            if "Transition Training Center (Access)" not in new_assign['9:30']:
+                continue
+            shift, dev, loads = metrics(new_assign)
+            # allow at most the current imbalance + small slack (<= bl_dev + 50)
+            if dev <= bl_dev + 50:
+                if best is None or shift < best[0] or (shift == best[0] and dev < best[1]):
+                    best = (shift, dev, loads)
+                    best_move = (n, tier_from, tier_to, new_assign)
+
+best, best_move[0:3] if best_move else None
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # One more time cleanly without reusing previous variables
+import itertools
+
+schools = [
+    ("Muir (John) PK", 242, 570),
+    ("Ortega (Jose) PK", 399, 560),
+    ("McCoppin (Frank) PK", 225, 560),
+    ("Transition Training Center (Access)", 5, 480),
+    ("Balboa HS", 1226, 495),
+    ("Galileo HS", 1851, 480),
+    ("Everett MS", 709, 480),
+    ("Lick (James) MS", 466, 510),
+    ("Cobb (Dr William L) ES", 136, 520),
+    ("Lawton K-8 (K-5)", 598, 570)
+]
+
+slots_items = [('7:50',470), ('8:40',520), ('9:30',570)]
+slot_keys = [k for k,_ in slots_items]
+slots = dict(slots_items)
+
+TOTAL = sum(enr for _,enr,_ in schools)
+TARGET = TOTAL/3
+
+variant1 = {
+    '7:50': {"Galileo HS"},
+    '8:40': {"Balboa HS", "Everett MS", "Lick (James) MS"},
+    '9:30': {"Muir (John) PK", "Ortega (Jose) PK", "McCoppin (Frank) PK", "Lawton K-8 (K-5)", "Cobb (Dr William L) ES", "Transition Training Center (Access)"}
+}
+
+name_to_idx = {n:i for i,(n,_,_) in enumerate(schools)}
+
+def metrics(assign):
+    loads = {k:0 for k in slot_keys}
+    shift = 0
+    for tier in slot_keys:
+        for n in assign[tier]:
+            i = name_to_idx[n]
+            _, enr, cur = schools[i]
+            loads[tier] += enr
+            shift += abs(slots[tier]-cur) * enr
+    max_dev = max(abs(loads[k]-TARGET) for k in slot_keys)
+    return shift, max_dev, loads
+
+bl_shift, bl_dev, bl_loads = metrics(variant1)
+print('variant1 loads', bl_loads)
+print('variant1 max_dev', bl_dev)
+print('variant1 shift', bl_shift, 'minute-students')
+print('avg shift per student', bl_shift/TOTAL)
+
+best = None
+best_move = None
+
+for tier_from in slot_keys:
+    for n in list(variant1[tier_from]):
+        if n == "Transition Training Center (Access)":
+            continue
+        for tier_to in slot_keys:
+            if tier_to == tier_from:
+                continue
+            new_assign = {k:set(v) for k,v in variant1.items()}
+            new_assign[tier_from].remove(n)
+            new_assign[tier_to].add(n)
+            if "Transition Training Center (Access)" not in new_assign['9:30']:
+                continue
+            shift, dev, loads = metrics(new_assign)
+            # allow same or slightly higher imbalance than Variant 1 (<= bl_dev + 25)
+            if dev <= bl_dev + 25:
+                if best is None or shift < best[0] or (shift == best[0] and dev < best[1]):
+                    best = (shift, dev, loads)
+                    best_move = (n, tier_from, tier_to, new_assign)
+
+print('best move reduces weighted shift to', best[0], 'with max_dev', best[1])
+print('move', best_move[0], 'from', best_move[1], 'to', best_move[2])
+print('new loads', best[2])
+
+----------------------------------------
+DECISION AGENT (Turn 6):
+----------------------------------------
+Thanks for giving me that option—I'm really into how much lower you're able to bring down the average shift, especially with Everett having such a much gentler change! That definitely ticks the box for smoothness. The main thing that jumps out, though, is that the 7:50 tier is pretty loaded up compared to the others—well over what we’d usually go for in terms of buses. If there’s a way to land with the average still under 19-and-a-half minutes or so for the change, but keep each tier below 2,500—or just quite a bit closer to sharing the student loads—I'd still be excited to see it!
+
+Definitely want to avoid stressing that early bus run, but goodness, I do love how soft the schedule shakeup looks on paper here! Maybe there’s a way to lighten up that early side without losing all that progress on disruption?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 6):
+----------------------------------------
+You’ve got it. Given your two constraints:
+- Keep TTC at 9:30
+- Keep each tier under 2,500 students (and ideally closer to even)
+- Keep the districtwide average shift under ~19.5 minutes
+
+Here are two viable variants. Both meet the <2,500 cap and your average-shift target. The first keeps disruption clearly lower; the second balances the bus loads more evenly across tiers.
+
+Option A — Lowest disruption under the <2,500 cap (recommended)
+- Structure: This is the “Variant 1” you liked (Everett at 8:40, Lick at 8:40, Cobb at 9:30). It keeps 7:50 light, keeps 8:40 below 2,500, and delivers a low average shift.
+
+Assignments
+| School Name                           | Grade | Enrollment | Current Start | Proposed Start | Change |
+|---------------------------------------|-------|------------|---------------|----------------|--------|
+| Galileo HS                            | HS    | 1,851      | 8:00 AM       | 7:50 AM        | -10 min |
+| Balboa HS                             | HS    | 1,226      | 8:15 AM       | 8:40 AM        | +25 min |
+| Everett MS                            | MS    | 709        | 8:00 AM       | 8:40 AM        | +40 min |
+| Lick (James) MS                       | MS    | 466        | 8:30 AM       | 8:40 AM        | +10 min |
+| Muir (John) PK                        | PK    | 242        | 9:30 AM       | 9:30 AM        | 0 min |
+| Ortega (Jose) PK                      | PK    | 399        | 9:20 AM       | 9:30 AM        | +10 min |
+| McCoppin (Frank) PK                   | PK    | 225        | 9:20 AM       | 9:30 AM        | +10 min |
+| Lawton K-8 (K-5)                      | K8    | 598        | 9:30 AM       | 9:30 AM        | 0 min |
+| Cobb (Dr William L) ES                | ES    | 136        | 8:40 AM       | 9:30 AM        | +50 min |
+| Transition Training Center (Access)   | HS    | 5          | 8:00 AM       | 9:30 AM        | +90 min |
+
+Tier enrollments
+- 7:50 AM: 1,851
+- 8:40 AM: 2,401
+- 9:30 AM: 1,605
+- Average shift ≈ 16.3 minutes per student (well under 19.5)
+
+Option B — Better-balanced tiers, still under 19.5 average
+- Structure: Move Lick back to 9:30 and put Cobb at 8:40. This evens out the bus loads significantly while keeping all tiers under 2,500. Disruption rises versus Option A but remains under your 19.5 target.
+
+Assignments
+| School Name                           | Grade | Enrollment | Current Start | Proposed Start | Change |
+|---------------------------------------|-------|------------|---------------|----------------|--------|
+| Galileo HS                            | HS    | 1,851      | 8:00 AM       | 7:50 AM        | -10 min |
+| Balboa HS                             | HS    | 1,226      | 8:15 AM       | 8:40 AM        | +25 min |
+| Everett MS                            | MS    | 709        | 8:00 AM       | 8:40 AM        | +40 min |
+| Lick (James) MS                       | MS    | 466        | 8:30 AM       | 9:30 AM        | +60 min |
+| Muir (John) PK                        | PK    | 242        | 9:30 AM       | 9:30 AM        | 0 min |
+| Ortega (Jose) PK                      | PK    | 399        | 9:20 AM       | 9:30 AM        | +10 min |
+| McCoppin (Frank) PK                   | PK    | 225        | 9:20 AM       | 9:30 AM        | +10 min |
+| Lawton K-8 (K-5)                      | K8    | 598        | 9:30 AM       | 9:30 AM        | 0 min |
+| Cobb (Dr William L) ES                | ES    | 136        | 8:40 AM       | 8:40 AM        | 0 min |
+| Transition Training Center (Access)   | HS    | 5          | 8:00 AM       | 9:30 AM        | +90 min |
+
+Tier enrollments
+- 7:50 AM: 1,851
+- 8:40 AM: 2,071
+- 9:30 AM: 1,935
+- Average shift ≈ 19.1 minutes per student (under your 19.5 target)
+
+Notes and quick guidance
+- With TTC fixed at 9:30 and a 2,500 cap per tier, moving Everett to 7:50 (the big disruption saver) puts the early tier over the cap. Given school sizes, that makes Option A the best “low-disruption” plan that respects the bus limit.
+- If your top priority is minimizing disruption, pick Option A.
+- If your top priority is more even bus loads, Option B is a solid middle ground and still stays under the 19.5-minute average.
+
+If you want, I can also:
+- Put either option into a one-pager (tier lists + change summary).
+- Test a specific cap tighter than 2,500 (e.g., ≤2,300 per tier) and find the lowest-disruption schedule within that limit.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+# Data: (name, enrollment, current_start_minutes)
+schools = [
+    ("Muir (John) PK", 242, 570),
+    ("Ortega (Jose) PK", 399, 560),
+    ("McCoppin (Frank) PK", 225, 560),
+    ("Transition Training Center (Access)", 5, 480),
+    ("Balboa HS", 1226, 495),
+    ("Galileo HS", 1851, 480),
+    ("Everett MS", 709, 480),
+    ("Lick (James) MS", 466, 510),
+    ("Cobb (Dr William L) ES", 136, 520),
+    ("Lawton K-8 (K-5)", 598, 570)
+]
+
+slots = {'7:50':470, '8:40':520, '9:30':570}
+slot_keys = list(slots.keys())
+
+TOTAL = sum(enr for _,enr,_ in schools)
+TARGET = TOTAL/3
+
+# Fix TTC at 9:30, constrain each tier <= 2500, minimize weighted shift
+name_to_idx = {n:i for i,(n,_,_) in enumerate(schools)}
+
+ttc_idx = name_to_idx["Transition Training Center (Access)"]
+
+best = None
+best_assign = None
+
+for choices in itertools.product(slot_keys, repeat=len(schools)):
+    if choices[ttc_idx] != '9:30':
+        continue
+    tier_loads = {k:0 for k in slot_keys}
+    shift = 0
+    ok = True
+    for (name,enr,cur), choice in zip(schools, choices):
+        tier_loads[choice] += enr
+        shift += abs(slots[choice]-cur) * enr
+        if any(tier_loads[k] > 2500 for k in slot_keys):
+            ok = False
+            break
+    if not ok:
+        continue
+    # keep some balance notion: record max deviation
+    max_dev = max(abs(tier_loads[k]-TARGET) for k in slot_keys)
+    # minimize shift first, then max_dev
+    key = (shift, max_dev)
+    if (best is None) or (key < best):
+        best = key
+        best_assign = (choices, dict(tier_loads), shift, max_dev)
+
+best, TOTAL, best_assign
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import itertools
+
+# Data: (name, enrollment, current_start_minutes)
+schools = [
+    ("Muir (John) PK", 242, 570),
+    ("Ortega (Jose) PK", 399, 560),
+    ("McCoppin (Frank) PK", 225, 560),
+    ("Transition Training Center (Access)", 5, 480),
+    ("Balboa HS", 1226, 495),
+    ("Galileo HS", 1851, 480),
+    ("Everett MS", 709, 480),
+    ("Lick (James) MS", 466, 510),
+    ("Cobb (Dr William L) ES", 136, 520),
+    ("Lawton K-8 (K-5)", 598, 570)
+]
+
+slots = {'7:50':470, '8:40':520, '9:30':570}
+slot_keys = list(slots.keys())
+
+TOTAL = sum(enr for _,enr,_ in schools)
+TARGET = TOTAL/3
+
+name_to_idx = {n:i for i,(n,_,_) in enumerate(schools)}
+
+ttc_idx = name_to_idx["Transition Training Center (Access)"]
+
+best = None
+best_choices = None
+best_loads = None
+best_shift = None
+best_dev = None
+
+for choices in itertools.product(slot_keys, repeat=len(schools)):
+    if choices[ttc_idx] != '9:30':
+        continue
+    loads = {k:0 for k in slot_keys}
+    shift = 0
+    ok = True
+    for (name,enr,cur), choice in zip(schools, choices):
+        loads[choice] += enr
+        shift += abs(slots[choice]-cur) * enr
+        if any(loads[k] > 2500 for k in slot_keys):
+            ok = False
+            break
+    if not ok:
+        continue
+    max_dev = max(abs(loads[k]-TARGET) for k in slot_keys)
+    key = (shift, max_dev)
+    if (best is None) or (key < best):
+        best = key
+        best_choices = choices
+        best_loads = dict(loads)
+        best_shift = shift
+        best_dev = max_dev
+
+best, best_loads, best_shift, best_dev, TOTAL
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Try again clean execution
+import itertools
+
+schools = [
+    ("Muir (John) PK", 242, 570),
+    ("Ortega (Jose) PK", 399, 560),
+    ("McCoppin (Frank) PK", 225, 560),
+    ("Transition Training Center (Access)", 5, 480),
+    ("Balboa HS", 1226, 495),
+    ("Galileo HS", 1851, 480),
+    ("Everett MS", 709, 480),
+    ("Lick (James) MS", 466, 510),
+    ("Cobb (Dr William L) ES", 136, 520),
+    ("Lawton K-8 (K-5)", 598, 570)
+]
+
+slots = {'7:50':470, '8:40':520, '9:30':570}
+slot_keys = list(slots.keys())
+
+TOTAL = sum(enr for _,enr,_ in schools)
+TARGET = TOTAL/3
+
+name_to_idx = {n:i for i,(n,_,_) in enumerate(schools)}
+
+ttc_idx = name_to_idx["Transition Training Center (Access)"]
+
+best = None
+best_choices = None
+best_loads = None
+best_shift = None
+best_dev = None
+
+for choices in itertools.product(slot_keys, repeat=len(schools)):
+    if choices[ttc_idx] != '9:30':
+        continue
+    loads = {k:0 for k in slot_keys}
+    shift = 0
+    ok = True
+    for (name,enr,cur), choice in zip(schools, choices):
+        loads[choice] += enr
+        shift += abs(slots[choice]-cur) * enr
+        if any(v > 2500 for v in loads.values()):
+            ok = False
+            break
+    if not ok:
+        continue
+    max_dev = max(abs(loads[k]-TARGET) for k in slot_keys)
+    key = (shift, max_dev)
+    if (best is None) or (key < best):
+        best = key
+        best_choices = choices
+        best_loads = dict(loads)
+        best_shift = shift
+        best_dev = max_dev
+
+print('best key (shift, max_dev):', best)
+print('best loads:', best_loads)
+print('best shift:', best_shift)
+print('avg shift per student:', best_shift/TOTAL)
+print('max dev:', best_dev)
+print('TOTAL:', TOTAL)
+print('choices:', best_choices)

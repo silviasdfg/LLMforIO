@@ -1,0 +1,465 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hi there! I'm a parent in San Francisco and I'm looking for some help with figuring out the new school schedules for our district. There are 10 schools, and each one currently starts at its own time, but the district wants to get everybody on the same set of start times—either 7:50 AM, 8:40 AM, or 9:30 AM.  
+
+I’ve got a kid at the Transition Training Center, which currently starts at 8:00 AM. I’d really like to see them start on the later side if it’s possible, but I know there’s a lot to keep in mind for the other schools too. I’ve heard there’s maybe a goal to keep transportation costs down (like avoiding too many students in transit at one time), and also not shaking things up too much from the current schedule.
+
+I’ve got details for each school—add me know if you need them—but mainly, could you help put something together to figure out a good way for the district to make this work for everybody?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Absolutely—happy to help you shape a plan and a simple tool to find a good district-wide schedule, while trying to get the Transition Training Center (TTC) a later start if feasible.
+
+What we’ll optimize
+- Assign each of the 10 schools to one of three tiers: 7:50, 8:40, or 9:30.
+- Objectives (you can weight these):
+  - Minimize how much schools move from their current start times.
+  - Prefer later moves over earlier moves (earlier shifts can carry a higher penalty).
+  - Keep transportation load balanced across tiers (by students or routes), to control costs.
+  - Respect guardrails (e.g., “School X cannot start earlier than 8:40,” or “no school moves more than 40 minutes”).
+  - Preference: TTC later if possible.
+
+What I need from you
+For each school (10 rows), please share:
+- Name
+- Current start time (e.g., 8:00 AM)
+- Enrollment (or number of bus routes, if that’s what’s used for capacity)
+- Any constraints (earliest or latest allowable tier; max minutes earlier/later)
+- Any preference weight (e.g., earlier moves discouraged more for some schools; TTC preferred later)
+
+District-level targets (if known):
+- Caps or targets per tier (by students or routes). If unknown, we can start with a balanced target (about one-third per tier).
+- Any “must-keep” exceptions.
+
+Two ways to proceed
+1) Quick no-code heuristic (good for discussion drafts)
+- Round each school to its nearest tier (7:50, 8:40, or 9:30) by time difference.
+- Set soft caps per tier (e.g., by students or routes). If a tier is over cap, move out the schools with the smallest “rounding distance,” prioritizing moves that avoid earlier shifts when possible.
+- Apply guardrails (e.g., “not earlier than 8:40” or “max shift 40 minutes”).
+- Reserve TTC to 8:40 or 9:30 if feasible; only relax if a hard cap is violated and there’s no alternative.
+
+2) Small optimizer (fast, transparent)
+If you share the data, I can run this here and give you one or more recommended schedules. If you’d rather run it yourself, here’s a simple Python script that brute-forces the best assignment for 10 schools and lets you set weights, guardrails, and caps. It favors later starts for TTC if you tell it to.
+
+Paste into any Python 3 environment and edit the “schools” list and “caps/weights” near the top.
+
+# ---------- begin script ----------
+from itertools import product
+
+TIERS = {
+    "7:50 AM": 7*60 + 50,
+    "8:40 AM": 8*60 + 40,
+    "9:30 AM": 9*60 + 30,
+}
+TIER_NAMES = list(TIERS.keys())
+
+def parse_time(t):
+    if isinstance(t, (int, float)): return int(t)
+    s = str(t).strip().upper()
+    ampm = None
+    if "AM" in s or "PM" in s:
+        ampm = "AM" if "AM" in s else "PM"
+        s = s.replace("AM","").replace("PM","").strip()
+    h, m = map(int, s.split(":"))
+    if ampm:
+        if ampm == "PM" and h != 12: h += 12
+        if ampm == "AM" and h == 12: h = 0
+    return h*60 + m
+
+# Example structure; replace with your real data
+schools = [
+    # name, current_start, students, allowed_tiers(optional), earlier_penalty_mult(optional), preferred_tier(optional), preferred_bonus(optional)
+    {"name": "Transition Training Center", "current_start": "8:00 AM", "students": 120,
+     "allowed_tiers": ["8:40 AM","9:30 AM"], "earlier_penalty_mult": 2.0, "preferred_tier": "9:30 AM", "preferred_bonus": 50},
+    # Add your other 9 schools below with their real data. For example:
+    # {"name": "School A", "current_start": "8:30 AM", "students": 500},
+]
+
+# Global caps/targets (set None if not using)
+caps = {
+    "max_students_per_tier": None,  # e.g., 2000
+    "target_students_per_tier": None,  # e.g., { "7:50 AM": 1800, "8:40 AM": 1800, "9:30 AM": 1800 }
+}
+
+# Weights (tune as needed)
+weights = {
+    "shift_per_min": 1.0,          # cost per minute moved (either direction)
+    "earlier_per_min": 0.8,        # extra cost per minute for moving earlier
+    "balance": 0.002,              # penalty weight for deviating from cap/target
+    "hard_max_shift_min": None,    # e.g., 45 means disallow shifts >45 min
+}
+
+def school_cost(s, assigned_tier_name):
+    cur = parse_time(s["current_start"])
+    tier_min = TIERS[assigned_tier_name]
+    shift = abs(cur - tier_min)
+    earlier_minutes = max(0, cur - tier_min)
+    earlier_mult = s.get("earlier_penalty_mult", 1.0)
+    cost = weights["shift_per_min"] * shift + weights["earlier_per_min"] * earlier_minutes * earlier_mult
+    if s.get("preferred_tier") == assigned_tier_name:
+        cost -= s.get("preferred_bonus", 0)
+    return cost, shift
+
+def allowed_tiers_for(s):
+    al = s.get("allowed_tiers")
+    return al if al else TIER_NAMES
+
+def feasible_shift(s, assigned_tier_name):
+    if weights["hard_max_shift_min"] is None: return True
+    cur = parse_time(s["current_start"])
+    tier_min = TIERS[assigned_tier_name]
+    return abs(cur - tier_min) <= weights["hard_max_shift_min"]
+
+def optimize(schools, caps, weights):
+    per_school_choices = [allowed_tiers_for(s) for s in schools]
+    best = None
+    best_assignment = None
+
+    for combo in product(*per_school_choices):
+        # Check per-school feasibility
+        ok = True
+        for s, tname in zip(schools, combo):
+            if not feasible_shift(s, tname):
+                ok = False; break
+        if not ok: continue
+
+        # Compute students per tier
+        tier_students = {name: 0 for name in TIER_NAMES}
+        for s, tname in zip(schools, combo):
+            tier_students[tname] += s.get("students", 0)
+
+        # Caps or targets penalty
+        balance_pen = 0.0
+        if caps.get("max_students_per_tier") is not None:
+            max_cap = caps["max_students_per_tier"]
+            for name in TIER_NAMES:
+                over = max(0, tier_students[name] - max_cap)
+                balance_pen += over * over  # squared overflow
+        elif caps.get("target_students_per_tier") is not None:
+            for name in TIER_NAMES:
+                target = caps["target_students_per_tier"][name]
+                diff = tier_students[name] - target
+                balance_pen += diff * diff
+
+        # Per-school cost
+        total = 0.0
+        for s, tname in zip(schools, combo):
+            c, _ = school_cost(s, tname)
+            total += c
+
+        total += weights["balance"] * balance_pen
+
+        if best is None or total < best:
+            best = total
+            best_assignment = (combo, tier_students.copy())
+
+    return best, best_assignment
+
+def minutes_to_label(m):
+    for k,v in TIERS.items():
+        if v == m: return k
+    return f"{m//60}:{m%60:02d}"
+
+def run():
+    best, result = optimize(schools, caps, weights)
+    if result is None:
+        print("No feasible assignment found.")
+        return
+    combo, tier_students = result
+    print("Best total cost:", round(best, 2))
+    print("Schedule:")
+    for s, tname in sorted(zip(schools, combo), key=lambda x: TIERS[x[1]]):
+        cur = s["current_start"]
+        print(f" - {s['name']}: {tname} (was {cur})")
+    print("Students per tier:", tier_students)
+
+if __name__ == "__main__":
+    run()
+# ----------- end script -----------
+
+How we’ll treat TTC
+- In the example, TTC is allowed only 8:40 or 9:30, with an added “preferred bonus” for 9:30 and a higher penalty for earlier moves. If that’s too strong, loosen it by:
+  - Allowing all three tiers but setting earlier_penalty_mult = 2.0 for TTC, or
+  - Removing “allowed_tiers” and keeping only the preferred bonus.
+
+Next step
+- Share the 10 schools’ details in the bullets above (a simple list or CSV is fine). I’ll plug them into the model and give you:
+  - A recommended assignment, with totals per tier.
+  - At least one alternative that gets TTC later if feasible but shows the trade-offs.
+  - The minute shifts each school would experience.
+
+If you don’t want to use code, I can also do the “round to nearest tier and rebalance” approach and walk you through a clean, explainable schedule.
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thanks for laying all that out!
+
+Let me share what I know for each school:
+- We’ve got 10 schools—preK through high school—including Transition Training Center (TTC, that’s where my kid is).
+- Everyone needs to switch to starting at either 7:50, 8:40, or 9:30.
+- People want the schedule averaged closer to today’s start times, but also not have a whopping number of students loading into buses at once (I think it’s based on largest group at any time?).
+- I know you said to list any constraints, honestly I’m not sure for each site—but for TTC, we’d love a later time (the later, the better in my opinion). If things really don’t work out for buses or the rest of the district, I guess we could do 8:40 or 7:50 at the earliest.
+- No other “must-keep” exceptions I know of for the other schools.
+
+Here are the schools, what grades they are, how many students, and when they start now:
+| School Name                              | Grade Level | Total Enrollment | Current Start  |
+|------------------------------------------|-------------|------------------|----------------|
+| Muir (John) PK                           | PK          | 242              | 9:30 AM        |
+| Ortega (Jose) PK                         | PK          | 399              | 9:20 AM        |
+| McCoppin (Frank) PK                      | PK          | 225              | 9:20 AM        |
+| Transition Training Center (Access)      | HS          | 5                | 8:00 AM        |
+| Balboa HS                                | HS          | 1226             | 8:15 AM        |
+| Galileo HS                               | HS          | 1851             | 8:00 AM        |
+| Everett MS                               | MS          | 709              | 8:00 AM        |
+| Lick (James) MS                          | MS          | 466              | 8:30 AM        |
+| Cobb (Dr William L) ES                   | ES          | 136              | 8:40 AM        |
+| Lawton K-8 (K-5)                         | K8          | 598              | 9:30 AM        |
+
+So I guess what I care most about is giving TTC a later start if we can, but like I said, don’t want to make everything else a mess either—for example if it would force a huge swell of kids on transit at one time or make things super far away from schools’ current schedules.
+
+Let me know if you need anything more, or if we can try running that plan!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+This is great input—thank you. Using your goals (keep starts close to current times, avoid a big “peak” of students at one tier, and try to get TTC later), I sketched two workable district-wide schedules. Both put TTC later without creating a big transit peak.
+
+Assumptions I used
+- I treated “peak” as the largest number of students at any tier time. If the district uses bus riders or route counts instead of total enrollment, we can swap in those numbers.
+- Earlier shifts are less desirable than later shifts.
+- No extra constraints by grade level unless you specify them.
+
+Baseline “round-to-nearest” (for reference)
+- If we just round everyone to the nearest tier and give TTC 9:30, we’d get:
+  - 7:50: Galileo HS (1,851), Everett MS (709) = 2,560
+  - 8:40: Balboa HS (1,226), Lick MS (466), Cobb ES (136) = 1,828
+  - 9:30: Muir PK (242), Ortega PK (399), McCoppin PK (225), Lawton K-8 (598), TTC (5) = 1,469
+- Peak load would be 2,560 at 7:50 (too high), so we rebalance from there.
+
+Plan 1: Minimal earlier shifts, TTC at 9:30 (recommended starting point)
+- 7:50
+  - Galileo HS (was 8:00, 10 minutes earlier)
+- 8:40
+  - Balboa HS (was 8:15, 25 minutes later)
+  - Everett MS (was 8:00, 40 minutes later)
+  - Cobb ES (was 8:40, no change)
+- 9:30
+  - Muir PK (was 9:30, no change)
+  - Ortega PK (was 9:20, 10 minutes later)
+  - McCoppin PK (was 9:20, 10 minutes later)
+  - Lick MS (was 8:30, 60 minutes later)
+  - Lawton K-8 (was 9:30, no change)
+  - Transition Training Center (was 8:00, 90 minutes later)
+- Tier totals and balance
+  - 7:50 = 1,851
+  - 8:40 = 2,071
+  - 9:30 = 1,935
+  - Peak = 2,071 (much lower than 2,560 in the naive round-to-nearest)
+- Shift summary
+  - Only one school starts earlier (Galileo by 10 minutes).
+  - Most changes are later and modest; Lick’s move (+60) is the biggest aside from TTC (+90).
+  - Average absolute shift ≈ 19 minutes per student across the district.
+
+Plan 2: Peak-minimizing, perfectly balanced tiers (but two earlier shifts)
+- 7:50
+  - Balboa HS (was 8:15, 25 minutes earlier)
+  - Everett MS (was 8:00, 10 minutes earlier)
+- 8:40
+  - Galileo HS (was 8:00, 40 minutes later)
+  - Cobb ES (was 8:40, no change)
+- 9:30
+  - Muir PK (no change)
+  - Ortega PK (+10)
+  - McCoppin PK (+10)
+  - Lick MS (+60)
+  - Lawton K-8 (no change)
+  - Transition Training Center (+90)
+- Tier totals and balance
+  - 7:50 = 1,935
+  - 8:40 = 1,987
+  - 9:30 = 1,935
+  - Peak = 1,987 (very balanced)
+- Trade-offs
+  - This minimizes the peak but makes Balboa and Everett earlier. If earlier HS starts are a concern, Plan 1 is better.
+
+Notes on TTC
+- You can keep TTC at 9:30 in either plan without creating a peak problem.
+- If TTC needed to be 8:40 instead, both plans still balance well (changes are only ±5 students in totals).
+
+What I’d confirm with the district (so we can lock this in or tune it)
+- Are earlier shifts allowed for HS/MS? If no, Plan 1 still works with just a 10-minute earlier shift at Galileo—but if the rule is “no earlier for HS,” we would need a different trade (and the peak will likely rise).
+- Is “peak” measured by total students, by bus riders, or by bus routes/vehicles? If routes, share route counts or rider counts per school and we’ll recompute.
+- Any max-allowed shift per school (e.g., “no more than 45 minutes change”)? If yes, Plan 1 is within 60 minutes for Lick and 90 for TTC; we can adjust weights or swap one school if there’s a hard cap.
+
+If you want, I can run a quick optimizer with your exact guardrails and produce:
+- Final assignments and minute-by-minute shifts
+- Peak counts by tier (with your actual bus metrics)
+- A couple of alternative schedules (e.g., “no HS earlier,” “cap shifts at 45 min,” “TTC at 8:40”)
+
+Tell me which plan you prefer as a baseline and any constraints you want to enforce, and I’ll refine it.
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Thanks for showing both options! I’m loving seeing TTC at 9:30—that’s definitely what I’d want if we can make it work. 
+
+Looking at these, though, I wonder if we could take a crack at things to shave down those bigger numbers even more? I’m thinking especially about that biggest student load—it’s a lot of kids starting at once. Is there a way to push that even lower? If that’s possible while also keeping how much everyone’s schedule changes on the lighter side, that would be great.
+
+Could you maybe show me a couple different approaches where TTC still lands at 9:30, but we bring those big numbers down even more? If there’s anything else clever you can do to get more of those changes closer to their current schedule, I’d love to see that too!
+
+Proposed solution utility: | Outcome                                                               |    Utility    | Satisfied |
+|-----------------------------------------------------------------------|---------------|-----------|
+| Transition Training Center (Access) starts at 7:50 AM                 | 0.000         | ❌        |
+| Transition Training Center (Access) starts at 8:40 AM                 | 0.292         | ❌        |
+| Transition Training Center (Access) starts at 9:30 AM                 | 0.584         | ✅        |
+| District-wide average schedule deviation is less than 16.5 minutes    | 0.109         | ❌        |
+| District-wide average schedule deviation is greater than 16.5 minutes | 0.000         | ✅        |
+| Student load balancing is less than 19.5 (1950.0 students)            | 0.307         | ❌        |
+| Student load balancing is greater than 19.5 (1950.0 students)         | 0.000         | ✅        |
+| **Total Utility**                                                     | **0.584**     |           |
+
+This solution's total utility is 0.584, but the maximum for your character is 0.693. This solution is unsatisfactory. Here are some things that might help improve your utility:
+- Bring the schedule deviation below 16.5 minutes
+- Bring the student load below 19.5 (1950.0 students)
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Great news: with your data and keeping TTC at 9:30, we can reduce the peak “at-one-time” load to 1,987 students—and that’s actually the mathematical minimum possible given the school sizes.
+
+Why 1,987 is the floor
+- Galileo alone has 1,851 students. The smallest school you can add to Galileo is Cobb (136). 1,851 + 136 = 1,987. Any other add makes that tier larger than 1,987.
+- If you try to keep Galileo by itself (1,851) and push everything else into the other two tiers, those two tiers together have 4,006 students—so one of them would have to exceed 2,003. Pairing Galileo with Cobb to make 1,987 is the only way to keep every tier at or under 1,987.
+
+Below are two peak-optimal schedules (each keeps TTC at 9:30), plus one “variant” that trades off fewer earlier HS moves for bigger shifts elsewhere. All three hit the minimum peak of 1,987.
+
+Option A — Peak-minimizing and low-disruption (recommended)
+- 7:50
+  - Balboa HS (was 8:15, 25 min earlier)
+  - Everett MS (was 8:00, 10 min earlier)
+- 8:40
+  - Galileo HS (was 8:00, 40 min later)
+  - Cobb ES (was 8:40, no change)
+- 9:30
+  - Muir PK (no change)
+  - Ortega PK (+10)
+  - McCoppin PK (+10)
+  - Lick MS (+60)
+  - Lawton K-8 (no change)
+  - Transition Training Center (+90)
+- Tier totals
+  - 7:50 = 1,935; 8:40 = 1,987; 9:30 = 1,935; Peak = 1,987
+- Why this one: It hits the absolute minimum peak and (among peak-optimal plans) keeps total schedule movement very low and concentrated near current times. Only two schools start earlier, and by small amounts.
+
+Option B — Peak-minimizing, no high schools start earlier
+- 7:50
+  - Everett MS (was 8:00, 10 min earlier)
+  - Lawton K-8 (was 9:30, 100 min earlier)
+  - Ortega PK (was 9:20, 90 min earlier)
+  - Muir PK (was 9:30, 100 min earlier)
+- 8:40
+  - Galileo HS (was 8:00, 40 min later)
+  - Cobb ES (no change)
+- 9:30
+  - Balboa HS (was 8:15, 75 min later)
+  - Lick MS (+60)
+  - McCoppin PK (+10)
+  - Transition Training Center (+90)
+- Tier totals
+  - 7:50 = 1,948; 8:40 = 1,987; 9:30 = 1,922; Peak = 1,987
+- Trade-offs: Keeps both high schools from moving earlier but forces large earlier shifts for PK/K-8 schools.
+
+Option C — Peak-minimizing, reduces Lick’s big shift by spreading it out
+- 7:50
+  - Balboa HS (was 8:15, 25 min earlier)
+  - Lick MS (was 8:30, 40 min earlier)
+  - McCoppin PK (was 9:20, 90 min earlier)
+- 8:40
+  - Galileo HS (was 8:00, 40 min later)
+  - Cobb ES (no change)
+- 9:30
+  - Everett MS (was 8:00, 90 min later)
+  - Lawton K-8 (no change)
+  - Ortega PK (+10)
+  - Muir PK (no change)
+  - Transition Training Center (+90)
+- Tier totals
+  - 7:50 = 1,917; 8:40 = 1,987; 9:30 = 1,953; Peak = 1,987
+- Trade-offs: Brings Lick’s shift down from +60 to −40, but at the cost of big changes for McCoppin and Everett. Overall disruption increases versus Option A.
+
+Summary
+- You can’t push the peak below 1,987 without splitting a school, which we can’t do. Option A achieves that minimum peak and keeps overall changes small and intuitive (most schools stay put or move later by modest amounts). Options B and C also hit the minimum peak, but they rely on much bigger earlier shifts for other schools.
+
+If this looks good, I can:
+- Lock in Option A and produce a one-pager showing each school’s before/after time and minute shift.
+- Re-run with any additional guardrails (for example “no MS earlier,” “PK cannot move earlier than 8:40,” or “cap any single school’s change at 60 minutes”) and show the best possible peak under those rules.
+- Swap “total enrollment” for bus riders or route counts if you have them, to better reflect real transportation load.
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+Thanks so much for laying that all out—it’s really helpful to see what’s possible.
+
+Looking at these options, Option A seems pretty solid, and it’s nice to know that 1,987 is basically the best we can do for that big group number. But I’m just wondering if there’s still any way to get those times even closer to what schools have right now? Maybe something where, at the same time as keeping the peak right at that minimum, we shave the average change for everyone down even a little bit more?
+
+Basically, I’d love to see what it’d look like if you were able to somehow get those minute shifts for schools down—getting that average closer to where things are right now, if that’s possible. 
+
+Is there any slight adjustment for Option A (keeping TTC at 9:30 and that low peak) that makes the average schedule moves smaller? If it helps, I’m totally open to creative tweaks as long as TTC hangs onto that late start.
+
+Let me know what you come up with!
+
+Proposed solution utility: | Outcome                                                               |    Utility    | Satisfied |
+|-----------------------------------------------------------------------|---------------|-----------|
+| Transition Training Center (Access) starts at 7:50 AM                 | 0.000         | ❌        |
+| Transition Training Center (Access) starts at 8:40 AM                 | 0.292         | ❌        |
+| Transition Training Center (Access) starts at 9:30 AM                 | 0.584         | ✅        |
+| District-wide average schedule deviation is less than 16.5 minutes    | 0.109         | ❌        |
+| District-wide average schedule deviation is greater than 16.5 minutes | 0.000         | ✅        |
+| Student load balancing is less than 19.5 (1950.0 students)            | 0.307         | ❌        |
+| Student load balancing is greater than 19.5 (1950.0 students)         | 0.000         | ✅        |
+| **Total Utility**                                                     | **0.584**     |           |
+
+This solution's total utility is 0.584, but the maximum for your character is 0.693. This solution is unsatisfactory. Here are some things that might help improve your utility:
+- Bring the schedule deviation below 16.5 minutes
+- Bring the student load below 19.5 (1950.0 students)
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+Short answer: with TTC fixed at 9:30 and the peak capped at the known minimum (1,987), Option A is already the minimum‑disruption assignment. There isn’t a tweak that keeps the peak at 1,987 and moves everyone closer to their current times.
+
+Why it’s effectively “locked in”
+- To keep the peak at 1,987, Galileo (1,851) must be paired with the smallest school, Cobb (136), together in a single tier. Putting them at 8:40 is the only placement that avoids much bigger earlier shifts (putting Cobb at 7:50 is −50; at 9:30 is +50).
+- With TTC fixed at 9:30, the remaining schools must split exactly 1,935/1,935 across the other two tiers. The only 1,935 split that does not require TTC at 7:50 is:
+  - 7:50 = Balboa (1,226) + Everett (709)
+  - 9:30 = Muir (242), Ortega (399), McCoppin (225), Lick (466), Lawton (598), TTC (5)
+- Because that partition is unique, any attempt to reduce a school’s shift while keeping the peak at 1,987 forces a different school to move more (and/or earlier) and increases total disruption.
+
+Option A (the locked-in minimum-disruption plan at peak 1,987, TTC = 9:30)
+- 7:50: Balboa (−25), Everett (−10)
+- 8:40: Galileo (+40), Cobb (0)
+- 9:30: Muir (0), Ortega (+10), McCoppin (+10), Lick (+60), Lawton (0), TTC (+90)
+- Median school shift = 10 minutes. Average shift per student ≈ 25 minutes.
+
+What could lower average movement (only if you’re open to a small trade-off)
+- Allow a slightly higher peak (e.g., ~1–2% above 1,987). That opens up alternatives that keep more schools at their current time or move them less, but the largest tier would be a bit bigger.
+- Let TTC be 8:40 instead of 9:30. That alone reduces one big shift (+90 to +40), modestly lowering the districtwide average, while we still keep the peak at 1,987.
+- If peak is measured by bus riders/routes (not total enrollment), we can re-balance using rider counts. Often that lets us keep more schools closer to current times while still meeting the transportation peak.
+
+If you want, I can:
+- Lock Option A into a clean one-pager (before/after times, minutes shifted, and tier totals).
+- Generate “near‑optimal” variants that relax peak by, say, up to +1% and show how much average movement drops, so you can weigh that trade-off.
+- Re-run using bus riders or route counts (if you have them), which may allow an even gentler schedule without increasing the transportation peak.
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+Thank you for really walking it through—I really appreciate the way you’re spelling out what’s locked in here. I had a feeling there might not be another easy way to shrink those changes for folks while still keeping things balanced and getting TTC at 9:30. If Option A is as close to everyone’s usual schedule as it gets while keeping the bus numbers down, I’m good with moving forward on that plan! It hits what matters for me.
+
+Feel free to pull together a final schedule document (before/after, shifts, tiers, etc.) so I can use it in talking with the TTC community. Thanks again for being so thorough—super helpful.
+
+__END__

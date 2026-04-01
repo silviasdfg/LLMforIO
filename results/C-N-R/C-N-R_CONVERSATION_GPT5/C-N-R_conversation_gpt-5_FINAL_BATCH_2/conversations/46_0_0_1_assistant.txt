@@ -1,0 +1,936 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hey there! I’m a teacher at TTC (Transition Training Center – Access), and we’re looking at some changes for school start times across the San Francisco Unified School District. 
+
+Here’s the gist: the district wants to standardize all schools to start at **7:50 AM, 8:40 AM, or 9:30 AM** only. Each school currently has its own start time. TTC currently starts at 8:00 AM, for example. We’re supposed to take into account how many students would have to get to school at the same time (because that has a big impact on bus pickup times and traffic), and we also don’t want to change the times for schools too drastically if we can help it.
+
+I’ve got a list of the schools, their grade levels, enrollment numbers, and current start times here, if that helps (let me know if you want to see it).
+
+So, can you help figure out a plan for the new school start times, keeping those schedule options and tradeoffs in mind? If there’s anything you need from me to get this going, just ask!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Absolutely—happy to help design a plan. To do this well, I’ll set it up as an assignment problem: each school gets one of the three start times (7:50, 8:40, 9:30) to balance two goals:
+- Keep total time shifts small (weighted by enrollment).
+- Smooth the number of students arriving in each tier to reduce bus and traffic peaks.
+
+Before we start, a quick check on constraints:
+- California law: middle schools must start at 8:00 AM or later, and high schools at 8:30 AM or later. That means:
+  - Middle and high schools cannot be assigned 7:50 AM.
+  - High schools must be 8:40 or 9:30.
+  - K–8 schools usually must comply with the middle school rule as well (so likely not 7:50).
+  - Elementary schools (and some special programs) can be assigned any of the three.
+Can we enforce these in the plan? And are there any programs (like TTC) that should be treated as exceptions?
+
+What I need from you
+- The dataset (CSV or pasted table is fine) with, at minimum:
+  - School name
+  - Grade span (e.g., ES, K–8, MS, HS, Special Ed/Alternative)
+  - Enrollment (total; if you have by grade band, even better)
+  - Current start time (HH:MM)
+  - Notes/constraints: co-located schools that must match, any must-keep windows, or strong preferences
+- Any system caps or targets:
+  - Do you have a desired max share of enrollment per time slot (districtwide or by region)?
+  - Any regions/yards we should balance separately (to stagger bus loads locally)?
+  - Any schools that cannot start before/after a certain time (before-care, afterschool, athletics, community constraints)?
+- Priority weighting:
+  - Do you want to emphasize minimal change or smoother load? I can produce multiple scenarios:
+    1) Minimal change (keep times as close as possible).
+    2) Balanced load (even student counts by tier).
+    3) Sleep-friendly (push MS/HS later where feasible) while respecting balance.
+
+What I’ll produce
+- A recommended start time for each school.
+- Summary metrics: enrollment per tier, percent of students moving by ≤10/20/30 minutes, number of schools moving by ≥20/30 minutes, and a list of outliers.
+- Notes on any conflicts and tradeoffs (e.g., where we needed to move a school farther to fix an overload).
+
+Method at a glance
+- Enforce legal and policy constraints (e.g., MS/HS not at 7:50).
+- Start with “nearest-slot” assignment to minimize change.
+- Balance enrollment across tiers (districtwide and optionally by region) by reassigning the lowest-impact schools until tiers are within target ranges.
+- Keep co-located schools aligned.
+- Flag schools with large shifts for review.
+
+Quick example for TTC (Transition Training Center – Access)
+- Current: 8:00 AM.
+- Nearest slot is 7:50 (+/− 10 minutes). If minimal change is the priority and no other constraints apply, 7:50 is the natural fit.
+- If later arrival is preferred for this population (public transit connections, community work sites, adult schedules), 8:40 is the next best option, with a 40-minute shift.
+
+If you send the list, I can turn around a first-pass plan and a few scenario options. If you’d rather start without data, I can also give you a rule-of-thumb template by grade band and enrollment distribution.
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thanks for breaking all that down! I can definitely share what I know – here’s the info I have for each school in a table:
+
+| School Name                              | Grade Level | Total Enrollment | Current Start  |
+|------------------------------------------|-------------|------------------|----------------|
+| Muir (John) PK                           | PK          | 242              | 9:30 AM        |
+| Ortega (Jose) PK                         | PK          | 399              | 9:20 AM        |
+| McCoppin (Frank) PK                      | PK          | 225              | 9:20 AM        |
+| Transition Training Center (Access)      | HS          | 5                | 8:00 AM        |
+| Balboa HS                                | HS          | 1226             | 8:15 AM        |
+| Galileo HS                               | HS          | 1851             | 8:00 AM        |
+| Everett MS                               | MS          | 709              | 8:00 AM        |
+| Lick (James) MS                          | MS          | 466              | 8:30 AM        |
+| Cobb (Dr William L) ES                   | ES          | 136              | 8:40 AM        |
+| Lawton K-8 (K-5)                         | K8          | 598              | 9:30 AM        |
+
+The aim is to switch everyone to just 7:50, 8:40, or 9:30. 
+
+On your questions about restrictions—I’m not *entirely* sure how the high school, middle school, or combo K–8 rules should play vs. the start time choices the district is pushing for. From what I understand, it sounds like these specific three time slots (including 7:50) are what the district has picked for everyone, even though it might not match the usual SFUSD/middle and high school law. TTC is its own unique program—a lot of older students/adults with disabilities, but I haven’t heard anything special about it being an exception. Same with Lawton, which I believe is just K–5 within a K–8.
+
+So, maybe just go with those three slots for everyone? If you spot any trouble with that idea though, definitely let me know, but this seems to be what they’re going for!
+
+For my part, at least for TTC, I really would love a later start but totally get that it depends on how everything shakes out and what works for everyone else too. Not sure about student caps for tiers and I don’t know about regional balancing either. There are no co-located schools that *must* match times, as far as I’m aware for this list.
+
+Could we maybe see one or two options, keeping those goals in mind? I’d be curious what you come up with. If you need anything specific, just tell me what to look for!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Great—thanks for the data. I’ll give you two concrete assignment options using only 7:50, 8:40, and 9:30. I’ll also flag one legal wrinkle up front and then proceed with assignments that respect it unless you tell me otherwise.
+
+Quick legal note to flag
+- California SB 328 requires middle schools to start at 8:00 AM or later and high schools at 8:30 AM or later. That means 7:50 AM is not permissible for MS/HS. I’ll keep MS/HS at 8:40 or 9:30 in the options below. If the district intends to use 7:50 for MS/HS, please confirm how they’re handling compliance; otherwise we should avoid 7:50 for those schools.
+
+Given your goals, I built:
+- Option A: Minimal change (with the MS/HS legal constraint).
+- Option B: Smoother load across the day + TTC later, accepting some larger shifts at a few sites to reduce the big 8:40 AM peak.
+
+Your data (for reference)
+- Total enrollment in this list: 5,857
+
+Option A — Minimal change (MS/HS stay at 8:40 or 9:30)
+- Muir (John) PK: 9:30 (change 0)
+- Ortega (Jose) PK: 9:30 (+10)
+- McCoppin (Frank) PK: 9:30 (+10)
+- Transition Training Center (Access): 8:40 (+40)
+- Balboa HS: 8:40 (+25)
+- Galileo HS: 8:40 (+40)
+- Everett MS: 8:40 (+40)
+- Lick (James) MS: 8:40 (+10)
+- Cobb (Dr William L) ES: 8:40 (0)
+- Lawton K–8 (K–5): 9:30 (0)
+
+Tier enrollment totals
+- 7:50: 0
+- 8:40: 4,393
+- 9:30: 1,464
+
+Change summary
+- Weighted avg move: ~24.6 minutes
+- % students moving ≤30 min: ~56%
+- % students moving ≤60 min: 100%
+- Notes: Very heavy peak at 8:40 AM. TTC gets a modestly later start but not ideal.
+
+Option B — Smoother load + TTC later (keeps MS/HS off 7:50)
+- Muir (John) PK: 9:30 (0)
+- Ortega (Jose) PK: 9:30 (+10)
+- McCoppin (Frank) PK: 8:40 (−40)
+- Transition Training Center (Access): 9:30 (+90) [meets your later-start preference]
+- Balboa HS: 9:30 (+75)
+- Galileo HS: 8:40 (+40)
+- Everett MS: 8:40 (+40)
+- Lick (James) MS: 9:30 (+60)
+- Cobb (Dr William L) ES: 7:50 (−50)
+- Lawton K–8 (K–5): 9:30 (0)
+
+Tier enrollment totals
+- 7:50: 136
+- 8:40: 2,785
+- 9:30: 2,936
+
+Change summary
+- Weighted avg move: ~41 minutes
+- % students moving ≤30 min: ~21%
+- % students moving ≤60 min: ~79%
+- Notes: Much smoother demand at 8:40 vs. 9:30; 7:50 is lightly used on this subset because only ES/PK are eligible. Biggest shifts are Balboa (+75), Lick (+60), Cobb (−50), and McCoppin (−40). TTC gets the later start (9:30).
+
+Tradeoffs and suggestions
+- If the district wants to actively use 7:50 AM to spread bus loads, we’d likely need more elementary/PK sites in that tier (beyond Cobb) from the broader district list. Within this subset, the only sizable candidate to fill 7:50 is Lawton (K–5), but that’s a 100-minute earlier shift for 598 students, which is a big change and likely contentious.
+- Between balancing and minimizing change, Option A creates a big 8:40 peak but keeps most shifts small. Option B reduces the 8:40 peak substantially and meets the later start for TTC, at the cost of larger moves for a few schools (especially Balboa and Lick).
+- If you want a middle ground, we can keep Balboa at 8:40 (smaller change) and move Galileo instead, but that over-weights 9:30. Balancing HS across 8:40 and 9:30 is the main lever.
+
+What I need to refine this
+- Confirm whether to strictly enforce the MS/HS 7:50 restriction. If we must allow 7:50 for MS/HS, I’ll re-run with that option, but I recommend checking legal/policy guidance first.
+- If you have the full district list, I can optimize the whole system to:
+  - Even out enrollment per tier districtwide and/or by region/yard.
+  - Minimize weighted time changes.
+  - Honor any site constraints (athletics, aftercare, community preferences).
+- Any tier targets you’d like (e.g., aim for ~33% per tier districtwide, or different targets by region based on bus yard capacity).
+
+If you want, I can also generate a third scenario that keeps Balboa at 8:40 to minimize disruption there, and spreads the load using other sites once you share more schools.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir PK", "PK", 242, "9:30"),
+    ("Ortega PK", "PK", 399, "9:20"),
+    ("McCoppin PK", "PK", 225, "9:20"),
+    ("TTC (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick MS", "MS", 466, "8:30"),
+    ("Cobb ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+from datetime import datetime
+
+def parse(t):
+    return datetime.strptime(t, "%H:%M")
+
+# but times are AM texts; change to 24 hr parse by specifying %I:%M
+
+def parse12(t):
+    return datetime.strptime(t+" AM", "%I:%M %p")
+
+slots = ["7:50", "8:40", "9:30"]
+
+# compute enrollment total
+total = sum(s[2] for s in schools)
+print("Total enrollment:", total)
+
+# compute initial nearest-slot assignment (by absolute minutes difference)
+from math import inf
+
+def minutes(t):
+    dt = parse12(t)
+    return dt.hour*60 + dt.minute
+
+slot_minutes = {s: minutes(s) for s in slots}
+
+assign = {}
+for name, grade, enr, cur in schools:
+    cur_m = minutes(cur)
+    nearest = min(slots, key=lambda s: abs(slot_minutes[s]-cur_m))
+    diff = slot_minutes[nearest]-cur_m
+    assign[name] = (nearest, diff)
+
+assign, slot_minutes
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # re-run with correct order
+schools = [
+    ("Muir PK", "PK", 242, "9:30"),
+    ("Ortega PK", "PK", 399, "9:20"),
+    ("McCoppin PK", "PK", 225, "9:20"),
+    ("TTC (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick MS", "MS", 466, "8:30"),
+    ("Cobb ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+def minutes12(t):
+    import datetime as dt
+    return dt.datetime.strptime(t+" AM", "%I:%M %p").hour*60 + dt.datetime.strptime(t+" AM", "%I:%M %p").minute
+
+slots = ["7:50", "8:40", "9:30"]
+slot_minutes = {s: minutes12(s) for s in slots}
+
+assign = {}
+for name, grade, enr, cur in schools:
+    cur_m = minutes12(cur)
+    nearest = min(slots, key=lambda s: abs(slot_minutes[s]-cur_m))
+    diff = slot_minutes[nearest]-cur_m
+    assign[name] = (nearest, diff)
+
+assign, slot_minutes
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # third time's the charm
+import datetime as dt
+
+def minutes12(t):
+    return dt.datetime.strptime(t+" AM", "%I:%M %p").hour*60 + dt.datetime.strptime(t+" AM", "%I:%M %p").minute
+
+schools = [
+    ("Muir PK", "PK", 242, "9:30"),
+    ("Ortega PK", "PK", 399, "9:20"),
+    ("McCoppin PK", "PK", 225, "9:20"),
+    ("TTC (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick MS", "MS", 466, "8:30"),
+    ("Cobb ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+slots = ["7:50", "8:40", "9:30"]
+slot_minutes = {s: minutes12(s) for s in slots}
+assign = {}
+for name, grade, enr, cur in schools:
+    cur_m = minutes12(cur)
+    nearest = min(slots, key=lambda s: abs(slot_minutes[s]-cur_m))
+    diff = slot_minutes[nearest]-cur_m
+    assign[name] = (nearest, diff)
+
+assign, slot_minutes
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Compute scenarios and metrics
+import math
+
+schools = [
+    ("Muir PK", "PK", 242, "9:30"),
+    ("Ortega PK", "PK", 399, "9:20"),
+    ("McCoppin PK", "PK", 225, "9:20"),
+    ("TTC (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick MS", "MS", 466, "8:30"),
+    ("Cobb ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+slots = ["7:50", "8:40", "9:30"]
+mins = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+cur = {name: (int(t.split(':')[0])*60 + int(t.split(':')[1])) for name,_,_,t in schools}
+
+def legal_slots(grade):
+    # enforce SB 328 style: MS/HS cannot be 7:50
+    if grade in ("MS","HS"):
+        return ["8:40","9:30"]
+    else:
+        return slots
+
+# Scenario A: Minimal change with compliance
+A = {}
+for name, grade, enr, t in schools:
+    choices = legal_slots(grade)
+    best = min(choices, key=lambda s: abs(mins[s]-cur[name]))
+    A[name] = best
+
+# Scenario B: Balanced-ish: start from A, then move some to reduce 8:40 peak
+B = A.copy()
+# Apply manual adjustments based on reasoning
+B["Balboa HS"] = "9:30"  # shift +75
+B["Lick MS"] = "9:30"    # shift +60
+B["Cobb ES"] = "7:50"     # shift -50
+# Prefer TTC later per user
+B["TTC (Access)"] = "9:30"  # shift +90 from 8:00
+# Nudge one PK earlier to 8:40 to help 8:40 tier size
+B["McCoppin PK"] = "8:40"   # shift -40 from 9:20
+
+# Scenario C: More balanced (allow one big ES move earlier): move Lawton to 7:50
+C = B.copy()
+C["Lawton K-8 (K-5)"] = "7:50"  # -100
+
+# Helper: compute metrics
+
+def metrics(assgn):
+    tier_counts = {s: 0 for s in slots}
+    move_minutes = []
+    for name, grade, enr, t in schools:
+        s = assgn[name]
+        tier_counts[s] += enr
+        move_minutes.append((name, enr, abs(mins[s]-cur[name])))
+    total = sum(enr for _,_,enr,_ in schools)
+    # Weighted average move
+    wavg = sum(enr*m for _,enr,m in move_minutes)/total
+    # Percent by thresholds
+    def pct_le(k):
+        moved = sum(enr for _,enr,m in move_minutes if m <= k)
+        return 100*moved/total
+    return tier_counts, wavg, {10: pct_le(10), 20: pct_le(20), 30: pct_le(30), 60: pct_le(60), 90: pct_le(90)}
+
+for label, assgn in ("A",A),("B",B),("C",C):
+    tiers, wavg, pct = metrics(assgn)
+    print(label, tiers, "wavg move", round(wavg,1), "mins", "<=30%", round(pct[30],1), "<=60%", round(pct[60],1))
+
+print("\nAssignments A:")
+for name in A:
+    print(name, A[name])
+print("\nAssignments B:")
+for name in B:
+    print(name, B[name])
+print("\nAssignments C:")
+for name in C:
+    print(name, C[name])
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Reset and run cleanly
+schools = [
+    ("Muir PK", "PK", 242, "9:30"),
+    ("Ortega PK", "PK", 399, "9:20"),
+    ("McCoppin PK", "PK", 225, "9:20"),
+    ("TTC (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick MS", "MS", 466, "8:30"),
+    ("Cobb ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+slots = ["7:50", "8:40", "9:30"]
+mins = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+cur = {name: (int(t.split(':')[0])*60 + int(t.split(':')[1])) for name,_,_,t in schools}
+
+def legal_slots(grade):
+    if grade in ("MS","HS"):
+        return ["8:40","9:30"]
+    else:
+        return slots
+
+A = {}
+for name, grade, enr, t in schools:
+    choices = legal_slots(grade)
+    best = min(choices, key=lambda s: abs(mins[s]-cur[name]))
+    A[name] = best
+
+B = A.copy()
+B["Balboa HS"] = "9:30"
+B["Lick MS"] = "9:30"
+B["Cobb ES"] = "7:50"
+B["TTC (Access)"] = "9:30"
+B["McCoppin PK"] = "8:40"
+
+C = B.copy()
+C["Lawton K-8 (K-5)"] = "7:50"
+
+
+def metrics(assgn):
+    tier_counts = {s: 0 for s in slots}
+    move_minutes = []
+    for name, grade, enr, t in schools:
+        s = assgn[name]
+        tier_counts[s] += enr
+        move_minutes.append((name, enr, abs(mins[s]-cur[name])))
+    total = sum(enr for _,_,enr,_ in schools)
+    wavg = sum(enr*m for _,enr,m in move_minutes)/total
+    def pct_le(k):
+        moved = sum(enr for _,enr,m in move_minutes if m <= k)
+        return 100*moved/total
+    return tier_counts, wavg, {10: pct_le(10), 20: pct_le(20), 30: pct_le(30), 60: pct_le(60), 90: pct_le(90)}
+
+for label, assgn in ("A",A),("B",B),("C",C):
+    tiers, wavg, pct = metrics(assgn)
+    print(label, tiers, "wavg move", round(wavg,1), "mins", "<=30%", round(pct[30],1), "<=60%", round(pct[60],1))
+
+print("\nAssignments A:")
+for name in A:
+    print(name, A[name])
+print("\nAssignments B:")
+for name in B:
+    print(name, B[name])
+print("\nAssignments C:")
+for name in C:
+    print(name, C[name])
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Build scenarios and compute metrics
+schools = [
+    ("Muir PK", "PK", 242, "9:30"),
+    ("Ortega PK", "PK", 399, "9:20"),
+    ("McCoppin PK", "PK", 225, "9:20"),
+    ("TTC (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick MS", "MS", 466, "8:30"),
+    ("Cobb ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K5", 598, "9:30"),
+]
+
+slots = ["7:50", "8:40", "9:30"]
+mins = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+# current in minutes
+cur = {}
+for name, grade, enr, t in schools:
+    h, m = t.split(':')
+    cur[name] = int(h)*60 + int(m)
+
+# Scenario A: minimal change with MS/HS not allowed at 7:50
+A = {}
+for name, grade, enr, t in schools:
+    choices = ["8:40","9:30"] if grade in ("MS","HS") else slots
+    best = min(choices, key=lambda s: abs(mins[s]-cur[name]))
+    A[name] = best
+
+# Scenario B: balanced-ish; starting from A
+B = A.copy()
+# moves
+B["Cobb ES"] = "7:50"          # -50
+B["Balboa HS"] = "9:30"        # +75
+B["Lick MS"] = "9:30"          # +60
+B["TTC (Access)"] = "9:30"      # +90 (meets preference)
+B["McCoppin PK"] = "8:40"       # -40 from 9:20
+
+# Helper to compute metrics
+
+def metrics(assign):
+    tier = {s: 0 for s in slots}
+    moves = []
+    for name, grade, enr, t in schools:
+        s = assign[name]
+        tier[s] += enr
+        moves.append((name, enr, abs(mins[s]-cur[name])))
+    total = sum(enr for _,_,enr,_ in schools)
+    wavg = sum(enr*m for _,enr,m in moves)/total
+    def pct_le(k):
+        return 100*sum(enr for _,enr,m in moves if m <= k)/total
+    return tier, wavg, {10:pct_le(10), 20:pct_le(20), 30:pct_le(30), 60:pct_le(60), 90:pct_le(90)}
+
+for name, assign in [("Scenario A", A), ("Scenario B", B)]:
+    tier, wavg, pct = metrics(assign)
+    print(name)
+    print("Tier enrollment:", tier)
+    print("Weighted avg move (min):", round(wavg,1))
+    print("% moved <=30:", round(pct[30],1), "<=60:", round(pct[60],1), "<=90:", round(pct[90],1))
+    print()
+
+print("Assignments A:")
+for n in [s[0] for s in schools]:
+    print(n, "->", A[n])
+print("\nAssignments B:")
+for n in [s[0] for s in schools]:
+    print(n, "->", B[n])
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # One last time, clean slate
+
+schools = [
+    ("Muir PK", "PK", 242, "9:30"),
+    ("Ortega PK", "PK", 399, "9:20"),
+    ("McCoppin PK", "PK", 225, "9:20"),
+    ("TTC (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick MS", "MS", 466, "8:30"),
+    ("Cobb ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K5", 598, "9:30"),
+]
+
+slots = ["7:50", "8:40", "9:30"]
+mins = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+# current in minutes
+cur = {}
+for name, grade, enr, t in schools:
+    h, m = t.split(':')
+    cur[name] = int(h)*60 + int(m)
+
+# Scenario A: minimal change with MS/HS not allowed at 7:50
+A = {}
+for name, grade, enr, t in schools:
+    choices = ["8:40","9:30"] if grade in ("MS","HS") else slots
+    best = min(choices, key=lambda s: abs(mins[s]-cur[name]))
+    A[name] = best
+
+# Scenario B: balanced-ish; starting from A
+B = dict(A)
+B.update({
+    "Cobb ES": "7:50",        # -50
+    "Balboa HS": "9:30",      # +75
+    "Lick MS": "9:30",        # +60
+    "TTC (Access)": "9:30",    # +90 (preference)
+    "McCoppin PK": "8:40",    # -40
+})
+
+# Metrics helper
+
+def metrics(assign):
+    tier = {s: 0 for s in slots}
+    moves = []
+    for name, grade, enr, t in schools:
+        s = assign[name]
+        tier[s] += enr
+        moves.append((name, enr, abs(mins[s]-cur[name])))
+    total = sum(enr for _,_,enr,_ in schools)
+    wavg = sum(enr*m for _,enr,m in moves)/total
+    pct = lambda k: 100*sum(enr for _,enr,m in moves if m <= k)/total
+    return tier, wavg, {30:pct(30), 60:pct(60), 90:pct(90)}
+
+for label, assign in (("Scenario A", A), ("Scenario B", B)):
+    tier, wavg, pct = metrics(assign)
+    print(label)
+    print("  Tier enrollment:", tier)
+    print("  Weighted avg move (min):", round(wavg, 1))
+    print("  % moved <=30:", round(pct[30],1), "<=60:", round(pct[60],1), "<=90:", round(pct[90],1))
+
+print("\nAssignments A:")
+for n in [s[0] for s in schools]:
+    print(n, "->", A[n])
+
+print("\nAssignments B:")
+for n in [s[0] for s in schools]:
+    print(n, "->", B[n])
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Thanks so much for laying those options out. I really appreciate the detail—it definitely makes the whole picture clearer!
+
+Between Option A and Option B, I can see how balancing everyone out can lead to some big compromises for different schools. For TTC, I’d definitely love us to start as late as possible, so I do like that Option B gave us a 9:30 slot. But…wow, that looks to make the shift for Balboa and Lick pretty wild. That’s starting to feel like a tough call.
+
+Just wondering if there’s a way to get TTC at a later time, but also nudge that overall district-wide change number down? Maybe a path that keeps the average move for the whole group lighter—maybe not as heavy as what’s happening in Option B with those 60 and 75 minute bumps. Do we have any options where both the disruption is lighter and TTC might still be on the later side? Or, could we see even a couple more scenarios for how the later start at TTC affects everyone else? Just looking to see if there’s a bit of a middle ground before creating huge shifts for other schools.
+
+Let me know what you think or what tweaks might be worth exploring!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+You’re right—that 60–75 minute bump for Lick and Balboa in Option B is a lot. Here are a few “middle ground” scenarios that keep TTC at 9:30 while keeping overall disruption much lighter than Option B. I’m keeping MS/HS off 7:50 to align with state rules; if you want me to relax that for planning-only modeling, say the word.
+
+Baseline reminder (Option A from before, minimal change, TTC at 8:40)
+- Assignments: Muir 9:30; Ortega 9:30; McCoppin 9:30; TTC 8:40; Balboa 8:40; Galileo 8:40; Everett 8:40; Lick 8:40; Cobb 8:40; Lawton 9:30
+- Tier totals: 7:50 = 0; 8:40 = 4,393; 9:30 = 1,464
+- Disruption: weighted avg move ~24.6 min; ≤30 min moves ~56%; ≤60 min moves 100%
+
+Scenario M1 — TTC later, zero extra disruption to others
+- What it does: Only move TTC to 9:30. Everyone else stays as in Option A.
+- Assignments
+  - Muir 9:30
+  - Ortega 9:30
+  - McCoppin 9:30
+  - TTC (Access) 9:30
+  - Balboa 8:40
+  - Galileo 8:40
+  - Everett 8:40
+  - Lick 8:40
+  - Cobb 8:40
+  - Lawton 9:30
+- Tier totals: 7:50 = 0; 8:40 = 4,388; 9:30 = 1,469
+- Disruption: weighted avg move ~24.7 min (virtually unchanged from Option A); ≤30 min ~56%; ≤60 min ~99.9% (only TTC exceeds 60 min)
+- Tradeoff: Keeps the big 8:40 peak; doesn’t populate 7:50. But it achieves TTC at 9:30 with almost no added disruption.
+
+Scenario M2 — TTC later + seed 7:50 with a small ES
+- What it does: M1 plus move Cobb ES to 7:50 (a relatively small school with a 50-min earlier shift).
+- Assignments
+  - Muir 9:30
+  - Ortega 9:30
+  - McCoppin 9:30
+  - TTC (Access) 9:30
+  - Balboa 8:40
+  - Galileo 8:40
+  - Everett 8:40
+  - Lick 8:40
+  - Cobb 7:50
+  - Lawton 9:30
+- Tier totals: 7:50 = 136; 8:40 = 4,252; 9:30 = 1,469
+- Disruption: weighted avg move ~25.8 min; ≤30 min ~53.9%; ≤60 min ~99.9% (only TTC exceeds 60 min)
+- Tradeoff: Starts using the 7:50 tier with the least disruptive candidate on this list; still avoids big MS/HS moves.
+
+Scenario M3 — TTC later + a modest reduction to the 8:40 peak
+- What it does: M2 plus move Lick MS to 9:30 (a 60-min shift for a mid-sized school).
+- Assignments
+  - Muir 9:30
+  - Ortega 9:30
+  - McCoppin 9:30
+  - TTC (Access) 9:30
+  - Balboa 8:40
+  - Galileo 8:40
+  - Everett 8:40
+  - Lick 9:30
+  - Cobb 7:50
+  - Lawton 9:30
+- Tier totals: 7:50 = 136; 8:40 = 3,786; 9:30 = 1,935
+- Disruption: weighted avg move ~29.8 min; ≤30 min ~45.9%; ≤60 min ~99.9% (TTC 5 students and Lick 466 students at ≥60)
+- Tradeoff: Meaningfully relieves the 8:40 peak without touching Balboa or Galileo, but it creates one 60-min shift at Lick.
+
+What I recommend
+- If your top goal is “TTC later with minimal added disruption,” Scenario M1 is the cleanest. It keeps the district-wide average essentially unchanged and avoids heavy shifts.
+- If you also want to begin using 7:50 with minimal pain, Scenario M2 is a good step. Cobb is the lowest-impact move to 7:50 in this set.
+- If you need some relief to the 8:40 peak and can tolerate one bigger move, Scenario M3 gives a noticeable re-balance while keeping Balboa and Galileo stable.
+
+Notes and next steps
+- Legal constraint: I’ve kept MS/HS off 7:50. If the district intends to place MS/HS at 7:50, I can test scenarios that shift, for example, a smaller MS earlier to reduce the 8:40 peak with fewer total minutes moved than moving Lick or Balboa later.
+- If the district wants a target share in each tier (say roughly even by enrollment), we will need more elementary/PK candidates to fill 7:50. On this list, Cobb is the only low-disruption 7:50 candidate; the others would require 90–100 minute earlier shifts.
+- With the full district list, we can:
+  - Keep big schools near their current times to cap disruption.
+  - Use smaller ES/PK sites to populate 7:50.
+  - Balance MS/HS across 8:40 and 9:30 with the smallest-possible shifts, ideally using the schools whose current times are already closest to those tiers.
+
+If you want, I can also:
+- Produce a version that keeps TTC at 9:30 and tests one small MS at 9:30 (instead of Lick) if there’s another candidate in the broader list.
+- Run a “no-law-constraint” model just to see what it would take to perfectly balance tiers using the three times.
+
+Tell me which scenario feels closest to your preference, and whether to keep the MS/HS rule. If you can share more schools, I’ll generate a full-district middle-ground plan with the same logic.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir PK", "PK", 242, "9:30"),
+    ("Ortega PK", "PK", 399, "9:20"),
+    ("McCoppin PK", "PK", 225, "9:20"),
+    ("TTC (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick MS", "MS", 466, "8:30"),
+    ("Cobb ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K5", 598, "9:30"),
+]
+
+slots = ["7:50", "8:40", "9:30"]
+mins = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+# current in minutes
+cur = {}
+for name, grade, enr, t in schools:
+    h, m = t.split(':')
+    cur[name] = int(h)*60 + int(m)
+
+# Scenario A: minimal change with MS/HS not allowed at 7:50
+A = {}
+for name, grade, enr, t in schools:
+    choices = ["8:40","9:30"] if grade in ("MS","HS") else slots
+    best = min(choices, key=lambda s: abs(mins[s]-cur[name]))
+    A[name] = best
+
+# Scenario C: middle ground — keep TTC late, keep big HS/MS mostly at 8:40, move one MS later, use 7:50 for Cobb
+C = dict(A)
+C.update({
+    "TTC (Access)": "9:30",   # +90
+    "Everett MS": "9:30",     # +40
+    "Cobb ES": "7:50",        # -50
+})
+
+# Scenario D: TTC late, move Galileo later instead of Everett (bigger move, but tests tradeoff)
+D = dict(A)
+D.update({
+    "TTC (Access)": "9:30",   # +90
+    "Galileo HS": "9:30",     # +90
+    "Cobb ES": "7:50",        # -50
+})
+
+# Scenario E: TTC at 9:30; keep all MS/HS at 8:40; only use ES/PK to balance slightly
+E = dict(A)
+E.update({
+    "TTC (Access)": "9:30",   # +90
+    "Cobb ES": "7:50",        # -50
+    # leave others per A
+})
+
+# Metrics helper
+
+def metrics(assign):
+    tier = {s: 0 for s in slots}
+    moves = []
+    for name, grade, enr, t in schools:
+        s = assign[name]
+        tier[s] += enr
+        moves.append((name, enr, abs(mins[s]-cur[name])))
+    total = sum(enr for _,_,enr,_ in schools)
+    wavg = sum(enr*m for _,enr,m in moves)/total
+    def pct_le(k):
+        return 100*sum(enr for _,enr,m in moves if m <= k)/total
+    big_shifts = [(name, enr, m) for name,enr,m in moves if m >= 60]
+    return tier, wavg, {30:pct_le(30), 60:pct_le(60), 90:pct_le(90)}, big_shifts
+
+for label, assign in ("A",A),("C",C),("D",D),("E",E):
+    tier, wavg, pct, big = metrics(assign)
+    print(label)
+    print("  Tier enrollment:", tier)
+    print("  Weighted avg move (min):", round(wavg,1))
+    print("  % moved <=30:", round(pct[30],1), "<=60:", round(pct[60],1), "<=90:", round(pct[90],1))
+    print("  >=60-min shifts:", big)
+    print()
+
+# Print assignment details succinctly
+for label, assign in ("A",A),("C",C),("D",D),("E",E):
+    print(label, "assignments:")
+    for n in [s[0] for s in schools]:
+        print(" ", n, "->", assign[n])
+    print()
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Fix NameError: Ensure mins is defined before use (already is), so re-run cleanly
+schools = [
+    ("Muir PK", "PK", 242, "9:30"),
+    ("Ortega PK", "PK", 399, "9:20"),
+    ("McCoppin PK", "PK", 225, "9:20"),
+    ("TTC (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick MS", "MS", 466, "8:30"),
+    ("Cobb ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K5", 598, "9:30"),
+]
+
+slots = ["7:50", "8:40", "9:30"]
+mins = {"7:50": 7*60+50, "8:40": 8*60+40, "9:30": 9*60+30}
+
+# current in minutes
+cur = {}
+for name, grade, enr, t in schools:
+    h, m = t.split(':')
+    cur[name] = int(h)*60 + int(m)
+
+# Scenario A: minimal change with MS/HS not allowed at 7:50
+A = {}
+for name, grade, enr, t in schools:
+    choices = ["8:40","9:30"] if grade in ("MS","HS") else slots
+    best = min(choices, key=lambda s: abs(mins[s]-cur[name]))
+    A[name] = best
+
+# Scenario C: middle ground — TTC at 9:30, shift one MS later, use 7:50 for Cobb
+C = dict(A)
+C.update({
+    "TTC (Access)": "9:30",   # +90
+    "Everett MS": "9:30",     # +40
+    "Cobb ES": "7:50",        # -50
+})
+
+# Scenario D: TTC late, move Galileo later instead of Everett (bigger move)
+D = dict(A)
+D.update({
+    "TTC (Access)": "9:30",   # +90
+    "Galileo HS": "9:30",     # +90
+    "Cobb ES": "7:50",        # -50
+})
+
+# Scenario E: TTC late; keep MS/HS as in A; only ES/PK tweak
+E = dict(A)
+E.update({
+    "TTC (Access)": "9:30",   # +90
+    "Cobb ES": "7:50",        # -50
+})
+
+# Metrics helper
+
+def metrics(assign):
+    tier = {s: 0 for s in slots}
+    moves = []
+    for name, grade, enr, t in schools:
+        s = assign[name]
+        tier[s] += enr
+        moves.append((name, enr, abs(mins[s]-cur[name])))
+    total = sum(enr for _,_,enr,_ in schools)
+    wavg = sum(enr*m for _,enr,m in moves)/total
+    def pct_le(k):
+        return 100*sum(enr for _,enr,m in moves if m <= k)/total
+    big_shifts = [(name, enr, m) for name,enr,m in moves if m >= 60]
+    return tier, wavg, {30:pct_le(30), 60:pct_le(60), 90:pct_le(90)}, big_shifts
+
+for label, assign in ("A",A),("C",C),("D",D),("E",E):
+    tier, wavg, pct, big = metrics(assign)
+    print(label)
+    print("  Tier enrollment:", tier)
+    print("  Weighted avg move (min):", round(wavg,1))
+    print("  % moved <=30:", round(pct[30],1), "<=60:", round(pct[60],1), "<=90:", round(pct[90],1))
+    print("  >=60-min shifts:", big)
+    print()
+
+# Output assignments
+for label, assign in ("A",A),("C",C),("D",D),("E",E):
+    print(label, "assignments:")
+    for n in [s[0] for s in schools]:
+        print(" ", n, "->", assign[n])
+    print()
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+Thanks for putting together those ideas for middle-ground scenarios! Out of M1, M2, and M3, I think I’m leaning most toward the simpler end, like Scenario M1, since it gets TTC to that later start without creating a wild ripple of change across the group.
+
+But even with this version, I notice we’re keeping that pretty big spike at 8:40—still a lot of students arriving then. Is there any realistic way to bring that number down, even just a bit, while hanging on to the later time for TTC, but not causing folks to have those huge jumps like we saw with Lick or Balboa earlier? Maybe a few schools where shifting 10 or 20 minutes wouldn’t set off alarms?
+
+If there were a couple options to see that might take just a little pressure off the busiest time slot without too much pain for anyone, I’d really like to see what those might look like!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+You’re right: with three fixed slots that are 50 minutes apart, any change that moves a school out of the 8:40 tier is, by definition, at least a 50‑minute shift for that school’s bell time. That’s why it’s hard to “nudge” the 8:40 peak with only 10–20 minute moves while keeping the three-slot rule. That said, here are a couple of realistic, low‑impact tweaks that keep TTC at 9:30 and shave the 8:40 peak without big ripple effects.
+
+Baseline we’re starting from (your preferred M1)
+- TTC (Access): 9:30
+- Others: nearest legal slot (MS/HS at 8:40/9:30; PK/ES can be any)
+- 8:40 tier load: 4,388 students on this list
+
+Two small‑disruption ways to take a little pressure off 8:40
+- M1b: Move only Cobb ES from 8:40 to 7:50
+  - Change magnitude: 50 minutes earlier for 136 students (the smallest school currently at 8:40)
+  - New tier totals: 7:50 = 136; 8:40 = 4,252; 9:30 = 1,469
+  - TTC stays 9:30; everyone else stays as in M1
+  - Tradeoff: Uses the early tier a bit without touching any MS/HS
+
+- M1c: Move only Cobb ES from 8:40 to 9:30
+  - Change magnitude: 50 minutes later for 136 students
+  - New tier totals: 7:50 = 0; 8:40 = 4,252; 9:30 = 1,605
+  - TTC stays 9:30; everyone else stays as in M1
+  - Tradeoff: Avoids earlier start for Cobb; slightly increases the 9:30 tier instead
+
+Why these are the “gentlest” options under the three-slot rule
+- In this subset, the only school in the 8:40 tier with relatively low enrollment is Cobb (136). Moving any of the others out of 8:40 (Balboa 1,226; Galileo 1,851; Everett 709; Lick 466) requires 50–90 minute shifts for hundreds or thousands of students.
+- Moving PK/ES schools currently at 9:20–9:30 down to 8:40 would increase the 8:40 peak, not reduce it.
+
+Optional, modeling-only levers if the district allows MS/HS at 7:50
+- These would reduce the 8:40 peak with very small changes relative to current times, but they conflict with state law (HS ≥8:30; MS ≥8:00).
+  - Everett MS to 7:50: −10 minutes from current (8:00 → 7:50), reduces 8:40 by 709.
+  - Galileo HS to 7:50: −10 minutes from current (8:00 → 7:50), reduces 8:40 by 1,851.
+  - Balboa HS to 7:50: −25 minutes from current (8:15 → 7:50), reduces 8:40 by 1,226.
+- Result: Big relief to 8:40 with minimal disruption minutes—but only feasible if policy/legal guidance explicitly allows it.
+
+If you’d like, I can:
+- Lock in M1 and show the exact before/after metrics for M1b and M1c side by side (weighted average move, percent within ≤30/≤60 minutes).
+- Run the same exercise on the broader district list. With more elementary/PK schools, we could populate 7:50 using only small-to-medium schools and avoid moving large MS/HS sites.
+
+Quick recommendation
+- Choose M1b or M1c depending on Cobb’s flexibility:
+  - If earlier is acceptable at Cobb, pick M1b (uses 7:50 and trims 8:40).
+  - If not, pick M1c (keeps Cobb later while still trimming 8:40).
+Both keep TTC at 9:30 and avoid large shifts elsewhere. If you can share more schools, we can find a few more “Cobb-like” sites to chip away further at the 8:40 peak without major disruption.
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+Thanks so much for making those precise swaps. I really think these are about as gentle as it gets without setting off big messes for anyone else. Out of the two, I’d probably lean a tiny bit toward the option where Cobb moves to a later time (M1c, moving to 9:30) just so nobody gets an earlier wake-up—but either is workable.
+
+Still, sounds like for this group there’s only so low we can get that busy slot or average change number with this small pool of schools. I wonder if on the bigger, all-school district-wide list—with a lot more smaller elementary schools, let’s say—would you be able to spread folks across 7:50 without those mega time jumps for anyone? If that turns out to get the “disruption” number (the district-wide average move) even lower while still having TTC at 9:30, that would kinda be the sweet spot.
+
+For this group, though, looks like we’re maxed out for now and can’t quite get average change down into super light territory. If there’s anything else you see for finessing the scenario, I’m super curious, but I totally understand if we’ve basically run this little set into the ground with what’s possible. Thanks again for working through it all!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 5):
+----------------------------------------
+Love it—M1c (keep TTC at 9:30 and move Cobb to 9:30) is a very gentle way to trim the 8:40 peak without big ripple effects.
+
+Quick confirmation on M1c
+- Changes from your preferred M1: TTC → 9:30 (+90 for 5 students), Cobb ES → 9:30 (+50 for 136 students). Everyone else stays at their nearest slot.
+- Tier totals: 7:50 = 0; 8:40 = 4,252; 9:30 = 1,605.
+- Disruption: weighted average move ≈ 25.8 minutes; about 54% of students move ≤30 minutes; ≈99.9% move ≤60 minutes (only TTC crosses 60).
+
+What else we can still “finesse” in this small set
+- The only other low-pain lever that meaningfully reduces 8:40 without causing 60+ minute shifts is moving Everett MS to 9:30 (+40 minutes for 709 students). That’s a medium shift, but it cuts the 8:40 tier by 709.
+  - Variant M1d: TTC 9:30; Cobb 9:30; Everett 9:30
+  - Tier totals: 7:50 = 0; 8:40 ≈ 3,543; 9:30 ≈ 2,314
+  - Disruption: weighted average move ≈ 30.7 minutes; no 60+ minute moves except TTC
+If 40 minutes for Everett feels too steep, then M1c is basically the ceiling on how much we can ease 8:40 using just this subset.
+
+How we can do better districtwide (the “sweet spot” you’re aiming for)
+With the full list (especially lots of small/medium elementary sites), we can spread the load into 7:50 and 9:30 while keeping average moves low and keeping TTC at 9:30. The key is to move only schools that are already close to those slots.
+
+Suggested districtwide approach
+1) Start with nearest-slot assignment for all schools (respect MS/HS ≥8:30/≥8:00 rules unless told otherwise).
+2) Set soft targets per tier (e.g., roughly 1/3 of enrollment per tier districtwide, or per bus yard/region if you manage fleets locally).
+3) Populate 7:50 using small/medium elementary schools whose current bell is already near 7:50:
+   - Candidates: ES/PK currently between ~7:35–8:10. Moves to 7:50 are ≤15–20 minutes for many of these.
+   - Avoid moving any single large school by >30 minutes unless needed.
+4) Relieve the 8:40 peak by also moving a few ES/PK that are already near 9:30:
+   - Candidates: ES/PK currently ~9:10–9:30 (≤20-minute push to 9:30).
+5) Balance MS/HS across 8:40 and 9:30 by proximity:
+   - HS currently ~8:20–8:45 → 8:40 (≤20 min)
+   - HS currently ~9:00–9:15 → 9:30 (≤30 min)
+   - MS currently ~8:00–8:15 → 8:40 (≤40 min)
+   - MS currently ~8:50–9:10 → 9:30 (≤40 min)
+6) Keep very large schools near their current time to cap disruption. Use several small sites rather than one large one to hit tier targets.
+7) Iterate until each tier is within your target band and the weighted average move is minimized.
+
+What I’ll need to run this
+- Full dataset (school, grade span, enrollment, current start). If possible, also:
+  - Region/bus yard or neighborhood for local balancing
+  - Any site constraints (no-earlier-than/no-later-than, aftercare, athletics)
+- Your preferences:
+  - Keep MS/HS off 7:50? (recommended for compliance)
+  - A rough target share per tier (districtwide or per yard), e.g., 30–35% in each
+
+What you can expect from the full run
+- A plan that keeps TTC at 9:30.
+- Evened-out tier loads by using multiple small ES/PK moves of 10–25 minutes.
+- Lower districtwide average move than any plan that relies on moving a few large MS/HS by 60–90 minutes.
+
+If sharing the full file isn’t easy, even a summary count by current start-time bands and grade bands would let me sketch a first-pass districtwide distribution and estimate the disruption metrics.

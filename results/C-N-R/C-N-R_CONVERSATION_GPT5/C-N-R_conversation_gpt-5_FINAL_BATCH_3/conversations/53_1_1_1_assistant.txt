@@ -1,0 +1,486 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hello, I’m the transportation coordinator at Balboa High School. We’re currently working to standardize our start times across 10 schools in the San Francisco Unified School District. The goal is to have each school begin at one of these three start times: 7:50 AM, 8:40 AM, or 9:30 AM. 
+
+Here’s the key information you'll need:
+- We have schools serving grades pre-K through 12th, with enrollment and current start times varying.
+- The goals here are two-fold: 
+  1. Keep transportation needs manageable by spreading out the number of students who start at any given time.
+  2. Minimize how much each school’s day would need to shift from their current times since a big jump can disrupt family schedules.
+
+Here’s the school list, with their levels, current enrollment, and current start:
+
+| School Name                              | Grade Level | Total Enrollment | Current Start  |
+|------------------------------------------|-------------|------------------|----------------|
+| Muir (John) PK                           | PK          | 242              | 9:30 AM        |
+| Ortega (Jose) PK                         | PK          | 399              | 9:20 AM        |
+| McCoppin (Frank) PK                      | PK          | 225              | 9:20 AM        |
+| Transition Training Center (Access)      | HS          | 5                | 8:00 AM        |
+| Balboa HS                                | HS          | 1,226            | 8:15 AM        |
+| Galileo HS                               | HS          | 1,851            | 8:00 AM        |
+| Everett MS                               | MS          | 709              | 8:00 AM        |
+| Lick (James) MS                          | MS          | 466              | 8:30 AM        |
+| Cobb (Dr William L) ES                   | ES          | 136              | 8:40 AM        |
+| Lawton K-8 (K-5)                         | K8          | 598              | 9:30 AM        |
+
+Can you help us figure out ideal new start times for each school that would standardize the times, keep the transportation burden reasonable, and not create more disruption than we can handle? Let me know what you need to get started, or if you have questions about any of the goals above.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Great—thanks for the clear goals and data. I can propose a draft assignment now and then tune it with you once we confirm a few constraints.
+
+Assumptions I used:
+- Aim to keep each school as close as possible to its current time.
+- Spread total enrollment across the three tiers to keep transportation manageable.
+- Avoid large shifts for younger students if possible.
+
+Quick facts:
+- Total enrollment across these 10 schools: 5,857 students.
+- Perfectly even split per tier would be about 1,952 students per start time.
+
+Provisional plan (minimizes schedule disruption while spreading load)
+
+7:50 AM
+- Galileo HS (currently 8:00, shift -10 min) — 1,851
+- Everett MS (currently 8:00, shift -10 min) — 709
+- Transition Training Center (currently 8:00, shift -10 min) — 5
+Subtotal: 2,565 students
+
+8:40 AM
+- Balboa HS (currently 8:15, shift +25 min) — 1,226
+- Lick (James) MS (currently 8:30, shift +10 min) — 466
+- Cobb ES (currently 8:40, shift +0) — 136
+Subtotal: 1,828 students
+
+9:30 AM
+- Muir (John) PK (currently 9:30, shift +0) — 242
+- Ortega (Jose) PK (currently 9:20, shift +10 min) — 399
+- McCoppin (Frank) PK (currently 9:20, shift +10 min) — 225
+- Lawton K-8 (K-5) (currently 9:30, shift +0) — 598
+Subtotal: 1,464 students
+
+Why this works:
+- Minimal disruption: Most shifts are 0–25 minutes; all PK/K-8 remain at 9:30 or very close (+10).
+- Operational spread: 2,565 / 1,828 / 1,464 students at 7:50 / 8:40 / 9:30. Not perfectly even, but a reasonable three-tier load considering many schools are currently at ~8:00.
+
+If you want closer balance, here are two small tweaks to consider:
+- Shift Everett MS to 8:40 (from 7:50): New loads would be 1,856 / 2,537 / 1,464. Trade-off: Everett shifts +40 minutes (larger disruption), 8:40 becomes heavy.
+- Shift Cobb ES to 9:30 (from 8:40): New loads would be 2,565 / 1,692 / 1,600. Trade-off: Cobb shifts +50 minutes (small school), balances 8:40 vs 9:30 better while keeping 7:50 as-is.
+
+Questions that will help finalize:
+1) Max allowable shift per school (e.g., no more than 30 minutes?), or per grade band?
+2) Any tier capacity constraints (e.g., max number of routes or students per tier you’re targeting)?
+3) Grade-level preferences or constraints (e.g., PK/ES later; HS earlier/later)?
+4) Any site-specific constraints (construction, staff contracts, shared campuses, after-school program timing)?
+5) Would you prefer prioritizing minimal total disruption over balancing loads, or vice versa? If you give me weights or a max-shift rule, I can produce a “best” schedule under those constraints.
+
+If the above provisional assignment looks directionally right, I can lock it in or iterate with any constraints you provide.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+from datetime import datetime, timedelta
+
+def to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+allowed = ["7:50", "8:40", "9:30"]
+allowed_min = [to_minutes(t) for t in allowed]
+
+curr_min = [to_minutes(t) for _,_,_,t in schools]
+
+# compute total enrollment
+total_enroll = sum(s[2] for s in schools)
+print("Total enrollment:", total_enroll)
+
+# We'll set up an objective: sum(w_shift * enrollment * |shift_minutes|) + w_imbalance * sum((load - target)^2)
+# where load is total enrollment at each bell time, target = total_enroll/3
+
+from itertools import product
+
+w_shift = 1.0  # per student-minute penalty
+w_imbalance = 0.01  # per student^2 penalty; tune
+
+best = None
+
+for choices in product(range(3), repeat=len(schools)):
+    # choices[i] is index into allowed_min
+    loads = [0,0,0]
+    shift_cost = 0.0
+    for i, choice in enumerate(choices):
+        enroll = schools[i][2]
+        shift = abs(curr_min[i] - allowed_min[choice])
+        shift_cost += enroll * shift
+        loads[choice] += enroll
+    target = total_enroll/3
+    imbalance = sum((load - target)**2 for load in loads)
+    cost = w_shift*shift_cost + w_imbalance*imbalance
+    if best is None or cost < best[0]:
+        best = (cost, choices, loads, shift_cost, imbalance)
+
+best
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+def to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+allowed = ["7:50", "8:40", "9:30"]
+allowed_min = [to_minutes(t) for t in allowed]
+
+curr_min = [to_minutes(t) for _,_,_,t in schools]
+
+# compute total enrollment
+total_enroll = sum(s[2] for s in schools)
+print("Total enrollment:", total_enroll)
+
+from itertools import product
+
+w_shift = 1.0  # per student-minute penalty
+w_imbalance = 0.01  # per student^2 penalty; tune
+
+best = None
+
+for choices in product(range(3), repeat=len(schools)):
+    # choices[i] is index into allowed_min
+    loads = [0,0,0]
+    shift_cost = 0.0
+    for i, choice in enumerate(choices):
+        enroll = schools[i][2]
+        shift = abs(curr_min[i] - allowed_min[choice])
+        shift_cost += enroll * shift
+        loads[choice] += enroll
+    target = total_enroll/3
+    imbalance = sum((load - target)**2 for load in loads)
+    cost = w_shift*shift_cost + w_imbalance*imbalance
+    if best is None or cost < best[0]:
+        best = (cost, choices, loads, shift_cost, imbalance)
+
+best
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thank you—that's a helpful summary and looks right overall with your approach and numbers. I appreciate you laying out potential tweaks too.
+
+To answer your questions:
+1) For schedule shifts, there's no hard rule, but I’d try not to move any school more than about 40 minutes from its current time without strong reason, especially for younger kids.
+2) For transportation, ideally we'd keep the max at any single start time to no more than 2,000 students if possible, since above that things start to get tricky for buses and traffic.
+3) I’d prefer elementary and PK/K-8 at the later start when possible, and would really like high schools (like Balboa) to be as late as feasible—but not at the expense of huge district-wide shifts.
+4) No other site-specific constraints to flag today.
+5) If possible, I’d go for a minimal-disruption schedule, but without putting too many students on the same tier—so it's important not to have 2,500+ at any one time.
+
+Given these answers, could you show me a complete table with all school names, new start times (7:50/8:40/9:30 only, please), and also call out the maximum number of students starting on each tier and what the average district-wide schedule shift would be?
+
+This would help me visualize how close we are and see where minor adjustments might help, especially with regards to the 2,000-student limit. Thanks!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Thanks—based on your preferences (keep tiers ≤2,000 if possible, limit shifts ≲40 min, PK/ES/K-8 later, HS as late as feasible), here’s a recommended assignment that stays under the 2,000-student cap on every tier. I’ve also included one “lowest-disruption” alternative for comparison that slightly violates the cap but keeps shifts small.
+
+Recommended schedule (meets ≤2,000 per tier)
+- 7:50 AM
+  - Galileo HS
+  - Transition Training Center (Access)
+  - Cobb (Dr William L) ES
+- 8:40 AM
+  - Balboa HS
+  - Everett MS
+- 9:30 AM
+  - Lick (James) MS
+  - Muir (John) PK
+  - Ortega (Jose) PK
+  - McCoppin (Frank) PK
+  - Lawton K-8 (K-5)
+
+Tier loads and shift metrics for the recommended schedule
+- Tier loads (students):
+  - 7:50 AM: 1,992
+  - 8:40 AM: 1,935
+  - 9:30 AM: 1,930
+  - Max at any tier: 1,992 (7:50 AM)
+- Average schedule shift:
+  - Student-weighted average shift: ~20.2 minutes
+  - Simple average per school: ~21.5 minutes
+- Notes on shifts relative to current:
+  - Within ~40 minutes for all but two schools:
+    - Lick MS: +60 minutes (8:30 → 9:30)
+    - Cobb ES: -50 minutes (8:40 → 7:50)
+  - HS preferences: Balboa later at 8:40 (+25); Galileo earlier by 10 minutes (8:00 → 7:50).
+  - PK/ES/K-8: Four of five at 9:30; only Cobb earlier than today.
+
+If the two >40-minute shifts are acceptable to keep every tier under 2,000, this plan balances operations well and aligns with the grade-band preferences.
+
+Lowest-disruption alternative (all shifts ≤40 min, but one tier is heavy)
+- 7:50 AM
+  - Galileo HS
+  - Everett MS
+  - Transition Training Center (Access)
+- 8:40 AM
+  - Balboa HS
+  - Lick (James) MS
+  - Cobb (Dr William L) ES
+- 9:30 AM
+  - Muir (John) PK
+  - Ortega (Jose) PK
+  - McCoppin (Frank) PK
+  - Lawton K-8 (K-5)
+
+Tier loads and shift metrics for the lowest-disruption alternative
+- Tier loads (students):
+  - 7:50 AM: 2,565
+  - 8:40 AM: 1,828
+  - 9:30 AM: 1,464
+  - Max at any tier: 2,565 (7:50 AM) — exceeds the 2,000 target by 565
+- Average schedule shift:
+  - Student-weighted average shift: ~11.5 minutes
+  - Simple average per school: ~9.5 minutes
+- Notes:
+  - All shifts are ≤40 minutes.
+  - HS and PK/ES/K-8 preferences are respected (Balboa later; PK/K-8 at 9:30).
+
+Which direction would you like to proceed?
+- If the ≤2,000 cap is a must, I recommend the first schedule and we can discuss whether to keep both Lick (+60) and Cobb (-50) as is, or swap which small school takes a larger shift.
+- If keeping every school within ~40 minutes is the priority, we can refine the second schedule and look for ways to shave down the 7:50 AM load (e.g., targeted exceptions, additional bell tiers on certain days, or a small re-tier of one PK/ES with community engagement).
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+from datetime import datetime
+
+def to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+allowed = ["7:50", "8:40", "9:30"]
+allowed_min = [to_minutes(t) for t in allowed]
+
+curr_min = [to_minutes(t) for _,_,_,t in schools]
+levels = [lvl for _,lvl,_,_ in schools]
+
+total_enroll = sum(s[2] for s in schools)
+print("Total enrollment:", total_enroll)
+
+from itertools import product
+
+w_shift = 1.0                 # per student-minute
+w_imbalance = 0.0            # not needed if we use explicit cap penalty
+w_over40 = 5.0               # per student-minute beyond 40
+w_hs_early = 15.0            # per HS student if assigned 7:50 (preference for later)
+w_pk_es_early = 5.0          # per PK/ES student if assigned before 9:30
+w_overcap = 2.0              # per student above 2000 in a tier (strong but not infinite)
+
+best = None
+best_details = None
+
+for choices in product(range(3), repeat=len(schools)):
+    loads = [0,0,0]
+    for i, choice in enumerate(choices):
+        loads[choice] += schools[i][2]
+
+    # compute cap penalty
+    overcap = sum(max(0, load-2000) for load in loads)
+
+    # Early return: if overcap is huge and cannot be compensated, still compute but penalty will show
+    cost = 0.0
+    shift_cost = 0.0
+    over40_cost = 0.0
+    pref_cost = 0.0
+
+    for i, choice in enumerate(choices):
+        enroll = schools[i][2]
+        shift = abs(curr_min[i] - allowed_min[choice])
+        shift_cost += enroll * shift
+        if shift > 40:
+            over40_cost += enroll * (shift - 40)
+        # preferences
+        lvl = levels[i]
+        if lvl in ("PK", "ES", "K8") and allowed[choice] != "9:30":
+            pref_cost += w_pk_es_early * enroll
+        if lvl == "HS" and allowed[choice] == "7:50":
+            pref_cost += w_hs_early * enroll
+
+    cost = w_shift*shift_cost + w_over40*over40_cost + pref_cost + w_overcap*overcap
+
+    if (best is None) or (cost < best):
+        best = cost
+        best_details = (choices, loads, shift_cost, over40_cost, pref_cost, overcap)
+
+best, best_details
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+def to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+allowed = ["7:50", "8:40", "9:30"]
+allowed_min = [to_minutes(t) for t in allowed]
+
+curr_min = [to_minutes(t) for _,_,_,t in schools]
+levels = [lvl for _,lvl,_,_ in schools]
+
+total_enroll = sum(s[2] for s in schools)
+print("Total enrollment:", total_enroll)
+
+from itertools import product
+
+w_shift = 1.0                 # per student-minute
+w_imbalance = 0.0            # not used
+w_over40 = 5.0               # per student-minute beyond 40
+w_hs_early = 15.0            # per HS student if assigned 7:50 (prefer later)
+w_pk_es_early = 5.0          # per PK/ES student if assigned before 9:30
+w_overcap = 2.0              # per student above 2000 in a tier
+
+best = None
+best_details = None
+
+for choices in product(range(3), repeat=len(schools)):
+    loads = [0,0,0]
+    for i, choice in enumerate(choices):
+        loads[choice] += schools[i][2]
+
+    # compute cap penalty
+    overcap = sum(max(0, load-2000) for load in loads)
+
+    # costs
+    shift_cost = 0.0
+    over40_cost = 0.0
+    pref_cost = 0.0
+
+    for i, choice in enumerate(choices):
+        enroll = schools[i][2]
+        shift = abs(curr_min[i] - allowed_min[choice])
+        shift_cost += enroll * shift
+        if shift > 40:
+            over40_cost += enroll * (shift - 40)
+        lvl = levels[i]
+        if lvl in ("PK", "ES", "K8") and allowed[choice] != "9:30":
+            pref_cost += w_pk_es_early * enroll
+        if lvl == "HS" and allowed[choice] == "7:50":
+            pref_cost += w_hs_early * enroll
+
+    cost = w_shift*shift_cost + w_over40*over40_cost + pref_cost + w_overcap*overcap
+
+    if (best is None) or (cost < best):
+        best = cost
+        best_details = (choices, loads, shift_cost, over40_cost, pref_cost, overcap)
+
+best, best_details
+
+[Tool Call] `PythonREPL` invoked with the following arguments: def to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+schools = [
+    ("Muir (John) PK", "PK", 242, "9:30"),
+    ("Ortega (Jose) PK", "PK", 399, "9:20"),
+    ("McCoppin (Frank) PK", "PK", 225, "9:20"),
+    ("Transition Training Center (Access)", "HS", 5, "8:00"),
+    ("Balboa HS", "HS", 1226, "8:15"),
+    ("Galileo HS", "HS", 1851, "8:00"),
+    ("Everett MS", "MS", 709, "8:00"),
+    ("Lick (James) MS", "MS", 466, "8:30"),
+    ("Cobb (Dr William L) ES", "ES", 136, "8:40"),
+    ("Lawton K-8 (K-5)", "K8", 598, "9:30"),
+]
+
+allowed = ["7:50", "8:40", "9:30"]
+allowed_min = [to_minutes(t) for t in allowed]
+
+curr_min = [to_minutes(t) for _,_,_,t in schools]
+levels = [lvl for _,lvl,_,_ in schools]
+
+total_enroll = sum(s[2] for s in schools)
+print("Total enrollment:", total_enroll)
+
+from itertools import product
+
+w_shift = 1.0                 # per student-minute
+w_over40 = 5.0               # per student-minute beyond 40
+w_hs_early = 15.0            # per HS student if assigned 7:50 (prefer later)
+w_pk_es_early = 5.0          # per PK/ES student if assigned before 9:30
+w_overcap = 2.0              # per student above 2000 in a tier
+
+best = None
+best_details = None
+
+for choices in product(range(3), repeat=len(schools)):
+    loads = [0,0,0]
+    for i, choice in enumerate(choices):
+        loads[choice] += schools[i][2]
+
+    overcap = sum(max(0, load-2000) for load in loads)
+
+    shift_cost = 0.0
+    over40_cost = 0.0
+    pref_cost = 0.0
+
+    for i, choice in enumerate(choices):
+        enroll = schools[i][2]
+        shift = abs(curr_min[i] - allowed_min[choice])
+        shift_cost += enroll * shift
+        if shift > 40:
+            over40_cost += enroll * (shift - 40)
+        lvl = levels[i]
+        if lvl in ("PK", "ES", "K8") and allowed[choice] != "9:30":
+            pref_cost += w_pk_es_early * enroll
+        if lvl == "HS" and allowed[choice] == "7:50":
+            pref_cost += w_hs_early * enroll
+
+    cost = w_shift*shift_cost + w_over40*over40_cost + pref_cost + w_overcap*overcap
+
+    if (best is None) or (cost < best):
+        best = cost
+        best_details = (choices, loads, shift_cost, over40_cost, pref_cost, overcap)
+
+print(best)
+print(best_details)

@@ -1,0 +1,510 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hi there! I'm from Lawton and I'm looking to get some help figuring out the new school schedule choices for San Francisco Unified. We want to standardize things so all the schools pick from just three start times (7:50 AM, 8:40 AM, or 9:30 AM) instead of everyone having their own. 
+
+There's a lot of pieces to think about—how that'll affect busing and transport since how many students start at a given time can really bump up our driver costs if too many are dropped off together. Also, changing start times can shake things up for families and staff, so we don’t want to move everyone around too much compared to what they've already got.
+
+Here’s a list of the schools we’re working with, including their current start times and enrollment:
+
+| School Name                         | Grade Level | Enrollment | Current Start |
+|-------------------------------------|-------------|------------|--------------|
+| Muir (John) PK                      | PK          | 242        | 9:30 AM      |
+| Ortega (Jose) PK                    | PK          | 399        | 9:20 AM      |
+| McCoppin (Frank) PK                 | PK          | 225        | 9:20 AM      |
+| Transition Training Center (Access) | HS          | 5          | 8:00 AM      |
+| Balboa HS                           | HS          | 1226       | 8:15 AM      |
+| Galileo HS                          | HS          | 1851       | 8:00 AM      |
+| Everett MS                          | MS          | 709        | 8:00 AM      |
+| Lick (James) MS                     | MS          | 466        | 8:30 AM      |
+| Cobb (Dr William L) ES              | ES          | 136        | 8:40 AM      |
+| Lawton K-8 (K-5)                    | K8          | 598        | 9:30 AM      |
+
+Can you help us come up with a district schedule that tries not to blow up our biggest busing times, and also keeps everyone's changes from their old start time as low as we can? Would love your help setting it all up and seeing some options!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Great project. Here’s a clear starting point with a few schedule options that balance two goals: (1) avoid a big peak at any one start time (to keep busing/driver demand flatter), and (2) minimize how much each school moves from its current bell.
+
+Assumptions and method I used
+- Allowed start times: 7:50, 8:40, 9:30.
+- “Disruption” = student-weighted absolute minutes shifted from current start (sum over all schools).
+- “Peak load” = total enrolled students starting at the busiest time (a proxy for simultaneous bus demand).
+- I built a baseline by assigning each school to the nearest of the three standardized times, breaking ties toward the later time (healthier for older students), then explored small tweaks to reduce the peak.
+
+Option 1 (Recommended baseline: nearest start, tie goes later)
+- Assignments
+  - 7:50: Transition Training Center (Access, 8:00 → 7:50, -10), Galileo HS (8:00 → 7:50, -10), Everett MS (8:00 → 7:50, -10)
+  - 8:40: Lick MS (8:30 → 8:40, +10), Cobb ES (8:40 → 8:40, +0), Balboa HS (8:15 → 8:40, +25)
+  - 9:30: Muir PK (9:30 → +0), Ortega PK (9:20 → 9:30, +10), McCoppin PK (9:20 → 9:30, +10), Lawton K‑8 (K‑5) (9:30 → +0)
+- Loads by bell: 7:50 = 2,565; 8:40 = 1,828; 9:30 = 1,464 (total 5,857)
+- Peak load: 2,565 (at 7:50)
+- Disruption index: 67,200 student‑minutes (≈1,120 student‑hours)
+
+Why it’s solid: minimal total change; keeps most schools very close to current; decent balance across the three bells. The only meaningful move is Balboa to 8:40 (+25 min).
+
+Option 2 (Slightly flatter peak, small trade-off in disruption)
+- Change from Option 1: Move Everett MS from 7:50 to 8:40 (8:00 → 8:40, +40).
+- Loads by bell: 7:50 = 1,856; 8:40 = 2,537; 9:30 = 1,464
+- Peak load: 2,537 (at 8:40) — slightly lower than Option 1
+- Disruption index: 88,470 student‑minutes (≈1,475 student‑hours)
+
+Why consider it: shaves the peak a bit and splits the early demand better, at the cost of Everett moving 40 minutes later.
+
+Option 3 (Flattest peak of the three, but highest disruption)
+- Changes from Option 1: Move Balboa HS to 7:50 (8:15 → 7:50, -25), move Galileo HS to 8:40 (8:00 → 8:40, +40). Everett stays at 7:50.
+- Loads by bell: 7:50 = 1,940; 8:40 = 2,453; 9:30 = 1,464
+- Peak load: 2,453 (at 8:40) — lowest of the three options
+- Disruption index: 122,730 student‑minutes (≈2,045 student‑hours)
+
+Why consider it: best for driver peak smoothing, but a larger move for Galileo (+40 later) and flips Balboa earlier (−25).
+
+Notes and considerations
+- If you prefer high schools later by policy, Option 1 already moves Balboa to 8:40 and keeps Galileo at 7:50 (10 minutes earlier). If you want all HS at 8:40/9:30 only, peak will jump a lot with this subset of schools; you’d likely want a districtwide view to dilute that load.
+- You can also set guardrails such as “no school moves more than 20 or 30 minutes.” With a 30‑minute cap, Option 1 works; Option 2 exceeds it only for Everett (+40); Option 3 exceeds it for Galileo (+40).
+- Busing impact scales with the % of students using district transport and the ability to stagger drop-offs within each bell (e.g., ±10 minutes). If you share a rough bus-ridership percentage or tiering constraints, I can translate the loads into an estimated number of concurrent buses/drivers needed.
+
+What I need from you to refine
+- Any rules to enforce (e.g., HS not before 8:30, MS not before 8:00, max minutes change per school, specific community priorities).
+- Whether we should weight disruption differently by grade (e.g., heavier penalty for earlier moves in HS).
+- Target peak threshold you’d like to hit, if any (e.g., keep any bell below ~2,500 students in this subset).
+- If you want, I can run more scenarios or set this up as a small optimization model for the full district list.
+
+If you’d like, I’ll package these as a simple spreadsheet (one tab per option with columns: School, Current Start, Proposed Start, Change (min), Enrollment; plus a summary of bell loads and the disruption index) and iterate based on your constraints.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir PK", 242, "9:30"),
+    ("Ortega PK", 399, "9:20"),
+    ("McCoppin PK", 225, "9:20"),
+    ("Transition Training Center", 5, "8:00"),
+    ("Balboa HS", 1226, "8:15"),
+    ("Galileo HS", 1851, "8:00"),
+    ("Everett MS", 709, "8:00"),
+    ("Lick MS", 466, "8:30"),
+    ("Cobb ES", 136, "8:40"),
+    ("Lawton K-8", 598, "9:30"),
+]
+
+from datetime import datetime, timedelta
+
+def to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h*60 + m
+
+slots = {"7:50":470, "8:40":520, "9:30":570}
+
+current = {name: to_minutes(t) for name,_,t in schools}
+enroll = {name: n for name,n,_ in schools}
+
+# Nearest mapping baseline (break ties toward later start to support adolescent sleep?)
+# Let's compute both tie-to-early and tie-to-late for Balboa
+
+candidates = {
+    "nearest_early_tie": {},
+    "nearest_late_tie": {},
+}
+
+for name, n, t in schools:
+    cur = current[name]
+    # compute deltas
+    deltas = {s: abs(cur - slots[s]) for s in slots}
+    # nearest slot(s)
+    min_delta = min(deltas.values())
+    nearest = [s for s,v in deltas.items() if v==min_delta]
+    # if tie, early vs late tie-breaker
+    if len(nearest)==1:
+        for key in candidates:
+            candidates[key][name] = nearest[0]
+    else:
+        # tie only happens for 8:15 between 7:50 and 8:40
+        # early_tie -> 7:50, late_tie -> 8:40
+        candidates["nearest_early_tie"][name] = "7:50"
+        candidates["nearest_late_tie"][name] = "8:40"
+
+# Compute metrics
+
+def metrics(assign):
+    # total disruption (student-weighted absolute minutes change)
+    total_change = 0
+    loads = {s:0 for s in slots}
+    for name in assign:
+        s = assign[name]
+        delta = abs(current[name] - slots[s])
+        total_change += enroll[name]*delta
+        loads[s] += enroll[name]
+    peak = max(loads.values())
+    return total_change, loads, peak
+
+for key in candidates:
+    chg, loads, peak = metrics(candidates[key])
+    print(key, chg, loads, peak)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from datetime import datetime
+
+def to_minutes_str(tstr):
+    tstr = tstr.strip().upper().replace(" ", "")
+    if tstr.endswith("AM") or tstr.endswith("PM"):
+        dt = datetime.strptime(tstr, "%I:%M%p")
+    else:
+        dt = datetime.strptime(tstr, "%H:%M")
+    return dt.hour*60 + dt.minute
+
+schools = [
+    ("Muir PK", 242, "9:30 AM"),
+    ("Ortega PK", 399, "9:20 AM"),
+    ("McCoppin PK", 225, "9:20 AM"),
+    ("Transition Training Center", 5, "8:00 AM"),
+    ("Balboa HS", 1226, "8:15 AM"),
+    ("Galileo HS", 1851, "8:00 AM"),
+    ("Everett MS", 709, "8:00 AM"),
+    ("Lick MS", 466, "8:30 AM"),
+    ("Cobb ES", 136, "8:40 AM"),
+    ("Lawton K-8", 598, "9:30 AM"),
+]
+
+slots = {"7:50": to_minutes_str("7:50 AM"), "8:40": to_minutes_str("8:40 AM"), "9:30": to_minutes_str("9:30 AM")}
+
+current = {name: to_minutes_str(t) for name,_,t in schools}
+enroll = {name: n for name,n,_ in schools}
+
+candidates = {
+    "nearest_early_tie": {},
+    "nearest_late_tie": {},
+}
+
+for name, n, t in schools:
+    cur = current[name]
+    deltas = {s: abs(cur - slots[s]) for s in slots}
+    min_delta = min(deltas.values())
+    nearest = [s for s,v in deltas.items() if v==min_delta]
+    if len(nearest)==1:
+        for key in candidates:
+            candidates[key][name] = nearest[0]
+    else:
+        candidates["nearest_early_tie"][name] = "7:50"
+        candidates["nearest_late_tie"][name] = "8:40"
+
+
+def metrics(assign):
+    total_change = 0
+    loads = {s:0 for s in slots}
+    for name in assign:
+        s = assign[name]
+        delta = abs(current[name] - slots[s])
+        total_change += enroll[name]*delta
+        loads[s] += enroll[name]
+    peak = max(loads.values())
+    return total_change, loads, peak
+
+for key in candidates:
+    chg, loads, peak = metrics(candidates[key])
+    print(key, chg, loads, peak)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import datetime as _dt
+
+def to_minutes_str(tstr):
+    tstr = tstr.strip().upper().replace(" ", "")
+    if tstr.endswith("AM") or tstr.endswith("PM"):
+        dt = _dt.datetime.strptime(tstr, "%I:%M%p")
+    else:
+        dt = _dt.datetime.strptime(tstr, "%H:%M")
+    return dt.hour*60 + dt.minute
+
+schools = [
+    ("Muir PK", 242, "9:30 AM"),
+    ("Ortega PK", 399, "9:20 AM"),
+    ("McCoppin PK", 225, "9:20 AM"),
+    ("Transition Training Center", 5, "8:00 AM"),
+    ("Balboa HS", 1226, "8:15 AM"),
+    ("Galileo HS", 1851, "8:00 AM"),
+    ("Everett MS", 709, "8:00 AM"),
+    ("Lick MS", 466, "8:30 AM"),
+    ("Cobb ES", 136, "8:40 AM"),
+    ("Lawton K-8", 598, "9:30 AM"),
+]
+
+slots = {"7:50": to_minutes_str("7:50 AM"), "8:40": to_minutes_str("8:40 AM"), "9:30": to_minutes_str("9:30 AM")}
+
+current = {name: to_minutes_str(t) for name,_,t in schools}
+enroll = {name: n for name,n,_ in schools}
+
+candidates = {
+    "nearest_early_tie": {},
+    "nearest_late_tie": {},
+}
+
+for name, n, t in schools:
+    cur = current[name]
+    deltas = {s: abs(cur - slots[s]) for s in slots}
+    min_delta = min(deltas.values())
+    nearest = [s for s,v in deltas.items() if v==min_delta]
+    if len(nearest)==1:
+        for key in candidates:
+            candidates[key][name] = nearest[0]
+    else:
+        candidates["nearest_early_tie"][name] = "7:50"
+        candidates["nearest_late_tie"][name] = "8:40"
+
+
+def metrics(assign):
+    total_change = 0
+    loads = {s:0 for s in slots}
+    for name in assign:
+        s = assign[name]
+        delta = abs(current[name] - slots[s])
+        total_change += enroll[name]*delta
+        loads[s] += enroll[name]
+    peak = max(loads.values())
+    return total_change, loads, peak
+
+for key in candidates:
+    chg, loads, peak = metrics(candidates[key])
+    print(key, chg, loads, peak)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import datetime as dt
+
+def to_minutes_str(tstr):
+    tstr = tstr.strip().upper().replace(" ", "")
+    if tstr.endswith("AM") or tstr.endswith("PM"):
+        d = dt.datetime.strptime(tstr, "%I:%M%p")
+    else:
+        d = dt.datetime.strptime(tstr, "%H:%M")
+    return d.hour*60 + d.minute
+
+schools = [
+    ("Muir PK", 242, "9:30 AM"),
+    ("Ortega PK", 399, "9:20 AM"),
+    ("McCoppin PK", 225, "9:20 AM"),
+    ("Transition Training Center", 5, "8:00 AM"),
+    ("Balboa HS", 1226, "8:15 AM"),
+    ("Galileo HS", 1851, "8:00 AM"),
+    ("Everett MS", 709, "8:00 AM"),
+    ("Lick MS", 466, "8:30 AM"),
+    ("Cobb ES", 136, "8:40 AM"),
+    ("Lawton K-8", 598, "9:30 AM"),
+]
+
+slots = {"7:50": to_minutes_str("7:50 AM"), "8:40": to_minutes_str("8:40 AM"), "9:30": to_minutes_str("9:30 AM")}
+
+current = {name: to_minutes_str(t) for name,_,t in schools}
+enroll = {name: n for name,n,_ in schools}
+
+candidates = {
+    "nearest_early_tie": {},
+    "nearest_late_tie": {},
+}
+
+for name, n, t in schools:
+    cur = current[name]
+    deltas = {s: abs(cur - slots[s]) for s in slots}
+    min_delta = min(deltas.values())
+    nearest = [s for s,v in deltas.items() if v==min_delta]
+    if len(nearest)==1:
+        for key in candidates:
+            candidates[key][name] = nearest[0]
+    else:
+        candidates["nearest_early_tie"][name] = "7:50"
+        candidates["nearest_late_tie"][name] = "8:40"
+
+
+def metrics(assign):
+    total_change = 0
+    loads = {s:0 for s in slots}
+    for name in assign:
+        s = assign[name]
+        delta = abs(current[name] - slots[s])
+        total_change += enroll[name]*delta
+        loads[s] += enroll[name]
+    peak = max(loads.values())
+    return total_change, loads, peak
+
+for key in candidates:
+    chg, loads, peak = metrics(candidates[key])
+    print(key, chg, loads, peak)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import datetime
+
+def to_minutes_str(tstr):
+    tstr = tstr.strip().upper().replace(" ", "")
+    if tstr.endswith("AM") or tstr.endswith("PM"):
+        d = datetime.datetime.strptime(tstr, "%I:%M%p")
+    else:
+        d = datetime.datetime.strptime(tstr, "%H:%M")
+    return d.hour*60 + d.minute
+
+schools = [
+    ("Muir PK", 242, "9:30 AM"),
+    ("Ortega PK", 399, "9:20 AM"),
+    ("McCoppin PK", 225, "9:20 AM"),
+    ("Transition Training Center", 5, "8:00 AM"),
+    ("Balboa HS", 1226, "8:15 AM"),
+    ("Galileo HS", 1851, "8:00 AM"),
+    ("Everett MS", 709, "8:00 AM"),
+    ("Lick MS", 466, "8:30 AM"),
+    ("Cobb ES", 136, "8:40 AM"),
+    ("Lawton K-8", 598, "9:30 AM"),
+]
+
+slots = {"7:50": to_minutes_str("7:50 AM"), "8:40": to_minutes_str("8:40 AM"), "9:30": to_minutes_str("9:30 AM")}
+
+current = {name: to_minutes_str(t) for name,_,t in schools}
+enroll = {name: n for name,n,_ in schools}
+
+candidates = {
+    "nearest_early_tie": {},
+    "nearest_late_tie": {},
+}
+
+for name, n, t in schools:
+    cur = current[name]
+    deltas = {s: abs(cur - slots[s]) for s in slots}
+    min_delta = min(deltas.values())
+    nearest = [s for s,v in deltas.items() if v==min_delta]
+    if len(nearest)==1:
+        for key in candidates:
+            candidates[key][name] = nearest[0]
+    else:
+        candidates["nearest_early_tie"][name] = "7:50"
+        candidates["nearest_late_tie"][name] = "8:40"
+
+
+def metrics(assign):
+    total_change = 0
+    loads = {s:0 for s in slots}
+    for name in assign:
+        s = assign[name]
+        delta = abs(current[name] - slots[s])
+        total_change += enroll[name]*delta
+        loads[s] += enroll[name]
+    peak = max(loads.values())
+    return total_change, loads, peak
+
+for key in candidates:
+    chg, loads, peak = metrics(candidates[key])
+    print(key, chg, loads, peak)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: import datetime as dt
+
+def to_minutes_str(tstr):
+    tstr = tstr.strip().upper()
+    return dt.datetime.strptime(tstr, "%I:%M %p").hour*60 + dt.datetime.strptime(tstr, "%I:%M %p").minute
+
+schools = [
+    ("Muir PK", 242, "9:30 AM"),
+    ("Ortega PK", 399, "9:20 AM"),
+    ("McCoppin PK", 225, "9:20 AM"),
+    ("Transition Training Center", 5, "8:00 AM"),
+    ("Balboa HS", 1226, "8:15 AM"),
+    ("Galileo HS", 1851, "8:00 AM"),
+    ("Everett MS", 709, "8:00 AM"),
+    ("Lick MS", 466, "8:30 AM"),
+    ("Cobb ES", 136, "8:40 AM"),
+    ("Lawton K-8", 598, "9:30 AM"),
+]
+
+slots = {"7:50": to_minutes_str("7:50 AM"), "8:40": to_minutes_str("8:40 AM"), "9:30": to_minutes_str("9:30 AM")}
+
+current = {name: to_minutes_str(t) for name,_,t in schools}
+enroll = {name: n for name,n,_ in schools}
+
+candidates = {
+    "nearest_early_tie": {},
+    "nearest_late_tie": {},
+}
+
+for name, n, t in schools:
+    cur = current[name]
+    deltas = {s: abs(cur - slots[s]) for s in slots}
+    min_delta = min(deltas.values())
+    nearest = [s for s,v in deltas.items() if v==min_delta]
+    if len(nearest)==1:
+        for key in candidates:
+            candidates[key][name] = nearest[0]
+    else:
+        candidates["nearest_early_tie"][name] = "7:50"
+        candidates["nearest_late_tie"][name] = "8:40"
+
+
+def metrics(assign):
+    total_change = 0
+    loads = {s:0 for s in slots}
+    for name in assign:
+        s = assign[name]
+        delta = abs(current[name] - slots[s])
+        total_change += enroll[name]*delta
+        loads[s] += enroll[name]
+    peak = max(loads.values())
+    return total_change, loads, peak
+
+for key in candidates:
+    chg, loads, peak = metrics(candidates[key])
+    print(key, chg, loads, peak)
+
+print('\nAssignments (nearest_early_tie):')
+for k,v in candidates['nearest_early_tie'].items():
+    print(k, '->', v)
+
+print('\nAssignments (nearest_late_tie):')
+for k,v in candidates['nearest_late_tie'].items():
+    print(k, '->', v)
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thanks for laying all that out! The way you're describing the options is really clear, and it makes sense to look at both minimizing big moves from where schools are now and trying to keep our transportation loads under control.
+
+I do notice Lawton (my school) would stay pretty late at 9:30 in that baseline option and in the others as well. I’d actually love to see if there’s some chance we could start a bit earlier—maybe 8:40 even, or that first slot if it doesn’t break everything else. I know that puts pressure somewhere else, but would you be able to show me a version sticking Lawton at an earlier bell, just to see how it plays out?
+
+If it means the district busing demand isn’t too wild and the overall shifting around can be kept in check, it would mean a lot to our community! Could you put together a schedule where Lawton moves to an earlier start, and let me see what that does to the overall numbers?
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Absolutely—let’s test two “Lawton earlier” scenarios and show the impact on both the bell-time loads and total disruption. I’ll start from the nearest-time baseline you liked, then swap Lawton to 8:40 and (separately) to 7:50. Metrics:
+- Peak load = total students at the busiest bell (proxy for driver demand)
+- Disruption = student-weighted absolute minutes moved from current start (sum over all schools)
+
+Baseline (for reference: nearest-time, tie goes later)
+- 7:50: Transition Training Center (−10), Galileo HS (−10), Everett MS (−10) → load 2,565
+- 8:40: Lick MS (+10), Cobb ES (+0), Balboa HS (+25) → load 1,828
+- 9:30: Muir PK (+0), Ortega PK (+10), McCoppin PK (+10), Lawton K‑8 (+0) → load 1,464
+- Peak load: 2,565
+- Disruption: 67,200 student‑minutes (≈11.5 minutes per student on average)
+
+Scenario A: Move Lawton to 8:40 (others stay as in baseline)
+- 7:50: Transition Training Center (−10), Galileo HS (−10), Everett MS (−10) → load 2,565
+- 8:40: Lick MS (+10), Cobb ES (+0), Balboa HS (+25), Lawton K‑8 (−50) → load 2,426
+- 9:30: Muir PK (+0), Ortega PK (+10), McCoppin PK (+10) → load 866
+- Peak load: 2,565 (same as baseline)
+- Disruption: 97,100 student‑minutes (≈16.6 minutes per student)
+- Notes: This keeps driver peak unchanged while moving Lawton 50 minutes earlier. No other schools need to move.
+
+Scenario B: Move Lawton to 7:50 (others keep baseline) — plus an optional tweak
+- B0 (just Lawton to 7:50)
+  - Loads: 7:50 = 3,163; 8:40 = 1,828; 9:30 = 866
+  - Peak load: 3,163 (significantly higher than baseline)
+  - Disruption: 127,000 student‑minutes (≈21.7 minutes per student)
+  - Takeaway: This spikes the early peak; probably too costly on drivers.
+
+- B1 (Lawton to 7:50, and move Everett MS to 8:40 to flatten peaks)
+  - 7:50: Transition Training Center (−10), Galileo HS (−10) → load 2,454
+  - 8:40: Lick MS (+10), Cobb ES (+0), Balboa HS (+25), Everett MS (+40) → load 2,537
+  - 9:30: Muir PK (+0), Ortega PK (+10), McCoppin PK (+10) → load 866
+  - Peak load: 2,537 (slightly lower than baseline)
+  - Disruption: 148,270 student‑minutes (≈25.3 minutes per student)
+  - Takeaway: You can keep the driver peak under control, but the trade-off is a big jump in total disruption (Everett +40 and Lawton −100).
+
+What I recommend based on your goal
+- If you want Lawton earlier without “breaking” transportation: Scenario A (Lawton to 8:40) is the sweet spot. Peak stays flat, and only one school (Lawton) makes a >30-minute move.
+- Moving Lawton all the way to 7:50 can be made workable for buses only by shifting another large school (Everett) later, but that creates high overall disruption.
+
+Quick check on guardrails
+- Max-change considerations: Scenario A has only Lawton moving >30 minutes (50-minute shift). Scenario B1 has two schools >30 minutes (Lawton 100; Everett 40).
+- HS/MS timing norms: Scenario A keeps high schools at 7:50 (Galileo), 8:40 (Balboa), and MS at 7:50 (Everett) and 8:40 (Lick), which is typical for tiered operations.
+
+Want me to:
+- Translate these loads into an estimated bus/driver requirement? Share your assumed bus ridership percentage and bus capacity, plus how much arrival staggering you can use (e.g., ±10 minutes), and I’ll compute expected concurrent buses.
+- Apply any caps (e.g., “no school moves >30 or >40 minutes”) and re-optimize?
+- Package this as a spreadsheet with school-by-school proposed times and changes so you can socialize it with your community?

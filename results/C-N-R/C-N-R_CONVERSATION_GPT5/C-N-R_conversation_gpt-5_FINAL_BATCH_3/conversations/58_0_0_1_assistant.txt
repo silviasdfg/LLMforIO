@@ -1,0 +1,1598 @@
+
+----------------------------------------
+DECISION AGENT (Turn 1):
+----------------------------------------
+Hi there! I’m the principal at Balboa High School, and I'm reaching out about the district’s upcoming change to standardized start times for all schools. Here's a rundown of our setup:
+
+- We have 10 schools in our district ranging from pre-k to high school.
+- Each school currently starts at a bit of a different time, but we're going to only three possible start times: 7:50 AM, 8:40 AM, and 9:30 AM.
+
+What we want to do is find a schedule that:
+1. Doesn’t ask anyone to make bigger changes from their usual start time than needed.
+2. Keeps things smooth for transportation—basically trying not to have huge crowds all starting at once.
+   
+Here are the schools with their current start times and total students (I'll include the short school nicknames in case you need clarification):
+
+| School Name                              | Grade Level | Total Enrollment | Current Start  |
+|------------------------------------------|-------------|------------------|----------------|
+| Muir (John) PK                           | PK          | 242              | 9:30 AM        |
+| Ortega (Jose) PK                         | PK          | 399              | 9:20 AM        |
+| McCoppin (Frank) PK                      | PK          | 225              | 9:20 AM        |
+| Transition Training Center (Access)      | HS          | 5                | 8:00 AM        |
+| Balboa HS                                | HS          | 1226             | 8:15 AM        |
+| Galileo HS                               | HS          | 1851             | 8:00 AM        |
+| Everett MS                               | MS          | 709              | 8:00 AM        |
+| Lick (James) MS                          | MS          | 466              | 8:30 AM        |
+| Cobb (Dr William L) ES                   | ES          | 136              | 8:40 AM        |
+| Lawton K-8 (K-5)                         | K8          | 598              | 9:30 AM        |
+
+Let me know if you need any more details. Can you help us come up with some recommendations? Really interested in seeing what you think!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 1):
+----------------------------------------
+Thanks for the clear brief. Based on your two goals (minimize changes from current start times and avoid big surges at one time), here’s a schedule that hits minimal change very well and keeps the waves reasonably balanced.
+
+Recommended assignment (minimal-change priority)
+- 7:50 AM
+  - Galileo HS (currently 8:00 → 10 min earlier)
+  - Everett MS (currently 8:00 → 10 min earlier)
+  - Transition Training Center (currently 8:00 → 10 min earlier)
+  - Wave size: 2565 students (~44%)
+
+- 8:40 AM
+  - Balboa HS (currently 8:15 → 25 min later)
+  - Lick MS (currently 8:30 → 10 min later)
+  - Cobb ES (currently 8:40 → no change)
+  - Wave size: 1828 students (~31%)
+
+- 9:30 AM
+  - Lawton K–8 (currently 9:30 → no change)
+  - Muir PK (currently 9:30 → no change)
+  - Ortega PK (currently 9:20 → 10 min later)
+  - McCoppin PK (currently 9:20 → 10 min later)
+  - Wave size: 1464 students (~25%)
+
+Why this is strong
+- Very small shifts: maximum change is 25 minutes (Balboa). Most schools move 0–10 minutes.
+- Student-weighted average change is about 11–12 minutes across the district.
+- Transportation waves are tiered with 50 minutes between starts and the largest campuses split across the 7:50 and 8:40 waves. The late wave is dominated by younger students, which typically aligns well with family routines and shorter rides.
+
+If you want to reduce the early-wave crowd a bit more
+- Option A (trade some balance for a single moderate change):
+  - Move Everett MS from 7:50 to 8:40 (8:00 → 8:40 is 40 min later).
+  - New wave sizes:
+    - 7:50: 1856 students (Galileo + Transition)
+    - 8:40: 2537 students (Balboa + Lick + Cobb + Everett)
+    - 9:30: 1464 students (K–8 + PKs)
+  - Trade-off: One school absorbs a 40-minute change; average change rises to ~15 minutes/student. Peak moves from 7:50 to 8:40.
+
+Operational tips to smooth arrivals without changing official times
+- Soft arrival windows: For the largest campuses, open gates 10–15 minutes before the bell and schedule bus arrivals across that window to avoid a single surge.
+- Tiered routing: Reuse buses across the 7:50 → 8:40 → 9:30 tiers where route lengths allow. Assign longest routes in the earliest tier.
+- Staggered first-period activities: For the biggest schools in each wave, vary which grades/classes have labs/PE/zero-setup periods right at the bell to reduce same-minute demand on entry points.
+- Family comms: Emphasize “doors open” times as much as “bell times” to spread parent drop-offs.
+
+Questions/inputs that would let me tune this further
+- Are there legal/contractual constraints on earliest start by grade level (e.g., secondary earliest start, staff contract windows)?
+- Any schools that must be paired in the same tier due to shared transportation or specialized programs?
+- Rough capacity/target loads per tier for district buses and expected percentage of riders per school?
+- Constraints around athletics, after-school, or community partners that make 9:30 difficult for any K–8/PK?
+
+If you share those, I can run a quick optimization to minimize student-weighted time change while holding each wave within your transportation capacity targets.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir PK", 242, 570),        # 9:30
+    ("Ortega PK", 399, 560),      # 9:20
+    ("McCoppin PK", 225, 560),    # 9:20
+    ("Transition HS", 5, 480),    # 8:00
+    ("Balboa HS", 1226, 495),     # 8:15
+    ("Galileo HS", 1851, 480),    # 8:00
+    ("Everett MS", 709, 480),     # 8:00
+    ("Lick MS", 466, 510),        # 8:30
+    ("Cobb ES", 136, 520),        # 8:40
+    ("Lawton K-8", 598, 570),     # 9:30
+]
+
+options = [
+    ("7:50", 470),
+    ("8:40", 520),
+    ("9:30", 570),
+]
+
+# Precompute deltas
+import math
+
+n = len(schools)
+
+# Compute the per-school closest option (ties broken in favor of later start)
+closest = []
+for name, enr, cur in schools:
+    diffs = [(opt_name, abs(cur - t), t) for opt_name, t in options]
+    mind = min(d for _, d, _ in diffs)
+    cands = [x for x in diffs if x[1] == mind]
+    # tie-break toward later time (max t)
+    best = max(cands, key=lambda x: x[2])
+    closest.append((name, best[0]))
+closest
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = [
+    ("Muir PK", 242, 570),        # 9:30
+    ("Ortega PK", 399, 560),      # 9:20
+    ("McCoppin PK", 225, 560),    # 9:20
+    ("Transition HS", 5, 480),    # 8:00
+    ("Balboa HS", 1226, 495),     # 8:15
+    ("Galileo HS", 1851, 480),    # 8:00
+    ("Everett MS", 709, 480),     # 8:00
+    ("Lick MS", 466, 510),        # 8:30
+    ("Cobb ES", 136, 520),        # 8:40
+    ("Lawton K-8", 598, 570),     # 9:30
+]
+
+options = [
+    ("7:50", 470),
+    ("8:40", 520),
+    ("9:30", 570),
+]
+
+closest = []
+for name, enr, cur in schools:
+    diffs = [(opt_name, abs(cur - t), t) for opt_name, t in options]
+    mind = min(d for _, d, _ in diffs)
+    cands = [x for x in diffs if x[1] == mind]
+    best = max(cands, key=lambda x: x[2])
+    closest.append((name, best[0]))
+print(closest)
+
+----------------------------------------
+DECISION AGENT (Turn 2):
+----------------------------------------
+Thanks for putting that all together! Really appreciate the thinking behind it.
+
+This direction where Balboa is starting at 8:40 is getting pretty close to where I’d like things, but if it’s possible, I’d like to see if there’s a way to push my school (Balboa HS) even later—ideally, up to that last slot. I totally get that it’s a puzzle with all the busing and keeping town running, but it would mean a lot to our students to start as late as is reasonable.
+
+Is it possible to try a lineup where Balboa is starting on that later side? Maybe 9:30? And could you show what that does to both the waves and how much everyone would be shifting compared to what they’re used to? I just want to see if that sort of swap throws everything else way off or if there’s some version of it that still sort of works.
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 2):
+----------------------------------------
+Absolutely—here’s what it looks like if we put Balboa HS at 9:30, along with a couple of variations that improve wave balance. I’ll show the wave sizes and how much each school shifts from its current start.
+
+Assumptions
+- Allowed start times: 7:50 AM, 8:40 AM, 9:30 AM.
+- “Minimal change” means each school takes the closest of those three times (with Balboa fixed at 9:30).
+
+Option M: Minimal-change with Balboa at 9:30
+- 7:50 AM wave: 2,565 students (Galileo HS, Everett MS, Transition HS)
+- 8:40 AM wave: 602 students (Lick MS, Cobb ES)
+- 9:30 AM wave: 2,690 students (Balboa HS, Lawton K-8, Muir PK, Ortega PK, McCoppin PK)
+
+Shifts by school (relative to current)
+- Balboa HS: 8:15 → 9:30 = +75 minutes later
+- Galileo HS: 8:00 → 7:50 = 10 minutes earlier
+- Everett MS: 8:00 → 7:50 = 10 minutes earlier
+- Transition HS: 8:00 → 7:50 = 10 minutes earlier
+- Lick MS: 8:30 → 8:40 = +10 minutes later
+- Cobb ES: 8:40 → 8:40 = no change
+- Lawton K-8: 9:30 → 9:30 = no change
+- Muir PK: 9:30 → 9:30 = no change
+- Ortega PK: 9:20 → 9:30 = +10 minutes later
+- McCoppin PK: 9:20 → 9:30 = +10 minutes later
+
+District-wide impact
+- Average change: ~21.9 minutes/student
+- Max change: 75 minutes (Balboa)
+- Note: Excluding Balboa, the average change for all other students is ~7.9 minutes—i.e., this option concentrates the change on Balboa while keeping others very close to current.
+
+Observation
+- This is the “gentlest” way to place Balboa at 9:30, but it creates a very small 8:40 wave and two large peaks at 7:50 and 9:30.
+
+If you want a later Balboa and a more usable middle wave
+Below are two variants that move small late-start schools to 8:40 to smooth the tiering. They keep all secondary schools near their closest slot except Balboa.
+
+Option B-lite: Move McCoppin PK to 8:40 (small balance boost)
+- Waves:
+  - 7:50 AM: 2,565
+  - 8:40 AM: 827
+  - 9:30 AM: 2,465
+- Additional change vs Option M: +6,750 student-minutes (avg ~23.1 minutes/student)
+- Only difference in shifts:
+  - McCoppin PK: 9:20 → 8:40 = 40 minutes earlier (instead of +10 later)
+- Everyone else same as Option M
+- Trade-off: Modest improvement in balance for a small increase in overall change.
+
+Option B: Move Ortega PK and McCoppin PK to 8:40 (good mid-wave without touching Lawton)
+- Waves:
+  - 7:50 AM: 2,565
+  - 8:40 AM: 1,226
+  - 9:30 AM: 2,066
+- Additional change vs Option M: +18,720 student-minutes (avg ~25.1 minutes/student)
+- Differences in shifts:
+  - Ortega PK: 9:20 → 8:40 = 40 minutes earlier (instead of +10 later)
+  - McCoppin PK: 9:20 → 8:40 = 40 minutes earlier (instead of +10 later)
+- Everyone else same as Option M
+- Trade-off: Creates a solid mid-wave while keeping Lawton at 9:30; average change rises by ~3 minutes/student.
+
+Heavier-balance option (if you want a fuller 8:40 wave)
+Option D: Move Muir PK + Ortega PK + McCoppin PK to 8:40 (bigger balance, bigger change)
+- Waves:
+  - 7:50 AM: 2,565
+  - 8:40 AM: 1,468
+  - 9:30 AM: 1,824
+- Additional change vs Option M: +30,820 student-minutes (avg ~27.2 minutes/student)
+- Differences in shifts:
+  - Muir PK: 9:30 → 8:40 = 50 minutes earlier
+  - Ortega PK: 9:20 → 8:40 = 40 minutes earlier
+  - McCoppin PK: 9:20 → 8:40 = 40 minutes earlier
+- Everyone else same as Option M
+
+Quick take
+- If your priority is Balboa at 9:30 with minimal overall disruption, Option M is best—everyone else shifts 0–10 minutes, but the mid-wave is thin.
+- If transportation really needs a healthier 8:40 tier, Option B is a strong compromise: it keeps all secondary schools (other than Balboa) near their current times and builds a mid-wave of ~1,200 students.
+- Option D balances the day most clearly but asks more of PK families.
+
+Operational smoothing (regardless of option)
+- Use “doors open” windows 10–15 minutes before bell, especially for the big 7:50 and 9:30 campuses.
+- Stagger bus arrivals within those windows rather than at the exact bell.
+- Assign longest routes to the earliest tier and reuse buses across 7:50 → 8:40 → 9:30 where run times allow.
+
+Want me to optimize for a specific target (e.g., cap any wave at ≤2,200 students) while keeping Balboa at 9:30? If you share any bus capacity targets or constraints (e.g., PK earliest allowable start), I can compute the best assignment under those limits.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+schools = [
+    ("Muir PK", 242, 570),        # 9:30 current
+    ("Ortega PK", 399, 560),      # 9:20 current
+    ("McCoppin PK", 225, 560),    # 9:20 current
+    ("Transition HS", 5, 480),    # 8:00 current
+    ("Balboa HS", 1226, 495),     # 8:15 current
+    ("Galileo HS", 1851, 480),    # 8:00 current
+    ("Everett MS", 709, 480),     # 8:00 current
+    ("Lick MS", 466, 510),        # 8:30 current
+    ("Cobb ES", 136, 520),        # 8:40 current
+    ("Lawton K-8", 598, 570),     # 9:30 current
+]
+
+options = [
+    ("7:50 AM", 470),
+    ("8:40 AM", 520),
+    ("9:30 AM", 570),
+]
+
+# Helper maps
+opt_index = {t:i for i,(n,t) in enumerate(options)}
+
+# Force Balboa to 9:30 (index 2)
+force = {"Balboa HS": 2}
+
+n = len(schools)
+
+best_change = None
+best_assign = None
+best_balance = None
+
+best_balanced_assign = None
+best_balanced_score = None
+
+# weight for change vs balance (for the balanced variant)
+
+for choice in product(range(3), repeat=n):
+    # Enforce Balboa constraint
+    ok = True
+    for i,(name, enr, cur) in enumerate(schools):
+        if name in force and choice[i] != force[name]:
+            ok = False
+            break
+    if not ok:
+        continue
+    # compute weighted change and wave sizes
+    total_change = 0
+    waves = [0,0,0]
+    for i,(name, enr, cur) in enumerate(schools):
+        t = options[choice[i]][1]
+        total_change += enr * abs(cur - t)
+        waves[choice[i]] += enr
+    # Track minimal change solution
+    if best_change is None or total_change < best_change:
+        best_change = total_change
+        best_assign = choice
+        # balance proxy: sum of squares (penalizes peaks)
+        best_balance = sum(w*w for w in waves)
+    elif total_change == best_change:
+        # tie-break by better balance
+        bal = sum(w*w for w in waves)
+        if bal < best_balance:
+            best_assign = choice
+            best_balance = bal
+    # Also track a "balanced" near-optimal: allow up to +3% change from minimum, choose best balance
+
+# Now search for best balance within 3% of minimal change
+threshold = best_change * 1.03
+for choice in product(range(3), repeat=n):
+    ok = True
+    for i,(name, enr, cur) in enumerate(schools):
+        if name in force and choice[i] != force[name]:
+            ok = False
+            break
+    if not ok:
+        continue
+    total_change = 0
+    waves = [0,0,0]
+    for i,(name, enr, cur) in enumerate(schools):
+        t = options[choice[i]][1]
+        total_change += enr * abs(cur - t)
+        waves[choice[i]] += enr
+    if total_change <= threshold:
+        bal = sum(w*w for w in waves)
+        if best_balanced_score is None or bal < best_balanced_score:
+            best_balanced_score = bal
+            best_balanced_assign = choice
+
+# Prepare readable outputs
+
+def summarize(assign):
+    waves = {"7:50 AM":0, "8:40 AM":0, "9:30 AM":0}
+    per_school = []
+    total_enr = 0
+    total_weighted_change = 0
+    max_change = 0
+    for i,(name, enr, cur) in enumerate(schools):
+        slot_name, slot_time = options[assign[i]]
+        diff = slot_time - cur
+        waves[slot_name] += enr
+        total_enr += enr
+        total_weighted_change += enr * abs(diff)
+        max_change = max(max_change, abs(diff))
+        direction = "later" if diff>0 else ("earlier" if diff<0 else "no change")
+        per_school.append((name, slot_name, diff, direction, enr))
+    avg_change = total_weighted_change / total_enr
+    return waves, per_school, avg_change, max_change
+
+waves_opt, per_opt, avg_opt, max_opt = summarize(best_assign)
+waves_bal, per_bal, avg_bal, max_bal = summarize(best_balanced_assign)
+
+print("Best minimal-change with Balboa at 9:30:")
+print(waves_opt, avg_opt, max_opt)
+for row in per_opt:
+    print(row)
+
+print("\nMost balanced within ~3% of minimal change:")
+print(waves_bal, avg_bal, max_bal)
+for row in per_bal:
+    print(row)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Re-run cleanly
+from itertools import product
+
+schools = [
+    ("Muir PK", 242, 570),        # 9:30 current
+    ("Ortega PK", 399, 560),      # 9:20 current
+    ("McCoppin PK", 225, 560),    # 9:20 current
+    ("Transition HS", 5, 480),    # 8:00 current
+    ("Balboa HS", 1226, 495),     # 8:15 current
+    ("Galileo HS", 1851, 480),    # 8:00 current
+    ("Everett MS", 709, 480),     # 8:00 current
+    ("Lick MS", 466, 510),        # 8:30 current
+    ("Cobb ES", 136, 520),        # 8:40 current
+    ("Lawton K-8", 598, 570),     # 9:30 current
+]
+
+options = [
+    ("7:50 AM", 470),
+    ("8:40 AM", 520),
+    ("9:30 AM", 570),
+]
+
+force = {"Balboa HS": 2}
+
+n = len(schools)
+
+best_change = None
+best_assign = None
+best_balance = None
+best_balanced_assign = None
+best_balanced_score = None
+
+for choice in product(range(3), repeat=n):
+    ok = True
+    for i,(name, enr, cur) in enumerate(schools):
+        if name in force and choice[i] != force[name]:
+            ok = False
+            break
+    if not ok:
+        continue
+    total_change = 0
+    waves = [0,0,0]
+    for i,(name, enr, cur) in enumerate(schools):
+        t = options[choice[i]][1]
+        total_change += enr * abs(cur - t)
+        waves[choice[i]] += enr
+    if best_change is None or total_change < best_change:
+        best_change = total_change
+        best_assign = choice
+        best_balance = sum(w*w for w in waves)
+    elif total_change == best_change:
+        bal = sum(w*w for w in waves)
+        if bal < best_balance:
+            best_assign = choice
+            best_balance = bal
+
+threshold = best_change * 1.03
+for choice in product(range(3), repeat=n):
+    ok = True
+    for i,(name, enr, cur) in enumerate(schools):
+        if name in force and choice[i] != force[name]:
+            ok = False
+            break
+    if not ok:
+        continue
+    total_change = 0
+    waves = [0,0,0]
+    for i,(name, enr, cur) in enumerate(schools):
+        t = options[choice[i]][1]
+        total_change += enr * abs(cur - t)
+        waves[choice[i]] += enr
+    if total_change <= threshold:
+        bal = sum(w*w for w in waves)
+        if best_balanced_score is None or bal < best_balanced_score:
+            best_balanced_score = bal
+            best_balanced_assign = choice
+
+
+def summarize(assign):
+    waves = {"7:50 AM":0, "8:40 AM":0, "9:30 AM":0}
+    per_school = []
+    total_enr = 0
+    total_weighted_change = 0
+    max_change = 0
+    for i,(name, enr, cur) in enumerate(schools):
+        slot_name, slot_time = options[assign[i]]
+        diff = slot_time - cur
+        waves[slot_name] += enr
+        total_enr += enr
+        total_weighted_change += enr * abs(diff)
+        max_change = max(max_change, abs(diff))
+        direction = "later" if diff>0 else ("earlier" if diff<0 else "no change")
+        per_school.append((name, slot_name, diff, direction, enr))
+    avg_change = total_weighted_change / total_enr
+    return waves, per_school, avg_change, max_change
+
+waves_opt, per_opt, avg_opt, max_opt = summarize(best_assign)
+waves_bal, per_bal, avg_bal, max_bal = summarize(best_balanced_assign)
+
+print("Best minimal-change with Balboa at 9:30:")
+print(waves_opt, avg_opt, max_opt)
+for row in per_opt:
+    print(row)
+
+print("\nMost balanced within ~3% of minimal change:")
+print(waves_bal, avg_bal, max_bal)
+for row in per_bal:
+    print(row)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: from itertools import product
+
+# Data: (name, enrollment, current_start_minutes)
+schools = [
+    ("Muir PK", 242, 570),        # 9:30 current
+    ("Ortega PK", 399, 560),      # 9:20 current
+    ("McCoppin PK", 225, 560),    # 9:20 current
+    ("Transition HS", 5, 480),    # 8:00 current
+    ("Balboa HS", 1226, 495),     # 8:15 current
+    ("Galileo HS", 1851, 480),    # 8:00 current
+    ("Everett MS", 709, 480),     # 8:00 current
+    ("Lick MS", 466, 510),        # 8:30 current
+    ("Cobb ES", 136, 520),        # 8:40 current
+    ("Lawton K-8", 598, 570),     # 9:30 current
+]
+
+# Options: (label, minutes)
+options = [
+    ("7:50 AM", 470),
+    ("8:40 AM", 520),
+    ("9:30 AM", 570),
+]
+
+# Force Balboa to 9:30
+force = {"Balboa HS": 2}  # index 2 in options
+
+n = len(schools)
+
+best_change = None
+best_assign = None
+best_balance = None
+
+# Enumerate all assignments that respect the Balboa constraint
+for choice in product(range(3), repeat=n):
+    valid = True
+    for i,(name, _, _) in enumerate(schools):
+        if name in force and choice[i] != force[name]:
+            valid = False
+            break
+    if not valid:
+        continue
+    # compute weighted total change and wave loads
+    total_change = 0
+    waves = [0,0,0]
+    for i,(name, enr, cur) in enumerate(schools):
+        t = options[choice[i]][1]
+        total_change += enr * abs(cur - t)
+        waves[choice[i]] += enr
+    # Keep the minimal student-weighted change; tie-break by better balance (sum of squares)
+    bal = sum(w*w for w in waves)
+    if best_change is None or total_change < best_change or (total_change == best_change and bal < best_balance):
+        best_change = total_change
+        best_assign = choice
+        best_balance = bal
+
+# Also find the most balanced solution within 3% of minimal change
+threshold = best_change * 1.03
+best_balanced_assign = None
+best_balanced_score = None
+for choice in product(range(3), repeat=n):
+    valid = True
+    for i,(name, _, _) in enumerate(schools):
+        if name in force and choice[i] != force[name]:
+            valid = False
+            break
+    if not valid:
+        continue
+    total_change = 0
+    waves = [0,0,0]
+    for i,(name, enr, cur) in enumerate(schools):
+        t = options[choice[i]][1]
+        total_change += enr * abs(cur - t)
+        waves[choice[i]] += enr
+    if total_change <= threshold:
+        bal = sum(w*w for w in waves)
+        if best_balanced_assign is None or bal < best_balanced_score:
+            best_balanced_assign = choice
+            best_balanced_score = bal
+
+# Summaries
+
+def summarize(assign):
+    wave_counts = {label:0 for label,_ in options}
+    per_school = []
+    total_enr = 0
+    total_weighted_change = 0
+    max_change = 0
+    for i,(name, enr, cur) in enumerate(schools):
+        label, t = options[assign[i]]
+        diff = t - cur
+        wave_counts[label] += enr
+        total_enr += enr
+        total_weighted_change += enr * abs(diff)
+        max_change = max(max_change, abs(diff))
+        per_school.append((name, label, diff))
+    avg_change = total_weighted_change / total_enr
+    return wave_counts, per_school, avg_change, max_change
+
+waves_opt, per_opt, avg_opt, max_opt = summarize(best_assign)
+waves_bal, per_bal, avg_bal, max_bal = summarize(best_balanced_assign)
+
+print("Minimal-change (Balboa forced to 9:30):")
+print(waves_opt)
+print(round(avg_opt,2), max_opt)
+for row in per_opt:
+    print(row)
+
+print("\nMost balanced within 3% of minimal-change:")
+print(waves_bal)
+print(round(avg_bal,2), max_bal)
+for row in per_bal:
+    print(row)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Start a fresh, minimal repro in one cell to avoid state issues
+from itertools import product
+
+schools = [
+    ("Muir PK", 242, 570),        # 9:30 current
+    ("Ortega PK", 399, 560),      # 9:20 current
+    ("McCoppin PK", 225, 560),    # 9:20 current
+    ("Transition HS", 5, 480),    # 8:00 current
+    ("Balboa HS", 1226, 495),     # 8:15 current
+    ("Galileo HS", 1851, 480),    # 8:00 current
+    ("Everett MS", 709, 480),     # 8:00 current
+    ("Lick MS", 466, 510),        # 8:30 current
+    ("Cobb ES", 136, 520),        # 8:40 current
+    ("Lawton K-8", 598, 570),     # 9:30 current
+]
+
+options = [
+    ("7:50 AM", 470),
+    ("8:40 AM", 520),
+    ("9:30 AM", 570),
+]
+
+force = {"Balboa HS": 2}
+
+# Enumerate all assignments
+best_change = None
+best_assign = None
+best_balance = None
+
+for choice in product(range(3), repeat=len(schools)):
+    # enforce Balboa constraint
+    valid = True
+    for i,(name, _, _) in enumerate(schools):
+        if name in force and choice[i] != force[name]:
+            valid = False
+            break
+    if not valid:
+        continue
+    # compute metrics
+    total_change = 0
+    waves = [0,0,0]
+    for i,(name, enr, cur) in enumerate(schools):
+        label, t = options[choice[i]]
+        total_change += enr * abs(cur - t)
+        waves[choice[i]] += enr
+    bal = sum(w*w for w in waves)
+    if best_change is None or total_change < best_change or (total_change == best_change and bal < best_balance):
+        best_change = total_change
+        best_assign = choice
+        best_balance = bal
+
+# Most balanced within 3% of min change
+threshold = best_change * 1.03
+best_balanced_assign = None
+best_balanced_score = None
+for choice in product(range(3), repeat=len(schools)):
+    valid = True
+    for i,(name, _, _) in enumerate(schools):
+        if name in force and choice[i] != force[name]:
+            valid = False
+            break
+    if not valid:
+        continue
+    total_change = 0
+    waves = [0,0,0]
+    for i,(name, enr, cur) in enumerate(schools):
+        label, t = options[choice[i]]
+        total_change += enr * abs(cur - t)
+        waves[choice[i]] += enr
+    if total_change <= threshold:
+        bal = sum(w*w for w in waves)
+        if best_balanced_assign is None or bal < best_balanced_score:
+            best_balanced_assign = choice
+            best_balanced_score = bal
+
+# Summaries
+
+def summarize(assign):
+    wave_counts = {label:0 for label,_ in options}
+    per_school = []
+    total_enr = 0
+    total_weighted_change = 0
+    max_change = 0
+    for i,(name, enr, cur) in enumerate(schools):
+        label, t = options[assign[i]]
+        diff = t - cur
+        wave_counts[label] += enr
+        total_enr += enr
+        total_weighted_change += enr * abs(diff)
+        max_change = max(max_change, abs(diff))
+        per_school.append((name, label, diff))
+    avg_change = total_weighted_change / total_enr
+    return wave_counts, per_school, avg_change, max_change
+
+waves_opt, per_opt, avg_opt, max_opt = summarize(best_assign)
+waves_bal, per_bal, avg_bal, max_bal = summarize(best_balanced_assign)
+
+print("Minimal-change (Balboa forced to 9:30):")
+print(waves_opt)
+print(round(avg_opt,2), max_opt)
+for row in per_opt:
+    print(row)
+
+print("\nMost balanced within 3% of minimal-change:")
+print(waves_bal)
+print(round(avg_bal,2), max_bal)
+for row in per_bal:
+    print(row)
+
+----------------------------------------
+DECISION AGENT (Turn 3):
+----------------------------------------
+Thank you, this is super helpful to see all in one place. Seeing Balboa at that later slot looks really good to me! But I’m noticing that with this setup, that middle wave at 8:40 is looking a bit thin—most families are bunched way early or late. I imagine that’s not ideal if we’re trying to avoid big bus and drop off crunches.
+
+Do you think it’d be possible to come up with one more schedule where that middle wave feels a little more balanced—maybe with more students at 8:40—without making it a really rough change for any one group? I’d love to at least see what that looks like, especially if you keep Balboa at that later time.
+
+And if you could show me exactly which schools land in each slot in whatever option ends up with the most balanced crowd, that’d be great!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 3):
+----------------------------------------
+Yes—keeping Balboa at 9:30, we can thicken the 8:40 wave and keep everyone else’s change at 40 minutes or less. Here’s the most balanced lineup under that cap.
+
+Balanced (Balboa fixed at 9:30; max change for any other school ≤40 min)
+- 7:50 AM (1,856 students; ~31.7%)
+  - Galileo HS: 8:00 → 7:50 (10 min earlier)
+  - Transition HS: 8:00 → 7:50 (10 min earlier)
+
+- 8:40 AM (1,935 students; ~33.0%)
+  - Everett MS: 8:00 → 8:40 (40 min later)
+  - Lick MS: 8:30 → 8:40 (10 min later)
+  - Cobb ES: 8:40 → 8:40 (no change)
+  - Ortega PK: 9:20 → 8:40 (40 min earlier)
+  - McCoppin PK: 9:20 → 8:40 (40 min earlier)
+
+- 9:30 AM (2,066 students; ~35.3%)
+  - Balboa HS: 8:15 → 9:30 (75 min later)
+  - Lawton K–8: 9:30 → 9:30 (no change)
+  - Muir PK: 9:30 → 9:30 (no change)
+
+What this does to changes
+- Max change: 75 minutes (Balboa, which you’re requesting).
+- Max change for anyone else: 40 minutes (Everett, Ortega PK, McCoppin PK).
+- Average change: ~28.8 minutes per student district-wide.
+  - Excluding Balboa: ~16.5 minutes per student.
+
+Why this is a good “middle-wave fix”
+- Waves are nearly even: 1,856 / 1,935 / 2,066.
+- No large school (like Galileo or Lawton) takes a big shift.
+- The 8:40 tier becomes fully usable for routing and drop-offs without creating a new peak.
+
+If you’d prefer a gentler tweak that moves fewer families
+- Keep the same as above but move only Everett (+40) and Ortega (-40) to 8:40; keep McCoppin at 9:30.
+  - Waves: 7:50 = 1,856; 8:40 = 1,710; 9:30 = 2,291.
+  - Average change ~27.6 minutes; still much better mid-wave than the “minimal-change” with Balboa late, but not as balanced as the plan above.
+
+If you share any hard limits (for example “no PK earlier than 8:40” or “no middle school change >30 minutes”), I can re-run this and produce the best-balanced schedule within those exact bounds.
+
+----------------------------------------
+DECISION AGENT (Turn 4):
+----------------------------------------
+These are looking really close! The crowd across the start times looks much more balanced, and I appreciate that, but I’m still feeling like the average change might be creeping a bit high across the board. Is there any chance you could show me an option where that average shift each school has to make drops a bit lower—but still lets Balboa hang onto that 9:30 spot? Even if it means the middle wave is thinner again, I just want to get a sense for the range.
+
+If you’re able to put those options in a table that lines up start times and change-from-current for each school, that makes it super easy to compare. Thanks!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 4):
+----------------------------------------
+Great request. Keeping Balboa at 9:30, the lowest possible district-wide average change is the “minimal-change” lineup (thin middle wave). Below are two low-average options you can compare side-by-side, plus a slightly thicker middle that’s still moderate. Each shows the new start and change from current.
+
+Option A — Lowest average change (Balboa at 9:30; thinnest middle)
+- Waves: 7:50 = 2,565 | 8:40 = 602 | 9:30 = 2,690
+- Average change ≈ 21.9 minutes/student (minimum achievable with Balboa at 9:30)
+- Max change: 75 (Balboa); all others ≤10
+
+School | New start | Change from current
+- Galileo HS | 7:50 | 10 min earlier
+- Everett MS | 7:50 | 10 min earlier
+- Transition HS | 7:50 | 10 min earlier
+- Lick MS | 8:40 | 10 min later
+- Cobb ES | 8:40 | no change
+- Balboa HS | 9:30 | 75 min later
+- Lawton K–8 | 9:30 | no change
+- Muir PK | 9:30 | no change
+- Ortega PK | 9:30 | 10 min later
+- McCoppin PK | 9:30 | 10 min later
+
+Option B — Gentle mid-wave boost (move McCoppin to 8:40)
+- Waves: 7:50 = 2,565 | 8:40 = 827 | 9:30 = 2,465
+- Average change ≈ 23.1 minutes/student
+- Max change: 75 (Balboa); next-highest: 40 (McCoppin)
+
+School | New start | Change from current
+- Galileo HS | 7:50 | 10 min earlier
+- Everett MS | 7:50 | 10 min earlier
+- Transition HS | 7:50 | 10 min earlier
+- Lick MS | 8:40 | 10 min later
+- Cobb ES | 8:40 | no change
+- McCoppin PK | 8:40 | 40 min earlier
+- Balboa HS | 9:30 | 75 min later
+- Lawton K–8 | 9:30 | no change
+- Muir PK | 9:30 | no change
+- Ortega PK | 9:30 | 10 min later
+
+Option C — Slightly fuller middle (move Ortega to 8:40)
+- Waves: 7:50 = 2,565 | 8:40 = 1,001 | 9:30 = 2,291
+- Average change ≈ 24.0 minutes/student
+- Max change: 75 (Balboa); next-highest: 40 (Ortega)
+
+School | New start | Change from current
+- Galileo HS | 7:50 | 10 min earlier
+- Everett MS | 7:50 | 10 min earlier
+- Transition HS | 7:50 | 10 min earlier
+- Lick MS | 8:40 | 10 min later
+- Cobb ES | 8:40 | no change
+- Ortega PK | 8:40 | 40 min earlier
+- Balboa HS | 9:30 | 75 min later
+- Lawton K–8 | 9:30 | no change
+- Muir PK | 9:30 | no change
+- McCoppin PK | 9:30 | 10 min later
+
+How to use this
+- Option A gives you the absolute lowest average change while keeping Balboa at 9:30 (trade-off: a thin 8:40 tier).
+- Option B/C nudge more students into 8:40 without large new disruptions; average change stays notably below the more balanced plan we discussed earlier.
+
+If you share any specific caps (e.g., “no PK earlier than 8:40” or “no MS change >30 minutes”), I can re-run and give you the best plan under those exact bounds.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Compute lowest-average-change schedule with Balboa at 9:30 and a near-min variant that's more balanced
+from itertools import product
+
+# Data: (name, enrollment, current_start_minutes)
+schools = [
+    ("Muir PK", 242, 570),        # 9:30 current
+    ("Ortega PK", 399, 560),      # 9:20 current
+    ("McCoppin PK", 225, 560),    # 9:20 current
+    ("Transition HS", 5, 480),    # 8:00 current
+    ("Balboa HS", 1226, 495),     # 8:15 current
+    ("Galileo HS", 1851, 480),    # 8:00 current
+    ("Everett MS", 709, 480),     # 8:00 current
+    ("Lick MS", 466, 510),        # 8:30 current
+    ("Cobb ES", 136, 520),        # 8:40 current
+    ("Lawton K-8", 598, 570),     # 9:30 current
+]
+
+# Options: (label, minutes)
+options = [
+    ("7:50 AM", 470),
+    ("8:40 AM", 520),
+    ("9:30 AM", 570),
+]
+label_to_idx = {label:i for i,(label,_) in enumerate(options)}
+
+# Force: Balboa at 9:30 index 2
+force = {"Balboa HS": 2}
+
+n = len(schools)
+
+# Helper to compute metrics
+
+def eval_choice(choice):
+    total_change = 0
+    waves = [0,0,0]
+    per = []
+    for i,(name,enr,cur) in enumerate(schools):
+        idx = choice[i]
+        label, t = options[idx]
+        diff = t - cur
+        per.append((name, label, diff, enr))
+        total_change += enr * abs(diff)
+        waves[idx] += enr
+    return total_change, waves, per
+
+best_change = None
+best_assign = None
+best_balance = None
+
+# Enumerate all assignments that satisfy force
+for choice in product(range(3), repeat=n):
+    ok = True
+    for i,(name, _, _) in enumerate(schools):
+        if name in force and choice[i] != force[name]:
+            ok = False
+            break
+    if not ok:
+        continue
+    total_change, waves, _ = eval_choice(choice)
+    bal = sum(w*w for w in waves)
+    if best_change is None or total_change < best_change or (total_change == best_change and bal < best_balance):
+        best_change = total_change
+        best_assign = choice
+        best_balance = bal
+
+# Find best balance within 3% of minimal change
+threshold = best_change * 1.03
+best_balanced_assign = None
+best_balanced_score = None
+best_balanced_change = None
+for choice in product(range(3), repeat=n):
+    ok = True
+    for i,(name, _, _) in enumerate(schools):
+        if name in force and choice[i] != force[name]:
+            ok = False
+            break
+    if not ok:
+        continue
+    total_change, waves, _ = eval_choice(choice)
+    if total_change <= threshold:
+        bal = sum(w*w for w in waves)
+        if best_balanced_assign is None or bal < best_balanced_score:
+            best_balanced_assign = choice
+            best_balanced_score = bal
+            best_balanced_change = total_change
+
+# Prepare summaries
+
+def summarize(assign):
+    total_enr = sum(enr for _,enr,_ in schools)
+    total_change, waves, per = eval_choice(assign)
+    avg_change = total_change / total_enr
+    max_change = max(abs(diff) for _,_,diff,_ in per)
+    # Build dicts
+    per_dict = {name:(label, diff) for name,label,diff,_ in per}
+    waves_named = {options[i][0]: waves[i] for i in range(3)}
+    return avg_change, max_change, waves_named, per_dict
+
+avg_min, max_min, waves_min, per_min = summarize(best_assign)
+avg_bal, max_bal, waves_bal, per_bal = summarize(best_balanced_assign)
+
+print("Lowest-average assignment (Balboa at 9:30):")
+print("avg change:", round(avg_min,2), "max:", max_min, "waves:", waves_min)
+for name in [s[0] for s in schools]:
+    print(name, per_min[name])
+
+print("\nMost-balanced within 3% of min-change:")
+print("avg change:", round(avg_bal,2), "max:", max_bal, "waves:", waves_bal)
+for name in [s[0] for s in schools]:
+    print(name, per_bal[name])
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Run cleanly in one cell
+from itertools import product
+
+schools = [
+    ("Muir PK", 242, 570),        # 9:30 current
+    ("Ortega PK", 399, 560),      # 9:20 current
+    ("McCoppin PK", 225, 560),    # 9:20 current
+    ("Transition HS", 5, 480),    # 8:00 current
+    ("Balboa HS", 1226, 495),     # 8:15 current
+    ("Galileo HS", 1851, 480),    # 8:00 current
+    ("Everett MS", 709, 480),     # 8:00 current
+    ("Lick MS", 466, 510),        # 8:30 current
+    ("Cobb ES", 136, 520),        # 8:40 current
+    ("Lawton K-8", 598, 570),     # 9:30 current
+]
+
+options = [
+    ("7:50 AM", 470),
+    ("8:40 AM", 520),
+    ("9:30 AM", 570),
+]
+
+force = {"Balboa HS": 2}
+
+n = len(schools)
+
+# Helpers
+
+def eval_choice(choice):
+    total_change = 0
+    waves = [0,0,0]
+    per = []
+    for i,(name,enr,cur) in enumerate(schools):
+        idx = choice[i]
+        label, t = options[idx]
+        diff = t - cur
+        per.append((name, label, diff, enr))
+        total_change += enr * abs(diff)
+        waves[idx] += enr
+    return total_change, waves, per
+
+best_change = None
+best_assign = None
+best_balance = None
+
+for choice in product(range(3), repeat=n):
+    if any((name in force and choice[i] != force[name]) for i,(name,_,_) in enumerate(schools)):
+        continue
+    total_change, waves, _ = eval_choice(choice)
+    bal = sum(w*w for w in waves)
+    if best_change is None or total_change < best_change or (total_change == best_change and bal < best_balance):
+        best_change = total_change
+        best_assign = choice
+        best_balance = bal
+
+threshold = best_change * 1.03
+best_balanced_assign = None
+best_balanced_score = None
+best_balanced_change = None
+
+for choice in product(range(3), repeat=n):
+    if any((name in force and choice[i] != force[name]) for i,(name,_,_) in enumerate(schools)):
+        continue
+    total_change, waves, _ = eval_choice(choice)
+    if total_change <= threshold:
+        bal = sum(w*w for w in waves)
+        if best_balanced_assign is None or bal < best_balanced_score:
+            best_balanced_assign = choice
+            best_balanced_score = bal
+            best_balanced_change = total_change
+
+# Summaries
+
+def summarize(assign):
+    total_enr = sum(enr for _,enr,_ in schools)
+    total_change, waves, per = eval_choice(assign)
+    avg_change = total_change / total_enr
+    max_change = max(abs(diff) for _,_,diff,_ in per)
+    per_dict = {name:(label, diff) for name,label,diff,_ in per}
+    waves_named = {options[i][0]: waves[i] for i in range(3)}
+    return avg_change, max_change, waves_named, per_dict
+
+avg_min, max_min, waves_min, per_min = summarize(best_assign)
+avg_bal, max_bal, waves_bal, per_bal = summarize(best_balanced_assign)
+
+print("Lowest-average assignment (Balboa at 9:30):")
+print("avg change:", round(avg_min,2), "max:", max_min, "waves:", waves_min)
+for name in [s[0] for s in schools]:
+    print(name, per_min[name])
+
+print("\nMost-balanced within 3% of min-change:")
+print("avg change:", round(avg_bal,2), "max:", max_bal, "waves:", waves_bal)
+for name in [s[0] for s in schools]:
+    print(name, per_bal[name])
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # One more clean run
+from itertools import product
+
+schools = [
+    ("Muir PK", 242, 570),        # 9:30 current
+    ("Ortega PK", 399, 560),      # 9:20 current
+    ("McCoppin PK", 225, 560),    # 9:20 current
+    ("Transition HS", 5, 480),    # 8:00 current
+    ("Balboa HS", 1226, 495),     # 8:15 current
+    ("Galileo HS", 1851, 480),    # 8:00 current
+    ("Everett MS", 709, 480),     # 8:00 current
+    ("Lick MS", 466, 510),        # 8:30 current
+    ("Cobb ES", 136, 520),        # 8:40 current
+    ("Lawton K-8", 598, 570),     # 9:30 current
+]
+
+options = [
+    ("7:50 AM", 470),
+    ("8:40 AM", 520),
+    ("9:30 AM", 570),
+]
+
+force = {"Balboa HS": 2}
+
+n = len(schools)
+
+# Helpers
+
+def eval_choice(choice):
+    total_change = 0
+    waves = [0,0,0]
+    per = []
+    for i,(name,enr,cur) in enumerate(schools):
+        idx = choice[i]
+        label, t = options[idx]
+        diff = t - cur
+        per.append((name, label, diff, enr))
+        total_change += enr * abs(diff)
+        waves[idx] += enr
+    return total_change, waves, per
+
+best_change = None
+best_assign = None
+best_balance = None
+
+for choice in product(range(3), repeat=n):
+    ok = True
+    for i,(name,_,_) in enumerate(schools):
+        if name in force and choice[i] != force[name]:
+            ok = False
+            break
+    if not ok:
+        continue
+    total_change, waves, _ = eval_choice(choice)
+    bal = sum(w*w for w in waves)
+    if best_change is None or total_change < best_change or (total_change == best_change and bal < best_balance):
+        best_change = total_change
+        best_assign = choice
+        best_balance = bal
+
+threshold = best_change * 1.03
+best_balanced_assign = None
+best_balanced_score = None
+best_balanced_change = None
+
+for choice in product(range(3), repeat=n):
+    ok = True
+    for i,(name,_,_) in enumerate(schools):
+        if name in force and choice[i] != force[name]:
+            ok = False
+            break
+    if not ok:
+        continue
+    total_change, waves, _ = eval_choice(choice)
+    if total_change <= threshold:
+        bal = sum(w*w for w in waves)
+        if best_balanced_assign is None or bal < best_balanced_score:
+            best_balanced_assign = choice
+            best_balanced_score = bal
+            best_balanced_change = total_change
+
+# Summaries
+
+def summarize(assign):
+    total_enr = sum(enr for _,enr,_ in schools)
+    total_change, waves, per = eval_choice(assign)
+    avg_change = total_change / total_enr
+    max_change = max(abs(diff) for _,_,diff,_ in per)
+    per_dict = {name:(label, diff) for name,label,diff,_ in per}
+    waves_named = {options[i][0]: waves[i] for i in range(3)}
+    return avg_change, max_change, waves_named, per_dict
+
+avg_min, max_min, waves_min, per_min = summarize(best_assign)
+avg_bal, max_bal, waves_bal, per_bal = summarize(best_balanced_assign)
+
+print("Lowest-average assignment (Balboa at 9:30):")
+print("avg change:", round(avg_min,2), "max:", max_min, "waves:", waves_min)
+for name in [s[0] for s in schools]:
+    print(name, per_min[name])
+
+print("\nMost-balanced within 3% of min-change:")
+print("avg change:", round(avg_bal,2), "max:", max_bal, "waves:", waves_bal)
+for name in [s[0] for s in schools]:
+    print(name, per_bal[name])
+
+----------------------------------------
+DECISION AGENT (Turn 5):
+----------------------------------------
+Thanks—seeing these side by side makes it much clearer for me! Out of these, I really do like Option A for its gentle change on almost everyone (besides Balboa shifting later, which I’m advocating for). 
+
+But I’m still wondering if there’s a way to get that average change to dip a little under 20 minutes per student—or do you think this is as low as it goes if Balboa is at the latest slot? Just want to make sure I’m seeing the full range before giving thoughts on what works best.
+
+And just to confirm, could you give me the summary table with the full new start times for every school and which wave counts as the busiest, just on the “Option A” plan? That way I’ve got it all in one place. Appreciate your patience and help!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 5):
+----------------------------------------
+Short answer on the average: with Balboa fixed at 9:30, 21.94 minutes per student is the absolute minimum district-wide average change. We brute-forced all possible assignments under that constraint, and none can get the average under 20. The reason is Balboa’s 75-minute move dominates the average; everyone else can stay within 0–10 minutes in the minimum solution.
+
+Option A summary (minimal-average plan with Balboa at 9:30)
+- Wave sizes
+  - 7:50 AM: 2,565 students
+  - 8:40 AM: 602 students
+  - 9:30 AM: 2,690 students
+- Busiest wave: 9:30 AM (2,690 students)
+- Average change: 21.94 minutes/student (district-wide)
+  - Excluding Balboa: ~7.9 minutes/student
+- Max change: 75 minutes (Balboa)
+
+Per-school new starts and changes
+- Galileo HS (HS): New 7:50 AM | 10 min earlier (from 8:00)
+- Everett MS (MS): New 7:50 AM | 10 min earlier (from 8:00)
+- Transition Training Center (HS): New 7:50 AM | 10 min earlier (from 8:00)
+- Lick MS (MS): New 8:40 AM | 10 min later (from 8:30)
+- Cobb ES (ES): New 8:40 AM | no change (stays 8:40)
+- Balboa HS (HS): New 9:30 AM | 75 min later (from 8:15)
+- Lawton K–8 (K–8): New 9:30 AM | no change (stays 9:30)
+- Muir (John) PK (PK): New 9:30 AM | no change (stays 9:30)
+- Ortega (Jose) PK (PK): New 9:30 AM | 10 min later (from 9:20)
+- McCoppin (Frank) PK (PK): New 9:30 AM | 10 min later (from 9:20)
+
+If you later want me to target a specific average (e.g., “keep average ≤24 while ensuring 8:40 has at least 1,200 students”) I can return the best assignment under that exact target.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: schools = {
+    'Muir PK': (242, 570),
+    'Ortega PK': (399, 560),
+    'McCoppin PK': (225, 560),
+    'Transition HS': (5, 480),
+    'Balboa HS': (1226, 495),
+    'Galileo HS': (1851, 480),
+    'Everett MS': (709, 480),
+    'Lick MS': (466, 510),
+    'Cobb ES': (136, 520),
+    'Lawton K-8': (598, 570),
+}
+
+# Option A mapping
+assign_minutes = {
+    'Muir PK': 570,
+    'Ortega PK': 570,
+    'McCoppin PK': 570,
+    'Transition HS': 470,
+    'Balboa HS': 570,
+    'Galileo HS': 470,
+    'Everett MS': 470,
+    'Lick MS': 520,
+    'Cobb ES': 520,
+    'Lawton K-8': 570,
+}
+
+total_enr = sum(enr for enr,_ in schools.values())
+weighted_change = 0
+max_change = 0
+per_school = []
+for name,(enr,cur) in schools.items():
+    new = assign_minutes[name]
+    diff = abs(new - cur)
+    weighted_change += enr * diff
+    max_change = max(max_change, diff)
+    per_school.append((name, new, diff, enr))
+
+avg_change = weighted_change / total_enr
+print('Total enrollment:', total_enr)
+print('Weighted change (student-min):', weighted_change)
+print('Average change (min/student):', round(avg_change,2))
+print('Max change (min):', max_change)
+
+# Wave sizes
+waves = {470:0, 520:0, 570:0}
+for name,(enr,cur) in schools.items():
+    waves[assign_minutes[name]] += enr
+print('Waves:', waves)
+
+# Also compute minimal possible average given Balboa forced to 9:30 by enumerating all choices (brute force)
+from itertools import product
+opts = [470,520,570]
+# Constraint: Balboa HS -> 570
+names = list(schools.keys())
+min_weighted = None
+best_assign = None
+for choice in product(opts, repeat=len(names)):
+    # enforce
+    mapping = dict(zip(names, choice))
+    if mapping['Balboa HS'] != 570:
+        continue
+    # compute weighted change
+    wc = 0
+    for name in names:
+        enr, cur = schools[name]
+        wc += enr * abs(mapping[name] - cur)
+    if min_weighted is None or wc < min_weighted:
+        min_weighted = wc
+        best_assign = mapping
+
+print('Minimal weighted change with Balboa at 9:30:', min_weighted)
+print('Corresponding average:', round(min_weighted/total_enr,2))
+# Compare if Option A is that minimal
+print('Is Option A minimal?', min_weighted == weighted_change)
+
+----------------------------------------
+DECISION AGENT (Turn 6):
+----------------------------------------
+Thank you for laying that out so clearly—it’s great to know that, with Balboa starting at 9:30, this option is as smooth as it gets for average change.
+
+I’m real close to happy with this. If there was a way to whittle that average down further, I’d probably jump on it—but it makes sense that Balboa’s late move tips the scale.
+
+Just for peace of mind, could we double-check one more lineup: what happens if you move Lawton K-8, Muir PK, Ortega PK, or McCoppin PK into that middle wave at 8:40? I’m curious if shifting even just one or two of those helps out at all with that biggest wave, without making things rougher on families. Essentially, I want to see if the bumps get a little smoother between waves or if that just isn't worth it, change-wise.
+
+I really appreciate your patience running through these!
+
+----------------------------------------
+OPTIMIZATION AGENT (Turn 6):
+----------------------------------------
+Great question. I checked what happens if you move one or two of the late starters (Lawton K–8, Muir PK, Ortega PK, McCoppin PK) into the 8:40 wave, starting from Option A (Balboa at 9:30; thin middle). Here’s the quick read:
+
+Key reminder about the peak
+- If you only move schools from 9:30 → 8:40 (and leave 7:50 as-is), the largest wave will be 7:50 with 2,565 students. You can thin the 9:30 wave a lot, but you won’t drive the overall peak below 2,565 without shifting something out of 7:50.
+
+Baseline (Option A)
+- Waves: 7:50 = 2,565 | 8:40 = 602 | 9:30 = 2,690
+- Busiest: 9:30 (2,690)
+- Average change: 21.94 minutes/student
+- Max change: 75 (Balboa)
+
+Single-school moves to 8:40
+- Move McCoppin PK (225) to 8:40
+  - Waves: 7:50 = 2,565 | 8:40 = 827 | 9:30 = 2,465
+  - Busiest: 7:50 (2,565) — peak drops from 2,690 to 2,565
+  - Average change: ~23.09 (+1.15)
+  - Largest added shift: McCoppin families 40 min earlier (from 9:20)
+
+- Move Ortega PK (399) to 8:40
+  - Waves: 7:50 = 2,565 | 8:40 = 1,001 | 9:30 = 2,291
+  - Busiest: 7:50 (2,565)
+  - Average change: ~23.99 (+2.05)
+  - Largest added shift: Ortega families 40 min earlier (from 9:20)
+
+- Move Muir PK (242) to 8:40
+  - Waves: 7:50 = 2,565 | 8:40 = 844 | 9:30 = 2,448
+  - Busiest: 7:50 (2,565)
+  - Average change: ~24.01 (+2.07)
+  - Largest added shift: Muir families 50 min earlier (from 9:30)
+
+- Move Lawton K–8 (598) to 8:40
+  - Waves: 7:50 = 2,565 | 8:40 = 1,200 | 9:30 = 2,092
+  - Busiest: 7:50 (2,565)
+  - Average change: ~27.05 (+5.11)
+  - Largest added shift: Lawton families 50 min earlier (from 9:30)
+
+Two-school moves to 8:40 (most practical combos)
+- Ortega + McCoppin
+  - Waves: 7:50 = 2,565 | 8:40 = 1,226 | 9:30 = 2,066
+  - Busiest: 7:50 (2,565)
+  - Average change: ~25.14 (+3.20)
+  - Added shifts: 40 min earlier for both Ortega and McCoppin
+
+- Muir + McCoppin
+  - Waves: 7:50 = 2,565 | 8:40 = 1,069 | 9:30 = 2,223
+  - Busiest: 7:50 (2,565)
+  - Average change: ~25.16 (+3.22)
+  - Added shifts: Muir 50 earlier; McCoppin 40 earlier
+
+- Muir + Ortega
+  - Waves: 7:50 = 2,565 | 8:40 = 1,243 | 9:30 = 2,049
+  - Busiest: 7:50 (2,565)
+  - Average change: ~26.05 (+4.11)
+  - Added shifts: Muir 50 earlier; Ortega 40 earlier
+
+- Lawton + McCoppin
+  - Waves: 7:50 = 2,565 | 8:40 = 1,425 | 9:30 = 1,867
+  - Busiest: 7:50 (2,565)
+  - Average change: ~28.20 (+6.26)
+  - Added shifts: Lawton 50 earlier; McCoppin 40 earlier
+
+- Lawton + Ortega
+  - Waves: 7:50 = 2,565 | 8:40 = 1,599 | 9:30 = 1,693
+  - Busiest: 7:50 (2,565)
+  - Average change: ~29.09 (+7.15)
+  - Added shifts: Lawton 50 earlier; Ortega 40 earlier
+
+What’s “worth it,” change-wise?
+- Smallest-impact smoothing: Move McCoppin alone. It trims the late peak to 2,465 and thickens 8:40 to 827, for just +1.15 minutes in district-wide average (but asks 40 minutes earlier of 225 PK students).
+- Strong mid-wave without touching big secondary schools: Ortega + McCoppin to 8:40. Middle jumps to 1,226; 9:30 drops to 2,066. The average rises to ~25.1 minutes and adds 40 minutes earlier for ~624 PK students combined.
+- Moving Muir or Lawton helps balance more, but each is a 50-minute earlier shift for a larger set of families and pushes the average up more sharply.
+
+Bottom line
+- If your north star is the lowest average change while keeping Balboa at 9:30, Option A is optimal.
+- If you want a modest smoothing with limited impact, the lightest-touch change is moving McCoppin to 8:40.
+- If transportation needs a more functional 8:40 tier, Ortega + McCoppin is the best two-school move that doesn’t touch big secondary campuses—at the cost of a ~3.2 minute average increase and 40-minute earlier starts for those two PK sites.
+
+Happy to run a version that caps how much any PK can move (e.g., “no PK more than 30 minutes earlier”) and find the best balance within that constraint.
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Compute baseline Option A and variants moving K-8/PK from 9:30 to 8:40
+schools = [
+    ("Muir PK", 242, 570),        # 9:30 current
+    ("Ortega PK", 399, 560),      # 9:20 current
+    ("McCoppin PK", 225, 560),    # 9:20 current
+    ("Transition HS", 5, 480),    # 8:00 current
+    ("Balboa HS", 1226, 495),     # 8:15 current
+    ("Galileo HS", 1851, 480),    # 8:00 current
+    ("Everett MS", 709, 480),     # 8:00 current
+    ("Lick MS", 466, 510),        # 8:30 current
+    ("Cobb ES", 136, 520),        # 8:40 current
+    ("Lawton K-8", 598, 570),     # 9:30 current
+]
+
+# Minutes for slots
+slots = {"7:50 AM":470, "8:40 AM":520, "9:30 AM":570}
+
+# Baseline Option A assignment labels
+assign_A = {
+    "Galileo HS":"7:50 AM",
+    "Everett MS":"7:50 AM",
+    "Transition HS":"7:50 AM",
+    "Lick MS":"8:40 AM",
+    "Cobb ES":"8:40 AM",
+    "Balboa HS":"9:30 AM",
+    "Lawton K-8":"9:30 AM",
+    "Muir PK":"9:30 AM",
+    "Ortega PK":"9:30 AM",
+    "McCoppin PK":"9:30 AM",
+}
+
+name_to_cur = {name:cur for name,_,cur in schools}
+name_to_enr = {name:enr for name,enr,_ in schools}
+
+def metrics(assign):
+    total_enr = sum(name_to_enr.values())
+    wave_counts = {k:0 for k in slots}
+    weighted_change = 0
+    max_change = 0
+    per = {}
+    for name in assign:
+        new_label = assign[name]
+        new_min = slots[new_label]
+        cur = name_to_cur[name]
+        enr = name_to_enr[name]
+        diff = abs(new_min - cur)
+        weighted_change += enr * diff
+        max_change = max(max_change, diff)
+        wave_counts[new_label] += enr
+        per[name] = (new_label, diff)
+    avg = weighted_change / total_enr
+    busiest_wave = max(wave_counts, key=lambda k: wave_counts[k])
+    return avg, max_change, wave_counts, busiest_wave, per
+
+# Function to clone and modify
+import copy
+
+def variant(move_list):
+    a = copy.deepcopy(assign_A)
+    for name in move_list:
+        a[name] = "8:40 AM"
+    return metrics(a)
+
+# Baseline
+avg_A, max_A, waves_A, busiest_A, per_A = metrics(assign_A)
+print("Baseline Option A:")
+print("avg:", round(avg_A,2), "max:", max_A, "waves:", waves_A, "busiest:", busiest_A)
+
+# Singles
+for name in ["Lawton K-8", "Muir PK", "Ortega PK", "McCoppin PK"]:
+    avg, m, w, b, _ = variant([name])
+    print(f"Move {name} -> 8:40: avg {avg:.2f}, max {m}, waves {w}, busiest {b}")
+
+# Pairs (a few likely useful combos)
+pairs = [
+    ("Ortega PK","McCoppin PK"),
+    ("Muir PK","Ortega PK"),
+    ("Muir PK","McCoppin PK"),
+    ("Lawton K-8","Ortega PK"),
+    ("Lawton K-8","McCoppin PK"),
+]
+for x,y in pairs:
+    avg, m, w, b, _ = variant([x,y])
+    print(f"Move {x} + {y} -> 8:40: avg {avg:.2f}, max {m}, waves {w}, busiest {b}")
+
+# Also report change deltas vs baseline (avg)
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Fix scoping error; rerun cleanly
+schools = [
+    ("Muir PK", 242, 570),        # 9:30 current
+    ("Ortega PK", 399, 560),      # 9:20 current
+    ("McCoppin PK", 225, 560),    # 9:20 current
+    ("Transition HS", 5, 480),    # 8:00 current
+    ("Balboa HS", 1226, 495),     # 8:15 current
+    ("Galileo HS", 1851, 480),    # 8:00 current
+    ("Everett MS", 709, 480),     # 8:00 current
+    ("Lick MS", 466, 510),        # 8:30 current
+    ("Cobb ES", 136, 520),        # 8:40 current
+    ("Lawton K-8", 598, 570),     # 9:30 current
+]
+
+slots = {"7:50 AM":470, "8:40 AM":520, "9:30 AM":570}
+assign_A = {
+    "Galileo HS":"7:50 AM",
+    "Everett MS":"7:50 AM",
+    "Transition HS":"7:50 AM",
+    "Lick MS":"8:40 AM",
+    "Cobb ES":"8:40 AM",
+    "Balboa HS":"9:30 AM",
+    "Lawton K-8":"9:30 AM",
+    "Muir PK":"9:30 AM",
+    "Ortega PK":"9:30 AM",
+    "McCoppin PK":"9:30 AM",
+}
+
+name_to_cur = {name:cur for name,_,cur in schools}
+name_to_enr = {name:enr for name,enr,_ in schools}
+
+def metrics(assign):
+    total_enr = sum(name_to_enr.values())
+    wave_counts = {k:0 for k in slots}
+    weighted_change = 0
+    max_change = 0
+    per = {}
+    for name in assign:
+        new_label = assign[name]
+        new_min = slots[new_label]
+        cur = name_to_cur[name]
+        enr = name_to_enr[name]
+        diff = abs(new_min - cur)
+        weighted_change += enr * diff
+        max_change = max(max_change, diff)
+        wave_counts[new_label] += enr
+        per[name] = (new_label, diff)
+    avg = weighted_change / total_enr
+    busiest_wave = max(wave_counts, key=lambda k: wave_counts[k])
+    return avg, max_change, wave_counts, busiest_wave, per
+
+import copy
+
+def variant(move_list):
+    a = copy.deepcopy(assign_A)
+    for name in move_list:
+        a[name] = "8:40 AM"
+    return metrics(a)
+
+# Baseline
+avg_A, max_A, waves_A, busiest_A, per_A = metrics(assign_A)
+print("Baseline Option A:")
+print("avg:", round(avg_A,2), "max:", max_A, "waves:", waves_A, "busiest:", busiest_A)
+
+# Singles
+for name in ["Lawton K-8", "Muir PK", "Ortega PK", "McCoppin PK"]:
+    avg, m, w, b, _ = variant([name])
+    print(f"Move {name} -> 8:40: avg {avg:.2f}, max {m}, waves {w}, busiest {b}")
+
+# Pairs
+pairs = [
+    ("Ortega PK","McCoppin PK"),
+    ("Muir PK","Ortega PK"),
+    ("Muir PK","McCoppin PK"),
+    ("Lawton K-8","Ortega PK"),
+    ("Lawton K-8","McCoppin PK"),
+]
+for x,y in pairs:
+    avg, m, w, b, _ = variant([x,y])
+    print(f"Move {x} + {y} -> 8:40: avg {avg:.2f}, max {m}, waves {w}, busiest {b}")
+
+[Tool Call] `PythonREPL` invoked with the following arguments: # Evaluate Option A and variants moving late schools to 8:40
+from itertools import product
+
+# Data: (name, enrollment, current_start_minutes)
+schools = [
+    ("Muir PK", 242, 570),        # 9:30 current
+    ("Ortega PK", 399, 560),      # 9:20 current
+    ("McCoppin PK", 225, 560),    # 9:20 current
+    ("Transition HS", 5, 480),    # 8:00 current
+    ("Balboa HS", 1226, 495),     # 8:15 current
+    ("Galileo HS", 1851, 480),    # 8:00 current
+    ("Everett MS", 709, 480),     # 8:00 current
+    ("Lick MS", 466, 510),        # 8:30 current
+    ("Cobb ES", 136, 520),        # 8:40 current
+    ("Lawton K-8", 598, 570),     # 9:30 current
+]
+
+slots = {"7:50 AM":470, "8:40 AM":520, "9:30 AM":570}
+
+# Baseline Option A assignment (Balboa 9:30; others at closest slot)
+assign_A = {
+    "Galileo HS":"7:50 AM",
+    "Everett MS":"7:50 AM",
+    "Transition HS":"7:50 AM",
+    "Lick MS":"8:40 AM",
+    "Cobb ES":"8:40 AM",
+    "Balboa HS":"9:30 AM",
+    "Lawton K-8":"9:30 AM",
+    "Muir PK":"9:30 AM",
+    "Ortega PK":"9:30 AM",
+    "McCoppin PK":"9:30 AM",
+}
+
+name_to_cur = {name:cur for name,_,cur in schools}
+name_to_enr = {name:enr for name,enr,_ in schools}
+
+def compute_metrics(assign):
+    total_enr = sum(name_to_enr.values())
+    wave_counts = {k:0 for k in slots}
+    weighted_change = 0
+    max_change = 0
+    per = {}
+    for name, new_label in assign.items():
+        new_min = slots[new_label]
+        cur = name_to_cur[name]
+        enr = name_to_enr[name]
+        diff = new_min - cur
+        adiff = abs(diff)
+        weighted_change += enr * adiff
+        max_change = max(max_change, adiff)
+        wave_counts[new_label] += enr
+        per[name] = (new_label, diff)
+    avg = weighted_change / total_enr
+    busiest_wave = max(wave_counts, key=lambda k: wave_counts[k])
+    return avg, max_change, wave_counts, busiest_wave, per
+
+# Helper to create variant by moving certain names to 8:40
+import copy
+
+def make_variant(move_names):
+    a = copy.deepcopy(assign_A)
+    for nm in move_names:
+        a[nm] = "8:40 AM"
+    return compute_metrics(a)
+
+# Baseline Option A
+avg_A, max_A, waves_A, busiest_A, per_A = compute_metrics(assign_A)
+print("Option A:")
+print("avg:", round(avg_A,2), "max:", max_A, "waves:", waves_A, "busiest:", busiest_A)
+
+# Singles
+single_results = {}
+for nm in ["Lawton K-8", "Muir PK", "Ortega PK", "McCoppin PK"]:
+    avg, mx, waves, busy, per = make_variant([nm])
+    single_results[nm] = (avg, mx, waves, busy)
+    print(f"Single move {nm} -> 8:40: avg {avg:.2f}, max {mx}, waves {waves}, busiest {busy}")
+
+# Pairs of interest
+pair_list = [
+    ("Ortega PK","McCoppin PK"),
+    ("Muir PK","Ortega PK"),
+    ("Muir PK","McCoppin PK"),
+    ("Lawton K-8","Ortega PK"),
+    ("Lawton K-8","McCoppin PK"),
+    ("Lawton K-8","Muir PK"),
+]
+print("\nPair moves:")
+for x,y in pair_list:
+    avg, mx, waves, busy, per = make_variant([x,y])
+    print(f"Move {x}+{y} -> 8:40: avg {avg:.2f}, max {mx}, waves {waves}, busiest {busy}")
+
+# For completeness, show per-school deltas for one representative useful variant, say Ortega+McCoppin
+avg, mx, waves, busy, per = make_variant(["Ortega PK","McCoppin PK"])
+print("\nPer-school for Ortega+McCoppin variant:")
+for name in sorted(per.keys()):
+    label, diff = per[name]
+    direction = "later" if diff>0 else ("earlier" if diff<0 else "no change")
+    print(name, label, diff, direction)

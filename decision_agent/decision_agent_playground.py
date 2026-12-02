@@ -2,17 +2,18 @@ import asyncio
 import ast
 from langchain_openai import ChatOpenAI
 from langchain_core.tools import StructuredTool
-from langchain.agents import create_tool_calling_agent, AgentExecutor
+from langchain_classic.agents import create_tool_calling_agent, AgentExecutor
 from langgraph.checkpoint.memory import MemorySaver
-from langchain.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.chat_history import InMemoryChatMessageHistory
 from langchain_core.runnables.history import RunnableWithMessageHistory
-from langchain.callbacks.streaming_stdout import StreamingStdOutCallbackHandler
+from langchain_core.callbacks import StreamingStdOutCallbackHandler
 from dotenv import load_dotenv
 from datetime import datetime
 from typing import Dict, Any, List
 from utils.schemas import Schedule
 from utils.db import save_schedule, load_input_data, get_schedule
+from utils.config import DEFAULT_MODEL
 
 # Load the environment variables
 load_dotenv()
@@ -382,7 +383,7 @@ def make_check_utility_tool(preference_parameters: dict, personality_parameters:
 async def generate_decision_agent(
         preference_parameters: dict,
         personality_parameters: dict,
-        model="gpt-4.1",
+        model=DEFAULT_MODEL,
         agent_type=None,
         streaming=True,
         callbacks=[StreamingDecisionAgentCallbackHandler()],

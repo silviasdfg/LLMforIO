@@ -1,5 +1,5 @@
 using JuMP
-using Gurobi
+using HiGHS
 using JSON
 using MathOptInterface
 using DataFrames
@@ -138,7 +138,7 @@ end
 school_data = CSV.read(data_path, DataFrame)
 school_data = clean_data(school_data)
 
-model = Model(Gurobi.Optimizer)
+model = Model(HiGHS.Optimizer)
 
 # -- Parameters --
 # List of possible starting times of length num_times

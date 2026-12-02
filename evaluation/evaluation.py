@@ -22,6 +22,7 @@ from decision_agent.decision_agent_playground import calculate_utility, generate
 from optimization_agent.optimization_agent_playground import generate_optimization_agent
 from utils.db import reset_current_model, reset_solutions, clear_models, clear_solutions
 from utils.schemas import Agent
+from utils.config import DEFAULT_MODEL
 
 
 def define_dir(name: Path) -> Path:
@@ -33,7 +34,7 @@ def define_dir(name: Path) -> Path:
 # Evaluation configuration
 EVAL_TYPE = "conversation"
 OPT_AGENT_TYPE = "T-P-P"
-MODEL = "gpt-4.1"
+MODEL = DEFAULT_MODEL
 DECISION_AGENT_TYPE = None
 BATCH_NUMBER = 1
 RESULTS_NAME = f"{OPT_AGENT_TYPE}_{EVAL_TYPE}_{MODEL}"
@@ -56,6 +57,7 @@ async def run_single_evaluation(
     decision_agent_type,
     preference_parameters,
     personality_parameters,
+    model=MODEL,
     eval_type=EVAL_TYPE,
     streaming=STREAMING,
     output_dir=CONVERSATION_DIR,
@@ -64,6 +66,7 @@ async def run_single_evaluation(
     decision_agent_executor, decision_agent_cfg, decision_agent_callbacks = await generate_decision_agent(
         preference_parameters,
         personality_parameters,
+        model=model,
         agent_type=decision_agent_type,
         streaming=streaming,
         session_id=session_id,
@@ -186,6 +189,7 @@ async def run_single_evaluation_with_retry(
     decision_agent_type,
     preference_parameters,
     personality_parameters,
+    model=MODEL,
     eval_type=EVAL_TYPE,
     streaming=STREAMING,
     output_dir=CONVERSATION_DIR,
@@ -226,6 +230,7 @@ async def run_single_evaluation_with_retry(
                 decision_agent_type,
                 preference_parameters,
                 personality_parameters,
+                model=model,
                 eval_type=eval_type,
                 streaming=streaming,
                 output_dir=output_dir,
@@ -317,7 +322,8 @@ async def main():
                             optimization_agent_callbacks=optimization_agent_callbacks,
                             decision_agent_type=DECISION_AGENT_TYPE,
                             preference_parameters=preference_parameters,
-                            personality_parameters=personality_parameters
+                            personality_parameters=personality_parameters,
+                            model=MODEL
                         )
                     )
 

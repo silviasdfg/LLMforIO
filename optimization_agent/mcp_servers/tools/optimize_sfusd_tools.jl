@@ -1,5 +1,5 @@
 using JuMP
-using Gurobi
+using HiGHS
 using JSON
 using MathOptInterface
 using DataFrames
@@ -194,8 +194,8 @@ function main(model_path::String, data_path::String, output_path::String)
     constraints = model["Constraints"]
     objectives = model["Objectives"]
 
-    # Create the model
-    set_optimizer_attribute(m, "OutputFlag", 0)
+    # Silence solver output
+    set_silent(m)
 
     # Define data in scope
     define_data(data)
@@ -216,5 +216,5 @@ function main(model_path::String, data_path::String, output_path::String)
     solve_and_save_solution(output_path, objectives)
 end
 
-m = Model(Gurobi.Optimizer)
+m = Model(HiGHS.Optimizer)
 main(ARGS[1], ARGS[2], ARGS[3])

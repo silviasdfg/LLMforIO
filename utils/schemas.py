@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 from langchain_core.chat_history import InMemoryChatMessageHistory
 from langchain_core.runnables.history import RunnableWithMessageHistory
-from langchain.callbacks.streaming_stdout import StreamingStdOutCallbackHandler
+from langchain_core.callbacks import StreamingStdOutCallbackHandler
 from utils.db import load_input_data, get_model
 
 model = get_model(user_id="default", model_name="base")

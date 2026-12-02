@@ -4,9 +4,9 @@ import os
 import sys
 import traceback
 from langchain_openai import ChatOpenAI
-from langchain.callbacks.streaming_stdout import StreamingStdOutCallbackHandler
-from langchain.agents import create_tool_calling_agent, AgentExecutor
-from langchain.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.callbacks import StreamingStdOutCallbackHandler
+from langchain_classic.agents import create_tool_calling_agent, AgentExecutor
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.chat_history import InMemoryChatMessageHistory
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_core.tools import Tool
@@ -19,6 +19,7 @@ from pathlib import Path
 from tenacity import RetryCallState
 from utils.db import get_model, reset_current_model, reset_solutions, clear_models, clear_solutions, summarize_model_state
 from utils.schemas import Agent
+from utils.config import DEFAULT_MODEL
 
 
 # Set the path to the Homebrew bin directory
@@ -106,7 +107,7 @@ MODEL_MODIFYING_TOOLS = {
 }
 
 async def generate_optimization_agent(
-        model="gpt-4.1",
+        model=DEFAULT_MODEL,
         agent_type=None,
         streaming=True,
         callbacks=[StreamingOptAgentCallbackHandler()],
@@ -220,7 +221,7 @@ async def main():
     # Set the session ID
     session_id = "test"
     # Set the model for the optimization agent
-    MODEL = "gpt-4.1"
+    MODEL = DEFAULT_MODEL
     # Set the streaming flag for the optimization agent
     STREAMING = True
     # Set the agent type for the optimization agent

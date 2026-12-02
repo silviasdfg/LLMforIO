@@ -87,7 +87,7 @@ Here is the base model written in Julia:
 
 ```
 using JuMP
-using Gurobi
+using HiGHS
 using MathOptInterface
 using DataFrames
 using CSV
@@ -116,7 +116,7 @@ end
 school_data = CSV.read("school_data.csv", DataFrame)
 school_data = clean_data(school_data)
 
-model = Model(Gurobi.Optimizer)
+model = Model(HiGHS.Optimizer)
 
 #################### ONLY INCLUDE CODE BELOW HERE ####################
 
